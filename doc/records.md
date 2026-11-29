@@ -39,19 +39,23 @@ Spring or skips the null checks:
   one of them), `useJakartaEe=true`, `openApiNullable=false`, `useBeanValidation=false`, `annotationLibrary=none`,
   `documentationProvider=none` and `hideGenerationTimestamp=true`.
 
-The root's `pom.xml` holds them all. Of the supporting files it writes only
-`package-info.java`, marked `@NullMarked`, so NullAway checks the code that reads the records.
+The root's `pom.xml` holds them all.
 
 The generated code compiles with only `jackson-annotations` and `jspecify` on the class path, nothing of Spring or
 Jakarta; [openapi-records](../openapi-records/README.md) holds that with a small fixture description.
 
 ## The overridden templates
 
-The module [openapi-templates](../openapi-templates/README.md) holds them, published under Apache-2.0 for other
-projects; the clients' build reads them from its sources by `templateDirectory`, so a build that stops before
-`package` reads the templates of the working tree, and another project from its jar by `templateResourcePath`. Each
-file is a copy of the pinned generator's own template with the changes listed here. A test fails, naming the template, when the pinned generator's template differs
-from the one an override was copied from, so moving the pin re-copies each.
+- **Where they are**: the module [openapi-templates](../openapi-templates/README.md), published under Apache-2.0
+  for other projects.
+- **How they are read**: the clients' build reads them from its sources by `templateDirectory`, so a build that
+  stops before `package` reads the templates of the working tree; another project reads them from the jar by
+  `templateResourcePath`.
+- **What each is**: a copy of the pinned generator's own template with the changes listed below. A test fails,
+  naming the template, when the pinned generator's template differs from the one an override was copied from, so
+  moving the pin re-copies each.
+
+The changes:
 
 - `model.mustache`, `record.mustache`, `pojo.mustache` and an empty `generatedAnnotation.mustache` leave out
   Spring's `@DateTimeFormat` and `jakarta.annotation.Generated`. The import of `DateTimeFormat` the generator still
