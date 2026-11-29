@@ -93,8 +93,8 @@ adapters, in another repository, call them and translate what they return into P
 - **Issues are in the repository's GitHub Issues**, each named by its reference there
   (`porelo-ai/porelo-forge-clients#<number>`); one carried over from the Markdown files keeps its old id (`FC`) as a
   fixed alias.
-- **An issue covers one forge only**: work for both forges is two issues, each standing alone,
-  so one forge never waits for the other's recording.
+- **An issue covers one forge only when it needs new recordings of a forge**: such work for both forges is two
+  issues, each standing alone, so one forge never waits for the other's recording.
 - **Only two kinds of file are not Java**: `mvnw`, the Maven wrapper's script, as Maven generates it, since Maven
   must be fetched before any Java of the build runs; and openapi-generator's templates that are overridden, each
   a copy of the pinned generator's own with the change, since the generator reads nothing else, and the `LICENSE`
