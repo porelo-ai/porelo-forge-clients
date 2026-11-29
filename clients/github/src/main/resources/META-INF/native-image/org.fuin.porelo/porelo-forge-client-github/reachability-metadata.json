@@ -1665,7 +1665,7 @@
     "type" : "org.fuin.porelo.forge.github.model.Issue",
     "methods" : [ {
       "name" : "<init>",
-      "parameterTypes" : [ "java.lang.Long", "java.lang.String", "java.net.URI", "java.net.URI", "java.lang.String", "java.net.URI", "java.net.URI", "java.net.URI", "java.lang.Integer", "java.lang.String", "org.fuin.porelo.forge.github.model.Issue$StateReasonEnum", "java.lang.String", "java.lang.String", "org.fuin.porelo.forge.github.model.SimpleUser", "java.util.List", "java.util.List", "org.fuin.porelo.forge.github.model.Milestone", "java.lang.Boolean", "java.lang.String", "java.lang.Integer", "org.fuin.porelo.forge.github.model.IssuePullRequest", "java.time.OffsetDateTime", "java.time.OffsetDateTime", "java.time.OffsetDateTime", "java.lang.Boolean", "org.fuin.porelo.forge.github.model.SimpleUser", "java.lang.String", "java.lang.String", "java.net.URI", "org.fuin.porelo.forge.github.model.IssueType", "org.fuin.porelo.forge.github.model.Repository", "org.fuin.porelo.forge.github.model.Integration", "org.fuin.porelo.forge.github.model.AuthorAssociation", "org.fuin.porelo.forge.github.model.ReactionRollup", "org.fuin.porelo.forge.github.model.SubIssuesSummary", "java.net.URI", "org.fuin.porelo.forge.github.model.IssueComment", "org.fuin.porelo.forge.github.model.IssueDependenciesSummary", "java.util.List", "org.fuin.porelo.forge.github.model.SimpleUser" ]
+      "parameterTypes" : [ "java.lang.Long", "java.lang.String", "java.net.URI", "java.net.URI", "java.lang.String", "java.net.URI", "java.net.URI", "java.net.URI", "java.lang.Integer", "java.lang.String", "org.fuin.porelo.forge.github.model.Issue$StateReasonEnum", "java.lang.String", "java.lang.String", "org.fuin.porelo.forge.github.model.SimpleUser", "java.util.List", "java.util.List", "org.fuin.porelo.forge.github.model.Milestone", "java.lang.Boolean", "java.lang.String", "java.lang.Integer", "org.fuin.porelo.forge.github.model.IssuePullRequest", "java.time.OffsetDateTime", "java.time.OffsetDateTime", "java.time.OffsetDateTime", "java.lang.Boolean", "org.fuin.porelo.forge.github.model.SimpleUser", "java.lang.String", "java.lang.String", "java.net.URI", "org.fuin.porelo.forge.github.model.IssueType", "org.fuin.porelo.forge.github.model.Repository", "org.fuin.porelo.forge.github.model.Integration", "org.fuin.porelo.forge.github.model.AuthorAssociation", "org.fuin.porelo.forge.github.model.ReactionRollup", "org.fuin.porelo.forge.github.model.SubIssuesSummary", "java.net.URI", "org.fuin.porelo.forge.github.model.IssueComment", "org.fuin.porelo.forge.github.model.IssueDependenciesSummary", "java.util.List", "org.fuin.porelo.forge.github.model.SimpleUser", "org.fuin.porelo.forge.github.model.IssueStatus" ]
     }, {
       "name" : "activeLockReason",
       "parameterTypes" : [ ]
@@ -1764,6 +1764,9 @@
       "parameterTypes" : [ ]
     }, {
       "name" : "stateReason",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "status",
       "parameterTypes" : [ ]
     }, {
       "name" : "subIssuesSummary",
@@ -2100,6 +2103,21 @@
       "parameterTypes" : [ ]
     } ]
   }, {
+    "type" : "org.fuin.porelo.forge.github.model.IssueStatus",
+    "methods" : [ {
+      "name" : "<init>",
+      "parameterTypes" : [ "java.lang.Long", "java.lang.String", "java.lang.String" ]
+    }, {
+      "name" : "category",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "id",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "name",
+      "parameterTypes" : [ ]
+    } ]
+  }, {
     "type" : "org.fuin.porelo.forge.github.model.IssueType",
     "methods" : [ {
       "name" : "<init>",
@@ -2249,7 +2267,7 @@
     "type" : "org.fuin.porelo.forge.github.model.IssuesUpdate200Response",
     "methods" : [ {
       "name" : "<init>",
-      "parameterTypes" : [ "java.lang.Long", "java.lang.String", "java.net.URI", "java.net.URI", "java.lang.String", "java.net.URI", "java.net.URI", "java.net.URI", "java.lang.Integer", "java.lang.String", "org.fuin.porelo.forge.github.model.IssuesUpdate200Response$StateReasonEnum", "java.lang.String", "java.lang.String", "org.fuin.porelo.forge.github.model.SimpleUser", "java.util.List", "java.util.List", "org.fuin.porelo.forge.github.model.Milestone", "java.lang.Boolean", "java.lang.String", "java.lang.Integer", "org.fuin.porelo.forge.github.model.IssuePullRequest", "java.time.OffsetDateTime", "java.time.OffsetDateTime", "java.time.OffsetDateTime", "java.lang.Boolean", "org.fuin.porelo.forge.github.model.SimpleUser", "java.lang.String", "java.lang.String", "java.net.URI", "org.fuin.porelo.forge.github.model.IssueType", "org.fuin.porelo.forge.github.model.Repository", "org.fuin.porelo.forge.github.model.Integration", "org.fuin.porelo.forge.github.model.AuthorAssociation", "org.fuin.porelo.forge.github.model.ReactionRollup", "org.fuin.porelo.forge.github.model.SubIssuesSummary", "java.net.URI", "org.fuin.porelo.forge.github.model.IssueComment", "org.fuin.porelo.forge.github.model.IssueDependenciesSummary", "java.util.List", "org.fuin.porelo.forge.github.model.SimpleUser", "org.fuin.porelo.forge.github.model.IssuesUpdate200ResponseAllOfSuggestions" ]
+      "parameterTypes" : [ "java.lang.Long", "java.lang.String", "java.net.URI", "java.net.URI", "java.lang.String", "java.net.URI", "java.net.URI", "java.net.URI", "java.lang.Integer", "java.lang.String", "org.fuin.porelo.forge.github.model.IssuesUpdate200Response$StateReasonEnum", "java.lang.String", "java.lang.String", "org.fuin.porelo.forge.github.model.SimpleUser", "java.util.List", "java.util.List", "org.fuin.porelo.forge.github.model.Milestone", "java.lang.Boolean", "java.lang.String", "java.lang.Integer", "org.fuin.porelo.forge.github.model.IssuePullRequest", "java.time.OffsetDateTime", "java.time.OffsetDateTime", "java.time.OffsetDateTime", "java.lang.Boolean", "org.fuin.porelo.forge.github.model.SimpleUser", "java.lang.String", "java.lang.String", "java.net.URI", "org.fuin.porelo.forge.github.model.IssueType", "org.fuin.porelo.forge.github.model.Repository", "org.fuin.porelo.forge.github.model.Integration", "org.fuin.porelo.forge.github.model.AuthorAssociation", "org.fuin.porelo.forge.github.model.ReactionRollup", "org.fuin.porelo.forge.github.model.SubIssuesSummary", "java.net.URI", "org.fuin.porelo.forge.github.model.IssueComment", "org.fuin.porelo.forge.github.model.IssueDependenciesSummary", "java.util.List", "org.fuin.porelo.forge.github.model.SimpleUser", "org.fuin.porelo.forge.github.model.IssueStatus", "org.fuin.porelo.forge.github.model.IssuesUpdate200ResponseAllOfSuggestions" ]
     }, {
       "name" : "activeLockReason",
       "parameterTypes" : [ ]
@@ -2348,6 +2366,9 @@
       "parameterTypes" : [ ]
     }, {
       "name" : "stateReason",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "status",
       "parameterTypes" : [ ]
     }, {
       "name" : "subIssuesSummary",

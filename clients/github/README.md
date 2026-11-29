@@ -167,8 +167,9 @@ variables; the document holds only fixed text and, in a batch, each part's index
 The extract's `--set` corrections for these: an issue's labels read as label objects and are sent as names, its title
 is sent as text, every identifier is `int64`, a project item's `id` is an integer, and the value GitHub suggests in an
 issue update's answer is left open; an issue's label carries `archived_at` and `archived_by`, as a pull request's
-does. Its `--add-property` addition: an issue carries `assignee`, a nullable account,
-which GitHub sends beside `assignees`.
+does. Its `--add-property` additions: an issue carries `assignee`, a nullable account, which GitHub sends beside
+`assignees`, and `status`, an object of `id`, `name` and `category`, which GitHub sent on every issue recorded; it is
+nullable as a precaution, never seen null, and only `Backlog` has been seen, so its name and category are plain strings.
 
 ## Replay in other repositories
 

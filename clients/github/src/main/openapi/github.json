@@ -27,7 +27,8 @@
         "review-comment.copilot_code_review_sources",
         "review-comment.copilot_code_review_severity",
         "security-and-analysis.secret_scanning_validity_checks",
-        "issue.assignee"
+        "issue.assignee",
+        "issue.status"
       ],
       "set": [
         "issue-field#/properties/id",
@@ -8348,6 +8349,29 @@
               },
               {
                 "$ref": "#/components/schemas/simple-user"
+              }
+            ]
+          },
+          "status": {
+            "description": "The issue's status. GitHub sends it, its description does not have it; only Backlog has been seen, so its name and category are left open.",
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "category": {
+                    "type": "string"
+                  }
+                }
               }
             ]
           }

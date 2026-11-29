@@ -1,0 +1,2 @@
+title: Read the status GitHub now sends on every issue, as Issue.status, which GitHub's description lacks, so a strict read of an issue no longer fails on it.
+type: added

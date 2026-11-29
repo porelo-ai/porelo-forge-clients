@@ -3,51 +3,53 @@
   "status" : 200,
   "headers" : {
     "content-type" : [ "application/json; charset=utf-8" ],
+    "x-github-request-id" : [ "F9DF:18AE95:18FB53B9:25CA8B84:6B0C608A" ],
     "x-ratelimit-limit" : [ "5000" ],
-    "x-ratelimit-remaining" : [ "4918" ],
-    "x-ratelimit-reset" : [ "1795463716" ]
+    "x-ratelimit-remaining" : [ "4919" ],
+    "x-ratelimit-reset" : [ "1795976805" ]
   },
-  "body" : "{\"data\":{\"node\":{\"blockedBy\":{\"nodes\":[{\"id\":\"I_kwDOV1dojc8AAAABh2XBeg\",\"databaseId\":6566560122,\"number\":101,\"repository\":{\"nameWithOwner\":\"fixture-org/fixture-other-repo\"}}],\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":\"MQ\"}}},\"rateLimit\":{\"cost\":1,\"remaining\":4918,\"resetAt\":\"2026-11-23T19:55:16Z\"}}}",
+  "body" : "{\"data\":{\"node\":{\"blockedBy\":{\"nodes\":[{\"id\":\"I_kwDOV1dojc8AAAABjkRfJQ\",\"databaseId\":6681812773,\"number\":102,\"repository\":{\"nameWithOwner\":\"fixture-org/fixture-other-repo\"}}],\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":\"MQ\"}}},\"rateLimit\":{\"cost\":1,\"remaining\":4919,\"resetAt\":\"2026-11-29T18:26:45Z\"}}}",
   "exchanges" : [ {
     "request_uri" : "/graphql",
     "status" : 200,
     "headers" : {
       "content-type" : [ "application/json; charset=utf-8" ],
+      "x-github-request-id" : [ "F9DF:18AE95:18FB53B9:25CA8B84:6B0C608A" ],
       "x-ratelimit-limit" : [ "5000" ],
-      "x-ratelimit-remaining" : [ "4918" ],
-      "x-ratelimit-reset" : [ "1795463716" ]
+      "x-ratelimit-remaining" : [ "4919" ],
+      "x-ratelimit-reset" : [ "1795976805" ]
     },
-    "body" : "{\"data\":{\"node\":{\"blockedBy\":{\"nodes\":[{\"id\":\"I_kwDOV1dojc8AAAABh2XBeg\",\"databaseId\":6566560122,\"number\":101,\"repository\":{\"nameWithOwner\":\"fixture-org/fixture-other-repo\"}}],\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":\"MQ\"}}},\"rateLimit\":{\"cost\":1,\"remaining\":4918,\"resetAt\":\"2026-11-23T19:55:16Z\"}}}"
+    "body" : "{\"data\":{\"node\":{\"blockedBy\":{\"nodes\":[{\"id\":\"I_kwDOV1dojc8AAAABjkRfJQ\",\"databaseId\":6681812773,\"number\":102,\"repository\":{\"nameWithOwner\":\"fixture-org/fixture-other-repo\"}}],\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":\"MQ\"}}},\"rateLimit\":{\"cost\":1,\"remaining\":4919,\"resetAt\":\"2026-11-29T18:26:45Z\"}}}"
   } ],
   "context" : {
     "owner" : "fixture-org",
     "repo" : "fixture-repo",
-    "prefix" : "forge-client-issues-6ab7f76a",
-    "number" : 224,
-    "other" : 225,
-    "subIssueId" : 6566559842,
-    "thirdIssueId" : 6566560122,
-    "since" : "2026-11-23T18:45:15Z",
-    "etag" : "\"1b7e90b8fa5ad06b6ab96ab98015ef859808bc95fbea85e4acdb7a32ed864f7c\"",
-    "itemsEtag" : "\"45dc5424c72c6b9b7949dafcb2bb98b37cced7137201022502145c0ecd3ef6f1\"",
-    "projectNumber" : 82,
-    "projectId" : "PVT_kwDOFN-d0c4Bs6Wu",
+    "prefix" : "forge-client-issues-3da36127",
+    "number" : 236,
+    "other" : 237,
+    "subIssueId" : 6681812589,
+    "thirdIssueId" : 6681812773,
+    "since" : "2026-11-29T17:16:44Z",
+    "etag" : "\"e993397d123bebadaaa130471dedd741eb580f8659be4313585b395b181e58f8\"",
+    "itemsEtag" : "\"ddd4ca6124ab2b48ac631ddacff5022ec597c819dab88d4e3dd6146ecd199857\"",
+    "projectNumber" : 109,
+    "projectId" : "PVT_kwDOFN-d0c4Btv8T",
     "repositoryId" : "R_kgDOVc0D8w",
-    "issueIds" : [ "I_kwDOVc0D888AAAABh2W8iw", "I_kwDOVc0D888AAAABh2XAYg" ],
+    "issueIds" : [ "I_kwDOVc0D888AAAABjkRcSA", "I_kwDOVc0D888AAAABjkRebQ" ],
     "unknownIssueId" : "I_kwDOAAAAAM4AAAAB",
-    "itemIds" : [ "PVTI_lADOFN-d0c4Bs6WuzhLOmME", "PVTI_lADOFN-d0c4Bs6WuzhLOmM8" ],
-    "fieldId" : "PVTSSF_lADOFN-d0c4Bs6WuzhrGPYU",
-    "statusFieldId" : "PVTSSF_lADOFN-d0c4Bs6WuzhrGPVI",
+    "itemIds" : [ "PVTI_lADOFN-d0c4Btv8TzhM2aw0", "PVTI_lADOFN-d0c4Btv8TzhM2axM" ],
+    "fieldId" : "PVTSSF_lADOFN-d0c4Btv8Tzhr32Ys",
+    "statusFieldId" : "PVTSSF_lADOFN-d0c4Btv8Tzhr32Wk",
     "statusOptionId" : "f75ad846",
-    "textFieldId" : "PVTF_lADOFN-d0c4Bs6WuzhrGPYY",
-    "numberFieldId" : "PVTF_lADOFN-d0c4Bs6WuzhrGPYc",
-    "fieldDatabaseIds" : [ 449199442, 449199493, 449199494, 449199495 ],
-    "label" : "forge-client-issues-6ab7f76a/topic a.b"
+    "textFieldId" : "PVTF_lADOFN-d0c4Btv8Tzhr32Zo",
+    "numberFieldId" : "PVTF_lADOFN-d0c4Btv8Tzhr32Zs",
+    "fieldDatabaseIds" : [ 452450665, 452450699, 452450714, 452450715 ],
+    "label" : "forge-client-issues-3da36127/topic a.b"
   },
   "request_body" : {
     "query" : "query IssueBlockedBy($id: ID!, $after: String) { node(id: $id) { ... on Issue { blockedBy(first: 100, after: $after) { nodes { id databaseId number repository { nameWithOwner } } pageInfo { hasNextPage endCursor } } } } rateLimit { cost remaining resetAt } }",
     "variables" : {
-      "id" : "I_kwDOVc0D888AAAABh2W8iw"
+      "id" : "I_kwDOVc0D888AAAABjkRcSA"
     }
   }
 }
