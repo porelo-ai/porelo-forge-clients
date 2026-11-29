@@ -16,6 +16,12 @@ on:
         # A workflow-only change is the Workflow check's.
         paths-ignore: ['.github/**']
     workflow_dispatch:
+        inputs:
+            # On main only: the publish alone, built without a test; elsewhere it changes nothing.
+            publish_only:
+                description: Publish a snapshot from main without any tests
+                type: boolean
+                default: false
 
 permissions:
     contents: read
@@ -33,6 +39,8 @@ jobs:
         # A run takes about 3 minutes and each client's native test about 2 more; a slow runner must end, not run for
         # GitHub's six hours.
         timeout-minutes: 35
+        env:
+            PUBLISH_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_only && github.ref == 'refs/heads/main' }}
         steps:
             # Every commit, so the pushed range can be read.
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -47,21 +55,25 @@ jobs:
             # validate runs check-actions, check-shared, check-citations and check-readmes, and refuses a dependency on
             # anything of Porelo.
             - name: Build, unit tests and the shared checks
+              if: env.PUBLISH_ONLY != 'true'
               run: ./mvnw -B -U -s settings.xml verify
 
             # Every model the GitHub client binds, read back in a native image that has no metadata but the jar's own.
             - name: The GitHub client's models in a native image
+              if: env.PUBLISH_ONLY != 'true'
               run: ./mvnw -B -s settings.xml -pl clients/github -am -Pnative -Dtest=GitHubModelRoundTripTest -Dsurefire.failIfNoSpecifiedTests=false test
 
             # Every model and webhook payload the Forgejo client binds, read back in a native image that has no metadata
             # but the jar's own.
             - name: The Forgejo client's models in a native image
+              if: env.PUBLISH_ONLY != 'true'
               run: ./mvnw -B -s settings.xml -pl clients/forgejo -am -Pnative -Dtest=ForgejoModelRoundTripTest -Dsurefire.failIfNoSpecifiedTests=false test
 
             # The live test's two images, pinned by digest in ForgejoContainer, the only place they are named: the cache's
             # key is the hash of both references, so a moved pin misses it and fetches anew. GitHub deletes an entry no
             # run has read for 7 days, so the old pin's entry goes by itself.
             - name: The Forgejo images' references
+              if: env.PUBLISH_ONLY != 'true'
               id: forgejo-images
               run: |
                   set -eu
@@ -75,7 +87,8 @@ jobs:
                   fi
                   echo "key=forgejo-images-$(sha256sum "$RUNNER_TEMP/forgejo-images" | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
 
-            - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+            - if: env.PUBLISH_ONLY != 'true'
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               id: forgejo-images-cache
               with:
                   path: ~/.cache/porelo-pinned/forgejo-images
@@ -85,6 +98,7 @@ jobs:
             # index keeps it, and once loaded and named the image is found by its pinned reference. The fetch is tried
             # again by the rule of pinned.sh; a loaded image that is not the pinned one fails here.
             - name: The pinned Forgejo images
+              if: env.PUBLISH_ONLY != 'true'
               run: |
                   set -eu
                   . .github/actions/pinned-jdk/pinned.sh
@@ -115,7 +129,7 @@ jobs:
                       fi
                   done <"$RUNNER_TEMP/forgejo-images"
 
-            - if: steps.forgejo-images-cache.outputs.cache-hit != 'true'
+            - if: env.PUBLISH_ONLY != 'true' && steps.forgejo-images-cache.outputs.cache-hit != 'true'
               uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: ~/.cache/porelo-pinned/forgejo-images
@@ -124,6 +138,7 @@ jobs:
             # Every Forgejo call against a real Forgejo 17 and its runner in podman, which the runner image carries; the
             # containers reach the test's hook receiver through slirp4netns.
             - name: Forgejo's calls against a real Forgejo in podman
+              if: env.PUBLISH_ONLY != 'true'
               timeout-minutes: 10
               run: |
                   set -eu
@@ -197,7 +212,8 @@ jobs:
 
             # Signed with the key from the environment by Bouncy Castle, so no key is imported into the runner's
             # keyring. The tests run again: this Maven resolves the snapshots it builds against anew, and publishes only
-            # what passed with them.
+            # what passed with them. A publish alone, started by hand on main, skips them and resolves the snapshots
+            # anew here.
             - name: Publish the clients to Central
               if: >-
                   (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
@@ -208,7 +224,11 @@ jobs:
                   OSS_SONATYPE_TOKEN: ${{ secrets.OSS_SONATYPE_TOKEN }}
                   MAVEN_GPG_KEY: ${{ secrets.OSS_SONATYPE_GPG_PRIVATE_KEY }}
                   MAVEN_GPG_PASSPHRASE: ${{ secrets.OSS_SONATYPE_GPG_PASSPHRASE }}
-              run: ./mvnw -B -s settings.xml -Pcentral-sonatype-release -Dgpg.signer=bc clean deploy
+              run: |
+                  set -eu
+                  skip=
+                  [ "$PUBLISH_ONLY" != true ] || skip="-U -DskipTests"
+                  ./mvnw -B -s settings.xml -Pcentral-sonatype-release -Dgpg.signer=bc $skip clean deploy
 
             # Even after a failure, so what the job fetched is not asked of Central again.
             - if: always()
