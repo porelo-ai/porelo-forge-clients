@@ -70,7 +70,10 @@ final class ProjectBoard {
                     + ") { totalCount nodes { __typename"
                     + " ... on IssueFieldSingleSelectValue { name"
                     + " field { ... on IssueFieldSingleSelect { name } } } } }";
-    private static final String FIELD = "field { ... on ProjectV2FieldCommon { id } }";
+
+    /** A value's field and when the value was last set. */
+    private static final String FIELD = "updatedAt field { ... on ProjectV2FieldCommon { id } }";
+
     private static final String VALUE_NODES =
             "nodes { __typename"
                     + " ... on ProjectV2ItemFieldSingleSelectValue { optionId name "
@@ -526,11 +529,17 @@ final class ProjectBoard {
                                         text(value, "optionId"),
                                         text(value, "name"),
                                         null,
-                                        null));
+                                        null,
+                                        optionalInstant(value, "updatedAt")));
                 case "ProjectV2ItemFieldTextValue" ->
                         values.add(
                                 new ItemValue(
-                                        fieldOf(value), null, null, text(value, "text"), null));
+                                        fieldOf(value),
+                                        null,
+                                        null,
+                                        text(value, "text"),
+                                        null,
+                                        optionalInstant(value, "updatedAt")));
                 case "ProjectV2ItemFieldNumberValue" ->
                         values.add(
                                 new ItemValue(
@@ -538,7 +547,8 @@ final class ProjectBoard {
                                         null,
                                         null,
                                         null,
-                                        decimal(value, "number")));
+                                        decimal(value, "number"),
+                                        optionalInstant(value, "updatedAt")));
                 default -> {
                     // A kind of value the board does not read, such as a date or a repository.
                 }

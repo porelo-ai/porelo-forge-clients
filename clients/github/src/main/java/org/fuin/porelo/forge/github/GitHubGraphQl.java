@@ -1059,13 +1059,16 @@ public final class GitHubGraphQl {
      * @param name a single-select value's option name
      * @param text a text value
      * @param number a number value
+     * @param updatedAt when the value was last set, GitHub's {@code updatedAt} on it, or null when
+     *     GitHub gives none
      */
     public record ItemValue(
             String fieldId,
             @Nullable String optionId,
             @Nullable String name,
             @Nullable String text,
-            @Nullable Double number) {
+            @Nullable Double number,
+            @Nullable Instant updatedAt) {
         /** Requires the field. */
         public ItemValue {
             Objects.requireNonNull(fieldId, "fieldId");

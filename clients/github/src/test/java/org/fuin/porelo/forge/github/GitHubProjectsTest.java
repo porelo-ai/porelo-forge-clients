@@ -282,9 +282,9 @@ class GitHubProjectsTest {
         String item =
                 ",\"projectItems\":{\"nodes\":["
                         + "{\"id\":\"PVTI_1\",\"project\":{\"id\":\"P_1\"},\"fieldValues\":{\"totalCount\":3,\"nodes\":["
-                        + "{\"__typename\":\"ProjectV2ItemFieldSingleSelectValue\",\"optionId\":\"OPT_1\",\"name\":\"Todo\",\"field\":{\"id\":\"F_STATE\"}},"
+                        + "{\"__typename\":\"ProjectV2ItemFieldSingleSelectValue\",\"optionId\":\"OPT_1\",\"name\":\"Todo\",\"updatedAt\":\"2026-01-01T00:00:00Z\",\"field\":{\"id\":\"F_STATE\"}},"
                         + "{\"__typename\":\"ProjectV2ItemFieldRepositoryValue\"},"
-                        + "{\"__typename\":\"ProjectV2ItemFieldTextValue\",\"text\":\"OLD-1\",\"field\":{\"id\":\"F_ID\"}}],"
+                        + "{\"__typename\":\"ProjectV2ItemFieldTextValue\",\"text\":\"OLD-1\",\"updatedAt\":\"2026-01-01T00:00:00Z\",\"field\":{\"id\":\"F_ID\"}}],"
                         + PAGE
                         + "}},"
                         + "{\"id\":\"PVTI_OTHER\",\"project\":{\"id\":\"P_2\"},\"fieldValues\":{\"totalCount\":0,\"nodes\":[],"
@@ -909,7 +909,7 @@ class GitHubProjectsTest {
                         rest(
                                 "fieldValues",
                                 "{\"__typename\":\"ProjectV2ItemFieldTextValue\",\"text\":\"K-1\","
-                                        + "\"field\":{\"id\":\"F_ID\"}}"));
+                                        + "\"updatedAt\":\"2026-01-01T00:00:00Z\",\"field\":{\"id\":\"F_ID\"}}"));
         var more = new GitHubGraphQl.PageInfo(true, "N2");
         assertThat(graphQl(labels).issueLabels(TOKEN, "I_1", "L1"))
                 .as("the labels after the cursor")
@@ -927,7 +927,14 @@ class GitHubProjectsTest {
                 .isEqualTo(more);
         assertThat(graphQl(values).itemValues(TOKEN, "PVTI_1", "V1").nodes())
                 .as("the values after the cursor")
-                .containsExactly(new GitHubGraphQl.ItemValue("F_ID", null, null, "K-1", null));
+                .containsExactly(
+                        new GitHubGraphQl.ItemValue(
+                                "F_ID",
+                                null,
+                                null,
+                                "K-1",
+                                null,
+                                Instant.parse("2026-01-01T00:00:00Z")));
         for (var sent :
                 List.of(
                         List.of(labels, "labels", "I_1", "L1"),
@@ -954,6 +961,75 @@ class GitHubProjectsTest {
         assertThatExceptionOfType(GitHubException.class)
                 .as("no node, no values")
                 .isThrownBy(() -> graphQl(none).itemValues(TOKEN, "PVTI_1", null));
+    }
+
+    // Prevents a value's age from being read wrong or not at all: each value of every kind the
+    // board reads carries when it was last set, asked for in the reads that already fetch it, a
+    // value GitHub gives no time for reads as null, and an answer leaving the time out fails.
+    @Test
+    void eachValueCarriesWhenItWasLastSet() throws Exception {
+        String values =
+                "{\"__typename\":\"ProjectV2ItemFieldSingleSelectValue\",\"optionId\":\"OPT_1\","
+                        + "\"name\":\"Todo\",\"updatedAt\":\"2026-11-20T10:00:00Z\",\"field\":{\"id\":\"F_STATE\"}},"
+                        + "{\"__typename\":\"ProjectV2ItemFieldTextValue\",\"text\":\"K-1\","
+                        + "\"updatedAt\":\"2026-11-21T11:00:00Z\",\"field\":{\"id\":\"F_ID\"}},"
+                        + "{\"__typename\":\"ProjectV2ItemFieldNumberValue\",\"number\":3.0,"
+                        + "\"updatedAt\":\"2026-11-22T12:00:00Z\",\"field\":{\"id\":\"F_RANK\"}},"
+                        + "{\"__typename\":\"ProjectV2ItemFieldNumberValue\",\"number\":4.0,"
+                        + "\"updatedAt\":null,\"field\":{\"id\":\"F_SIZE\"}}";
+        var http = answering(rest("fieldValues", values));
+        assertThat(graphQl(http).itemValues(TOKEN, "PVTI_1", null).nodes())
+                .as("each kind with its time, none where GitHub gives none")
+                .containsExactly(
+                        new GitHubGraphQl.ItemValue(
+                                "F_STATE",
+                                "OPT_1",
+                                "Todo",
+                                null,
+                                null,
+                                Instant.parse("2026-11-20T10:00:00Z")),
+                        new GitHubGraphQl.ItemValue(
+                                "F_ID",
+                                null,
+                                null,
+                                "K-1",
+                                null,
+                                Instant.parse("2026-11-21T11:00:00Z")),
+                        new GitHubGraphQl.ItemValue(
+                                "F_RANK",
+                                null,
+                                null,
+                                null,
+                                3.0,
+                                Instant.parse("2026-11-22T12:00:00Z")),
+                        new GitHubGraphQl.ItemValue("F_SIZE", null, null, null, 4.0, null));
+        for (var read :
+                Map.of(
+                                "projectItems", ProjectBoard.PROJECT_ITEMS,
+                                "issueBoard", ProjectBoard.ISSUE_BOARD,
+                                "itemValues", ProjectBoard.ITEM_VALUES)
+                        .entrySet()) {
+            String query = read.getValue();
+            for (String kind :
+                    List.of(
+                            "ProjectV2ItemFieldSingleSelectValue",
+                            "ProjectV2ItemFieldTextValue",
+                            "ProjectV2ItemFieldNumberValue")) {
+                String fragment = query.substring(query.indexOf("... on " + kind + " {"));
+                assertThat(fragment.substring(0, fragment.indexOf('}')))
+                        .as("%s asks for a %s's time", read.getKey(), kind)
+                        .contains(" updatedAt ");
+            }
+        }
+        var timeless =
+                answering(
+                        rest(
+                                "fieldValues",
+                                "{\"__typename\":\"ProjectV2ItemFieldTextValue\",\"text\":\"K-1\","
+                                        + "\"field\":{\"id\":\"F_ID\"}}"));
+        assertThatExceptionOfType(GitHubException.class)
+                .as("an answer without the time asked for fails")
+                .isThrownBy(() -> graphQl(timeless).itemValues(TOKEN, "PVTI_1", null));
     }
 
     // Prevents a caller from reading GitHub's end of a too costly query as any other failure, so

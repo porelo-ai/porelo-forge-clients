@@ -122,6 +122,8 @@ variables; the document holds only fixed text and, in a batch, each part's index
   their issues and their single-select, text and number values, an item that is a draft or a pull request without an
   issue, and on every page the project's whole item count, `totalCount`. A page GitHub ends for the resources it used
   fails with `resourceLimited()` set on its `GitHubException`, so a caller can read the board on in smaller pages. Each
+  value `projectItems`, `issueBoard` and `itemValues` read carries when it was last set, `updatedAt`, or null where
+  GitHub gives none; as recorded, GitHub gives it on every value. Each
   issue `projectItems` and `issueBoard` read carries its issue type's name, `issueType`, or null when it has none; as
   measured, a token that may not list the organization's issue types still reads an issue's type. Each also carries
   `closedAt`, when the issue was last closed, or null while it never was. Each carries `fieldOptions`, its
