@@ -3,27 +3,25 @@
 > **Just hatched.** Interfaces, formats and even the purpose may change any day. Use it only to try ideas, never to
 > build on.
 
-Small Java libraries that talk to a forge, the website a project's code is kept and reviewed on, such as GitHub or
-Forgejo. A program uses one to read a pull request (a proposed change), write a review with its comments, answer a
-comment, report the result of a check, or read who an account is and which keys it has, without writing the web
-requests itself. Porelo's adapters use them; any other Java program may too.
+Small Java libraries that let a program talk to a forge, the website a project's code is kept and reviewed on,
+without writing the web requests itself.
 
-There is one library per forge:
+- **One library per forge**: `porelo-forge-client-github` for github.com, `porelo-forge-client-forgejo` for the
+  open-source forge Forgejo, release 17, on a server of one's own.
+- **Pull requests and reviews**: read a pull request (a proposed change), write a review with its comments, answer a
+  comment.
+- **Checks and accounts**: report the result of a check, read who an account is and which keys it has.
+- **Only what a code review and a build need**, never the forge's whole interface.
+- **The token stays the caller's**: the person's or program's access token is passed with each call and never kept.
+- **For any Java program**: Porelo's adapters use them; any other program may too.
 
-- **GitHub**, `porelo-forge-client-github`, for github.com.
-- **Forgejo**, `porelo-forge-client-forgejo`, for the open-source forge Forgejo, release 17, on a server of one's own.
-
-Each covers only what a code review and a build need, never the forge's whole interface. For example, listing the
-open pull requests of a repository on GitHub:
+Listing the open pull requests of a repository on GitHub:
 
 ```java
 HttpClient http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
 GitHubClient github = new GitHubClient(URI.create("https://api.github.com/"), http);
 Page<PullRequestSimple> open = github.pulls(token, "owner", "repo", "open", 1, 50);
 ```
-
-`token` is the person's or program's access token for the forge; the library passes it with each call and never keeps
-it.
 
 ## How to install it
 

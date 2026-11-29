@@ -4,12 +4,32 @@
 
 > **Crazy chicken - just hatched.** Interfaces, formats and even the purpose may change any day. Use it only to try ideas, never to build on.
 
-Small Java clients of the forges' and build servers' APIs, one module per forge or build server, published to Maven
-Central under `org.fuin.porelo`. They cover only what a code review and a build need - pull requests, reviews, review
-comments and threads, suggestions, checks and build results, webhooks, the account and its membership - and are not
-complete clients of any API. They know nothing of Porelo: Porelo's adapters use them and translate what they return.
+Small Java libraries that let a program talk to a forge, the website a project's code is kept and reviewed on,
+without writing the web requests itself.
 
-- [clients](clients/README.md) - the published forge clients.
+- **One library per forge**: GitHub and Forgejo.
+- **Pull requests, reviews and checks**: read a pull request, write a review with its comments, report a check's
+  result, read who an account is.
+- **Only what a code review and a build need**, never a forge's whole interface.
+- **For any Java program**: Porelo's adapters use them; any other program may too.
+
+Listing a repository's open pull requests on GitHub:
+
+```java
+HttpClient http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
+GitHubClient github = new GitHubClient(URI.create("https://api.github.com/"), http);
+Page<PullRequestSimple> open = github.pulls(token, "owner", "repo", "open", 1, 50);
+```
+
+## How to install it
+
+Add `org.fuin.porelo:porelo-forge-client-github` (or `porelo-forge-client-forgejo`) as a Maven dependency, version
+`0.1.0-SNAPSHOT` from Maven Central's snapshot repository; it needs Java 25. The [documentation](doc/index.md) shows
+the full snippet and a first call to see that it works.
+
+## A short technical overview
+
+- [clients](clients/README.md) - the published forge clients, one module per forge.
 - [openapi-extract](openapi-extract/README.md) - the command that keeps a client's extract of a forge's pinned
   OpenAPI description, built here and never published.
 - [openapi-templates](openapi-templates/README.md) - the overridden openapi-generator templates the records are
@@ -17,22 +37,10 @@ complete clients of any API. They know nothing of Porelo: Porelo's adapters use 
 - [openapi-records](openapi-records/README.md) - the check that the records every client generates compile under
   NullAway and read JSON as the clients need, built here and never published.
 
-The records of each client are generated at build time by openapi-generator, with the templates in
-[openapi-templates](openapi-templates/README.md) overriding its own, as [doc/records.md](doc/records.md) describes; the decisions behind it are in
-[doc/decisions.md](doc/decisions.md). `github` and `forgejo` come first.
-
-## Building
-
-```
-./mvnw -B -s settings.xml verify
-```
-
-JDK 25. At run time a client needs only the JDK's `java.net.http.HttpClient` and Jackson; its tests run against its
-forge's recorded answers, with no network. A dependency on any Porelo artifact fails the build. How to contribute is
-in [CONTRIBUTING.md](CONTRIBUTING.md), how to report a vulnerability in [SECURITY.md](SECURITY.md), and the conventions
-in [AGENTS.md](AGENTS.md).
-
-## License
-
-LGPL-3.0-or-later, see [LICENSE](LICENSE); `openapi-templates` alone is Apache-2.0, as the generator's templates it
-copies are.
+A client knows nothing of Porelo and needs at run time only the JDK's `java.net.http.HttpClient` and Jackson; a
+dependency on any Porelo artifact fails the build. Its records are generated from its forge's OpenAPI description, as
+[doc/records.md](doc/records.md) describes, and its tests run against the forge's recorded answers, with no network.
+The decisions are in [doc/decisions.md](doc/decisions.md). It builds with `./mvnw -B -s settings.xml verify` on JDK 25;
+how to contribute is in [CONTRIBUTING.md](CONTRIBUTING.md), how to report a vulnerability in [SECURITY.md](SECURITY.md).
+Licensed LGPL-3.0-or-later ([LICENSE](LICENSE)); `openapi-templates` alone is Apache-2.0, as the generator's templates
+it copies are.
