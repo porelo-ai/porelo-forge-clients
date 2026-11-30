@@ -264,6 +264,9 @@ class GitHubProjectsTest {
                                                 .mapToObj(i -> "I_" + i)
                                                 .toList()));
         assertThatExceptionOfType(IllegalArgumentException.class)
+                .as("over 10 field values, more than GitHub applies in one mutation")
+                .isThrownBy(() -> graphQl.setFieldValues(TOKEN, "P_1", fieldValues(11)));
+        assertThatExceptionOfType(IllegalArgumentException.class)
                 .as("two values for one item and field")
                 .isThrownBy(
                         () ->
@@ -274,6 +277,32 @@ class GitHubProjectsTest {
                                                 FieldValue.text("PVTI_1", "F_1", "a"),
                                                 FieldValue.clear("PVTI_1", "F_1"))));
         assertThat(http.requests()).as("nothing sent").isEmpty();
+    }
+
+    // Prevents the bound from refusing a batch of field values GitHub applies whole.
+    @Test
+    void setFieldValuesSendsTenValuesInOneMutation() throws Exception {
+        StringBuilder data = new StringBuilder("{\"data\":{");
+        for (int i = 0; i < 10; i++) {
+            data.append(i == 0 ? "" : ",")
+                    .append("\"a")
+                    .append(i)
+                    .append("\":{\"projectV2Item\":{\"id\":\"PVTI_")
+                    .append(i)
+                    .append("\"}}");
+        }
+        var http = answering(data.append("}}").toString());
+        var batch = graphQl(http).setFieldValues(TOKEN, "P_1", fieldValues(10));
+        assertThat(request(http).path("variables").size())
+                .as("all ten values in the one request")
+                .isEqualTo(10);
+        assertThat(batch.complete()).as("every value saved").isTrue();
+    }
+
+    private static List<FieldValue> fieldValues(int count) {
+        return java.util.stream.IntStream.range(0, count)
+                .mapToObj(i -> FieldValue.text("PVTI_" + i, "F_1", "v"))
+                .toList();
     }
 
     // Prevents an unknown id, or another project's values, from being read as this project's issue.

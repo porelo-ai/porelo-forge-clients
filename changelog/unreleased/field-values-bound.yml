@@ -1,0 +1,2 @@
+title: Send at most 10 values in one setFieldValues mutation, GitHubGraphQl.MAX_FIELD_WRITES, since GitHub answered one of 50 with 502 three times and applied only part of it.
+type: changed

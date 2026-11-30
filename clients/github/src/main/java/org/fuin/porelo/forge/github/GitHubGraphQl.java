@@ -242,8 +242,14 @@ public final class GitHubGraphQl {
                 UnresolveResponse.class);
     }
 
-    /** At most this many parts go into one aliased mutation. */
+    /** At most this many parts, but field values, go into one aliased mutation. */
     public static final int MAX_BATCH = 50;
+
+    /**
+     * At most this many field values go into one mutation: as measured, one of 50 answered 502
+     * three times in a row and applied part of its values each time, while 10 passed.
+     */
+    public static final int MAX_FIELD_WRITES = 10;
 
     /** At most this many issues are read by id in one query. */
     public static final int MAX_ISSUES = 100;
@@ -410,10 +416,10 @@ public final class GitHubGraphQl {
      * Sets or clears several field values of a project's items in one mutation; each saved part is
      * the item's id.
      *
-     * @param values one to {@value #MAX_BATCH}, no two for the same item and field
+     * @param values one to {@value #MAX_FIELD_WRITES}, no two for the same item and field
      */
     public Batch<String> setFieldValues(String token, String projectId, List<FieldValue> values) {
-        ProjectBoard.requireSize(values, MAX_BATCH, "field values");
+        ProjectBoard.requireSize(values, MAX_FIELD_WRITES, "field values");
         ProjectBoard.requireId(projectId, "a project id");
         java.util.Set<String> targets = new java.util.HashSet<>();
         List<Map<String, Object>> inputs = new java.util.ArrayList<>();
