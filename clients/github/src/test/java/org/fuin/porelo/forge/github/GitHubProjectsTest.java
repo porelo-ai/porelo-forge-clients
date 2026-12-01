@@ -254,14 +254,27 @@ class GitHubProjectsTest {
                 .as("blank")
                 .isThrownBy(() -> graphQl.issueBoard(TOKEN, List.of(" "), "P_1"));
         assertThatExceptionOfType(IllegalArgumentException.class)
-                .as("over 50 parts")
+                .as("over 5 items, more than GitHub adds within its request limit")
                 .isThrownBy(
                         () ->
                                 graphQl.addProjectItems(
                                         TOKEN,
                                         "P_1",
-                                        java.util.stream.IntStream.range(0, 51)
+                                        java.util.stream.IntStream.range(0, 6)
                                                 .mapToObj(i -> "I_" + i)
+                                                .toList()));
+        assertThatExceptionOfType(IllegalArgumentException.class)
+                .as("over 5 issues, more than GitHub makes within its request limit")
+                .isThrownBy(
+                        () ->
+                                graphQl.createIssues(
+                                        TOKEN,
+                                        java.util.stream.IntStream.range(0, 6)
+                                                .mapToObj(
+                                                        i ->
+                                                                new NewIssue(
+                                                                        "R_1", "T" + i, null, null,
+                                                                        List.of()))
                                                 .toList()));
         assertThatExceptionOfType(IllegalArgumentException.class)
                 .as("over 10 field values, more than GitHub applies in one mutation")

@@ -1,0 +1,2 @@
+title: Send at most 5 issues in one createIssues and 5 items in one addProjectItems mutation, GitHubGraphQl.MAX_BATCH, since GitHub makes them one after the other and answered one of 50 with 502 after about 10 s, having applied part of it; setFieldOptions keeps up to 50 options, GitHubGraphQl.MAX_OPTIONS.
+type: changed

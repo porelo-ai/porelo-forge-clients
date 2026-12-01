@@ -551,6 +551,9 @@ class GitHubIssueBatchesTest {
         assertThat(GitHubGraphQl.MAX_CLOSES).as("5 closes took about 5 s").isEqualTo(5);
         assertThat(GitHubGraphQl.MAX_COMMENTS).as("5 comments took 3 to 4 s").isEqualTo(5);
         assertThat(GitHubGraphQl.MAX_COMMENT_READS).as("100 issues read in 2 s").isEqualTo(100);
+        assertThat(GitHubGraphQl.MAX_BATCH)
+                .as("5 issues made in 3 to 4 s, 5 items added in 4.6 to 5.3 s")
+                .isEqualTo(5);
         List<String> ids = IntStream.range(0, 100).mapToObj(i -> "I_" + i).toList();
         StringBuilder nodes = new StringBuilder();
         for (String id : ids)

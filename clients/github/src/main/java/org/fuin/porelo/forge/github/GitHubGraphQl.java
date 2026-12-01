@@ -242,8 +242,16 @@ public final class GitHubGraphQl {
                 UnresolveResponse.class);
     }
 
-    /** At most this many parts, but field values, go into one aliased mutation. */
-    public static final int MAX_BATCH = 50;
+    /**
+     * At most this many issues are made, or added to a project, in one mutation: as measured,
+     * GitHub makes or adds them one after the other and ends a request at about 10 s with a 502,
+     * having applied part of it; 5 issues took 3 to 4 s and 5 items 4.6 to 5.3 s, 10 items up to
+     * 9.4 s and 10 issues up to 8 s, while 25 items and 50 of either answered 502.
+     */
+    public static final int MAX_BATCH = 5;
+
+    /** At most this many options are set on a single-select field at once. */
+    public static final int MAX_OPTIONS = 50;
 
     /**
      * At most this many field values go into one mutation: as measured, one of 50 answered 502
@@ -498,10 +506,12 @@ public final class GitHubGraphQl {
      * Replaces a single-select field's options with the given ones, in their order. GitHub gives
      * every option a new id, one whose name stays included, so a caller takes the ids from the
      * answer.
+     *
+     * @param options one to {@value #MAX_OPTIONS}, no name twice
      */
     public FieldOptions setFieldOptions(String token, String fieldId, List<NewOption> options) {
         ProjectBoard.requireId(fieldId, "a field id");
-        ProjectBoard.requireSize(options, MAX_BATCH, "options");
+        ProjectBoard.requireSize(options, MAX_OPTIONS, "options");
         java.util.Set<String> names = new java.util.HashSet<>();
         for (NewOption option : options) {
             ProjectBoard.requireId(option.name(), "an option name");
