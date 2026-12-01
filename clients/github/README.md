@@ -54,10 +54,11 @@ Page<PullRequestSimple> open = github.pulls(token, "owner", "repo", "open", 1, 5
   `delivery()` says whether the request may have reached GitHub: `NOT_SENT`, `SENT_UNANSWERED`, or `ANSWERED`, the
   answer perhaps undecodable or over its bound. The JDK does not say whether bytes left before a failure, so a failure
   after the connection opened counts as sent.
-- `rateLimited()` is true on a 429, on a 403 with `x-ratelimit-remaining: 0`, a `Retry-After` or a message naming a rate
-  limit, and on a GraphQL answer whose first error has type `RATE_LIMITED`; any other 403 is a refusal. `rateLimit()`
-  holds what the answer said, and `delay()` is its `Retry-After`, else the time until its reset, else the client's
-  `rateLimitDelay`.
+- `rateLimited()` is true on a 429, on a 403 with `x-ratelimit-remaining: 0`, a `Retry-After` or a message naming a
+  rate limit, and on a GraphQL answer with an error of type `RATE_LIMITED`, or of type `UNPROCESSABLE` saying "was
+  submitted too quickly", past GitHub's limit on new content a minute; any other 403 is a refusal. `rateLimit()` holds
+  what the answer said, and `delay()` is its `Retry-After`, else the time until its reset when no request remains,
+  else the client's `rateLimitDelay`: with requests left the limit was a secondary one, which the reset does not end.
 - Each request carries the client's `requestTimeout` as its timeout, which the JDK's `HttpClient` applies. Both are
   constructor arguments of `GitHubClient` and `GitHubGraphQl`, by default `DEFAULT_REQUEST_TIMEOUT` (60 s) and
   `DEFAULT_RATE_LIMIT_DELAY` (1 min); the caller scales them to its network.
@@ -152,22 +153,26 @@ variables; the document holds only fixed text and, in a batch, each part's index
 - `addProjectItems`, `createIssues`, `closeIssues`, `reopenIssues` and `addComments` send up to 5 parts in one
   mutation, `setFieldValues` up to 10, each aliased `a<i>` with its input in `$v<i>`, and return a `Batch`: one
   outcome per part, in order, the value GitHub saved or its message, scrubbed of credentials, for a part it refused;
-  `complete()` says whether every part was saved. A part refused with `RATE_LIMITED` is marked `rateLimited`, beside
-  the parts GitHub saved, so a caller keeps their values and tries only the refused parts again; `Batch.rateLimited()`
-  says whether any part was, and `delay()` how long to wait, as for a `GitHubException`. A part with several errors
-  keeps its first, unless a later one is `RATE_LIMITED`, which then stands. A `RATE_LIMITED` error naming no part, any
-  other error naming no part sent, or a part with neither value nor error fails the whole call. An empty list, a blank
-  or repeated id, more parts than the bound, or two values for one item and field are refused before sending. A
-  mutation cannot ask its cost, so a `Batch` carries the rate limit of the answer's headers. As measured, GitHub saves
-  the parts before and after a refused one; and it answers about one request in ten, of any size, with an internal
-  error naming no part, which fails the call, as above, while it may have applied some parts. As measured, one
-  `setFieldValues` of 50 values answered 502 three times in a row and applied part of its values each time, while 10
-  passed; so a caller reads the values back after a failed call before sending them again.
+  `complete()` says whether every part was saved. A part refused with `RATE_LIMITED`, or with `UNPROCESSABLE` and "was
+  submitted too quickly", is marked `rateLimited`, beside the parts GitHub saved, so a caller keeps their values and
+  tries only the refused parts again; `Batch.rateLimited()` says whether any part was, and `delay()` how long to wait,
+  as for a `GitHubException`. A part with several errors keeps its first, unless a later one is `RATE_LIMITED`, which
+  then stands. A `RATE_LIMITED` error naming no part, any other error naming no part sent, or a part with neither
+  value nor error fails the whole call. An empty list, a blank or repeated id, more parts than the bound, or two
+  values for one item and field are refused before sending. A mutation cannot ask its cost, so a `Batch` carries the
+  rate limit of the answer's headers. As measured, GitHub saves the parts before and after a refused one; and it
+  answers about one request in ten, of any size, with an internal error naming no part, which fails the call, as
+  above, while it may have applied some parts. As measured, one `setFieldValues` of 50 values answered 502 three times
+  in a row and applied part of its values each time, while 10 passed; so a caller reads the values back after a failed
+  call before sending them again.
 - As measured, GitHub applies a mutation's parts one after the other and ends a request at about 10 s with a 502,
   having applied part of it: a close or reopen takes about a second, a comment 0.6 to 0.8 s, so 5 closes took about 5
   s, 10 up to 10 s, and 25 or 50 closes or comments always answered 502; 5 new issues took 3 to 4 s, 10 up to 8 s and
   50 answered 502; 5 items added to a project took 4.6 to 5.3 s, 10 up to 9.4 s and 25 or 50 answered 502. Requests
-  sent at once run side by side: 25 closes as 5 requests of 5 took 6 s.
+  sent at once run side by side: 25 closes as 5 requests of 5 took 6 s. GitHub counts every part against its limit of
+  80 new comments a minute: 20 requests of 5 made 80 comments, it refused each further part as submitted too quickly,
+  beside the saved ones, and took one again about a minute after the first. After a 502 no part lands later: what a
+  read 11 s after the request began saw stayed the same up to 120 s.
 - `closeIssues` closes each issue with its `StateReason`, `COMPLETED` or `NOT_PLANNED`, and `reopenIssues` reopens
   them; each saved part is the issue's node id. As measured, closing a closed issue saves and takes the new reason,
   and reopening an open one saves, so either is safe to send again. `addComments` adds each `NewComment`'s body to

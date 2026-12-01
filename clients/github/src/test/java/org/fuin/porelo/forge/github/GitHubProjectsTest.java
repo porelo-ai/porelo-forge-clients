@@ -181,6 +181,45 @@ class GitHubProjectsTest {
         assertThat(batch.delay(java.time.Instant.EPOCH)).as("how long to wait").isNotNull();
     }
 
+    // Prevents a part GitHub refused for creating content too fast from reading as one that never
+    // passes, and its wait from running to the hourly reset while requests remain.
+    @Test
+    void aPartSubmittedTooQuicklyIsRateLimitedForAMinute() {
+        java.time.Instant now = java.time.Instant.parse("2026-12-01T15:50:00Z");
+        var http =
+                new ReplayHttpClient()
+                        .answer(
+                                200,
+                                Map.of(
+                                        "x-ratelimit-remaining",
+                                        List.of("4900"),
+                                        "x-ratelimit-reset",
+                                        List.of(
+                                                String.valueOf(
+                                                        now.plusSeconds(3000).getEpochSecond()))),
+                                // As GitHub answered a comment past 80 in a minute.
+                                "{\"data\":{\"a0\":{\"item\":{\"id\":\"PVTI_1\"}},\"a1\":null,\"a2\":null},"
+                                        + "\"errors\":["
+                                        + "{\"type\":\"UNPROCESSABLE\",\"path\":[\"a1\"],"
+                                        + "\"locations\":[{\"line\":1,\"column\":32}],"
+                                        + "\"message\":\"was submitted too quickly\"},"
+                                        + "{\"type\":\"UNPROCESSABLE\",\"path\":[\"a2\"],"
+                                        + "\"message\":\"Title can't be blank\"}]}");
+        var batch = graphQl(http).addProjectItems(TOKEN, "P_1", List.of("I_1", "I_2", "I_3"));
+        assertThat(batch.outcomes().get(1).rateLimited())
+                .as("a part submitted too quickly may pass later")
+                .isTrue();
+        assertThat(batch.outcomes().get(1).error())
+                .as("GitHub's words")
+                .isEqualTo("was submitted too quickly");
+        assertThat(batch.outcomes().get(2).rateLimited())
+                .as("another unprocessable part never passes")
+                .isFalse();
+        assertThat(batch.delay(now))
+                .as("a minute, not the hour until the reset, while requests remain")
+                .isEqualTo(java.time.Duration.ofMinutes(1));
+    }
+
     // Prevents a second error on one part from losing the parts saved, and hiding its rate limit.
     @Test
     void aPartWithTwoErrorsKeepsThePartsSavedAndItsRateLimit() {

@@ -120,6 +120,26 @@ class GitHubAnswersTest {
                                                 java.util.Map.of("query", "q"),
                                                 Object.class))
                 .satisfies(ex -> assertThat(ex.rateLimited()).as("is a limit").isTrue());
+        var tooQuickly =
+                new ChunkedTransport(
+                        200,
+                        Map.of(),
+                        "{\"errors\":[{\"type\":\"UNPROCESSABLE\",\"path\":[\"addComment\"],"
+                                + "\"message\":\"was submitted too quickly\"}]}");
+        assertThatExceptionOfType(GitHubException.class)
+                .as("one mutation past the limit on new content a minute")
+                .isThrownBy(
+                        () ->
+                                new GitHubClient(BASE, tooQuickly)
+                                        .graphQl(
+                                                TOKEN,
+                                                java.util.Map.of("query", "q"),
+                                                Object.class))
+                .satisfies(
+                        ex ->
+                                assertThat(ex.rateLimited())
+                                        .as("submitted too quickly is a limit")
+                                        .isTrue());
         var other =
                 new ChunkedTransport(
                         200, Map.of(), "{\"errors\":[{\"type\":\"OTHER\",\"message\":\"no\"}]}");
@@ -154,6 +174,17 @@ class GitHubAnswersTest {
                 .isEqualTo(Duration.ofSeconds(30));
         assertThat(RateLimit.delay(null, NOW, WAIT))
                 .as("with nothing said, the caller's wait")
+                .isEqualTo(WAIT);
+        var remaining =
+                HttpHeaders.of(
+                        Map.of(
+                                "x-ratelimit-remaining",
+                                List.of("4900"),
+                                "x-ratelimit-reset",
+                                List.of(String.valueOf(NOW.plusSeconds(3000).getEpochSecond()))),
+                        (key, values) -> true);
+        assertThat(RateLimit.delay(RateLimit.read(remaining, NOW), NOW, WAIT))
+                .as("requests remaining: a secondary limit, the caller's wait, not the reset")
                 .isEqualTo(WAIT);
         String past = String.valueOf(NOW.minusSeconds(30).getEpochSecond());
         assertThat(

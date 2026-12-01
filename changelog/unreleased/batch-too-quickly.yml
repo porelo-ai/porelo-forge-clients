@@ -1,0 +1,2 @@
+title: Mark a batch part GitHub refuses as submitted too quickly, past its limit of new content a minute, as rateLimited, and wait the client's rateLimitDelay instead of until the hourly reset when a rate-limited answer says requests remain.
+type: changed

@@ -1239,9 +1239,20 @@ public final class GitHubClient {
         /** Whether any error, not only the first, says GitHub's rate limit was reached. */
         boolean rateLimited() {
             for (JsonNode error : envelope.path("errors")) {
-                if (error.path("type").asText().equals("RATE_LIMITED")) return true;
+                if (limits(error)) return true;
             }
             return false;
+        }
+
+        /**
+         * Whether an error says a later try may pass: GitHub's rate limit, or its limit on content
+         * made per minute, which it names by type and message alone.
+         */
+        static boolean limits(JsonNode error) {
+            String type = error.path("type").asText();
+            return type.equals("RATE_LIMITED")
+                    || type.equals("UNPROCESSABLE")
+                            && error.path("message").asText().equals("was submitted too quickly");
         }
 
         /** Fails with the rate limit's error, else the first, when the answer has any. */
@@ -1251,7 +1262,7 @@ public final class GitHubClient {
             JsonNode named = envelope.path("errors").path(0);
             if (rateLimited()) {
                 for (JsonNode error : envelope.path("errors")) {
-                    if (error.path("type").asText().equals("RATE_LIMITED")) named = error;
+                    if (limits(error)) named = error;
                 }
             }
             throw failure(named);

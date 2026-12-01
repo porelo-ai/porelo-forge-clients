@@ -35,12 +35,17 @@ public record RateLimit(
         return found.equals(new RateLimit(null, null, null, null)) ? null : found;
     }
 
-    /** How long to wait: what the answer asks, else until the reset, else the caller's wait. */
+    /**
+     * How long to wait: what the answer asks, else until the reset unless requests remain, else the
+     * caller's wait. With requests left the limit was a secondary one, which the reset does not
+     * end.
+     */
     static Duration delay(@Nullable RateLimit limit, Instant now, Duration withoutAWord) {
         if (limit != null && limit.retryAfter() != null) {
             return limit.retryAfter();
         }
-        if (limit != null && limit.reset() != null) {
+        boolean requestsLeft = limit != null && limit.remaining() != null && limit.remaining() > 0;
+        if (limit != null && limit.reset() != null && !requestsLeft) {
             Duration until = Duration.between(now, limit.reset());
             return until.isNegative() ? Duration.ZERO : until;
         }
