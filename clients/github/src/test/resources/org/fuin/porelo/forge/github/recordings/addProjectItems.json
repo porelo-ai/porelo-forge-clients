@@ -3,59 +3,59 @@
   "status" : 200,
   "headers" : {
     "content-type" : [ "application/json; charset=utf-8" ],
-    "x-github-request-id" : [ "F9DF:18AE95:18FA8EDB:25C96367:6B0C6073" ],
+    "x-github-request-id" : [ "F35A:33A8C2:56D31F:819BE6:6B0EE0E0" ],
     "x-ratelimit-limit" : [ "5000" ],
-    "x-ratelimit-remaining" : [ "4989" ],
-    "x-ratelimit-reset" : [ "1795976805" ]
+    "x-ratelimit-remaining" : [ "4772" ],
+    "x-ratelimit-reset" : [ "1796139086" ]
   },
-  "body" : "{\"data\":{\"a0\":{\"item\":{\"id\":\"PVTI_lADOFN-d0c4Btv8TzhM2aw0\"}},\"a1\":{\"item\":{\"id\":\"PVTI_lADOFN-d0c4Btv8TzhM2axM\"}}}}",
+  "body" : "{\"data\":{\"a0\":{\"item\":{\"id\":\"PVTI_lADOFN-d0c4BuGv_zhNc77Q\"}},\"a1\":{\"item\":{\"id\":\"PVTI_lADOFN-d0c4BuGv_zhNc78E\"}}}}",
   "exchanges" : [ {
     "request_uri" : "/graphql",
     "status" : 200,
     "headers" : {
       "content-type" : [ "application/json; charset=utf-8" ],
-      "x-github-request-id" : [ "F9DF:18AE95:18FA8EDB:25C96367:6B0C6073" ],
+      "x-github-request-id" : [ "F35A:33A8C2:56D31F:819BE6:6B0EE0E0" ],
       "x-ratelimit-limit" : [ "5000" ],
-      "x-ratelimit-remaining" : [ "4989" ],
-      "x-ratelimit-reset" : [ "1795976805" ]
+      "x-ratelimit-remaining" : [ "4772" ],
+      "x-ratelimit-reset" : [ "1796139086" ]
     },
-    "body" : "{\"data\":{\"a0\":{\"item\":{\"id\":\"PVTI_lADOFN-d0c4Btv8TzhM2aw0\"}},\"a1\":{\"item\":{\"id\":\"PVTI_lADOFN-d0c4Btv8TzhM2axM\"}}}}"
+    "body" : "{\"data\":{\"a0\":{\"item\":{\"id\":\"PVTI_lADOFN-d0c4BuGv_zhNc77Q\"}},\"a1\":{\"item\":{\"id\":\"PVTI_lADOFN-d0c4BuGv_zhNc78E\"}}}}"
   } ],
   "context" : {
     "owner" : "fixture-org",
     "repo" : "fixture-repo",
-    "prefix" : "forge-client-issues-3da36127",
-    "number" : 236,
-    "other" : 237,
-    "subIssueId" : 6681812589,
-    "thirdIssueId" : 6681812773,
-    "since" : "2026-11-29T17:16:44Z",
-    "etag" : "\"e993397d123bebadaaa130471dedd741eb580f8659be4313585b395b181e58f8\"",
+    "prefix" : "forge-client-issues-109d4d94",
+    "number" : 362,
+    "other" : 363,
+    "subIssueId" : 6723394789,
+    "thirdIssueId" : 6723395111,
+    "since" : "2026-12-01T14:49:10Z",
+    "etag" : "\"b615ca51b684f50de2737748592202053ce05fe3902833a01ce082a716dd6e27\"",
     "itemsEtag" : "pending",
-    "projectNumber" : 109,
-    "projectId" : "PVT_kwDOFN-d0c4Btv8T",
+    "projectNumber" : 149,
+    "projectId" : "PVT_kwDOFN-d0c4BuGv_",
     "repositoryId" : "R_kgDOVc0D8w",
-    "issueIds" : [ "I_kwDOVc0D888AAAABjkRcSA", "I_kwDOVc0D888AAAABjkRebQ" ],
+    "issueIds" : [ "I_kwDOVc0D888AAAABkL7YlQ", "I_kwDOVc0D888AAAABkL7c5Q" ],
     "unknownIssueId" : "I_kwDOAAAAAM4AAAAB",
     "itemIds" : [ ],
-    "fieldId" : "PVTSSF_lADOFN-d0c4Btv8Tzhr32Ys",
-    "statusFieldId" : "PVTSSF_lADOFN-d0c4Btv8Tzhr32Wk",
+    "fieldId" : "PVTSSF_lADOFN-d0c4BuGv_zhsMzU4",
+    "statusFieldId" : "PVTSSF_lADOFN-d0c4BuGv_zhsMzSo",
     "statusOptionId" : "f75ad846",
-    "textFieldId" : "PVTF_lADOFN-d0c4Btv8Tzhr32Zo",
-    "numberFieldId" : "PVTF_lADOFN-d0c4Btv8Tzhr32Zs",
-    "fieldDatabaseIds" : [ 452450665, 452450699, 452450714, 452450715 ],
-    "label" : "forge-client-issues-3da36127/topic a.b"
+    "textFieldId" : "PVTF_lADOFN-d0c4BuGv_zhsMzV8",
+    "numberFieldId" : "PVTF_lADOFN-d0c4BuGv_zhsMzWo",
+    "fieldDatabaseIds" : [ 453823786, 453823822, 453823839, 453823850 ],
+    "label" : "forge-client-issues-109d4d94/topic a.b"
   },
   "request_body" : {
     "query" : "mutation AddProjectItems($v0: AddProjectV2ItemByIdInput!, $v1: AddProjectV2ItemByIdInput!) { a0: addProjectV2ItemById(input: $v0) { item { id } } a1: addProjectV2ItemById(input: $v1) { item { id } } }",
     "variables" : {
       "v0" : {
-        "contentId" : "I_kwDOVc0D888AAAABjkRcSA",
-        "projectId" : "PVT_kwDOFN-d0c4Btv8T"
+        "projectId" : "PVT_kwDOFN-d0c4BuGv_",
+        "contentId" : "I_kwDOVc0D888AAAABkL7YlQ"
       },
       "v1" : {
-        "contentId" : "I_kwDOVc0D888AAAABjkRebQ",
-        "projectId" : "PVT_kwDOFN-d0c4Btv8T"
+        "projectId" : "PVT_kwDOFN-d0c4BuGv_",
+        "contentId" : "I_kwDOVc0D888AAAABkL7c5Q"
       }
     }
   }

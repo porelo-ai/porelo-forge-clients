@@ -5,8 +5,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.util.List;
 import org.fuin.porelo.forge.github.GitHubGraphQl.FieldValue;
+import org.fuin.porelo.forge.github.GitHubGraphQl.IssueClose;
+import org.fuin.porelo.forge.github.GitHubGraphQl.NewComment;
 import org.fuin.porelo.forge.github.GitHubGraphQl.NewIssue;
 import org.fuin.porelo.forge.github.GitHubGraphQl.NewOption;
+import org.fuin.porelo.forge.github.GitHubGraphQl.StateReason;
 import org.fuin.porelo.forge.github.model.ChecksCreateRequest;
 import org.fuin.porelo.forge.github.model.IssuesCreateLabelRequest;
 import org.fuin.porelo.forge.github.model.IssuesCreateRequest;
@@ -54,6 +57,10 @@ enum GitHubIssueOperations {
     issueBlockedBy("POST", "/graphql"),
     itemValues("POST", "/graphql"),
     createIssues("POST", "/graphql"),
+    closeIssues("POST", "/graphql"),
+    reopenIssues("POST", "/graphql"),
+    addComments("POST", "/graphql"),
+    readIssueComments("POST", "/graphql"),
     createLabel("POST", "/repos/{owner}/{repo}/labels"),
     labels("GET", "/repos/{owner}/{repo}/labels"),
     updateLabel("PATCH", "/repos/{owner}/{repo}/labels/{label}"),
@@ -208,6 +215,23 @@ enum GitHubIssueOperations {
                                             null,
                                             c.issueIds().get(0),
                                             List.of())));
+            case closeIssues ->
+                    graphql.closeIssues(
+                            token,
+                            List.of(
+                                    new IssueClose(c.issueIds().get(0), StateReason.COMPLETED),
+                                    new IssueClose(c.issueIds().get(1), StateReason.NOT_PLANNED)));
+            case reopenIssues -> graphql.reopenIssues(token, c.issueIds());
+            case addComments ->
+                    graphql.addComments(
+                            token,
+                            List.of(
+                                    new NewComment(c.issueIds().get(0), "First of a batch"),
+                                    new NewComment(c.issueIds().get(1), "Second of a batch")));
+            case readIssueComments ->
+                    graphql.issueComments(
+                            token,
+                            List.of(c.issueIds().get(0), c.unknownIssueId(), c.issueIds().get(1)));
             case createLabel ->
                     client.createLabel(
                             token,

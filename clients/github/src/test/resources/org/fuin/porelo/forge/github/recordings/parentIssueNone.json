@@ -1,43 +1,43 @@
 {
-  "request_uri" : "/repos/fixture-org/fixture-repo/issues/236/parent",
+  "request_uri" : "/repos/fixture-org/fixture-repo/issues/362/parent",
   "status" : 404,
   "headers" : {
     "content-type" : [ "application/json; charset=utf-8" ],
     "x-accepted-github-permissions" : [ "issues=read" ],
-    "x-github-request-id" : [ "F9DF:18AE95:18FA4488:25C8F41D:6B0C606B" ],
+    "x-github-request-id" : [ "F35A:33A8C2:565A64:80EC47:6B0EE0D8" ],
     "x-ratelimit-limit" : [ "5000" ],
-    "x-ratelimit-remaining" : [ "4988" ],
-    "x-ratelimit-reset" : [ "1795976812" ]
+    "x-ratelimit-remaining" : [ "4965" ],
+    "x-ratelimit-reset" : [ "1796139081" ]
   },
   "body" : "{\"message\":\"No parent issue found\",\"documentation_url\":\"https://host-3.example.org/rest/issues/sub-issues\",\"status\":\"404\"}",
   "exchanges" : [ {
-    "request_uri" : "/repos/fixture-org/fixture-repo/issues/236/parent",
+    "request_uri" : "/repos/fixture-org/fixture-repo/issues/362/parent",
     "status" : 404,
     "headers" : {
       "content-type" : [ "application/json; charset=utf-8" ],
       "x-accepted-github-permissions" : [ "issues=read" ],
-      "x-github-request-id" : [ "F9DF:18AE95:18FA4488:25C8F41D:6B0C606B" ],
+      "x-github-request-id" : [ "F35A:33A8C2:565A64:80EC47:6B0EE0D8" ],
       "x-ratelimit-limit" : [ "5000" ],
-      "x-ratelimit-remaining" : [ "4988" ],
-      "x-ratelimit-reset" : [ "1795976812" ]
+      "x-ratelimit-remaining" : [ "4965" ],
+      "x-ratelimit-reset" : [ "1796139081" ]
     },
     "body" : "{\"message\":\"No parent issue found\",\"documentation_url\":\"https://host-3.example.org/rest/issues/sub-issues\",\"status\":\"404\"}"
   } ],
   "context" : {
     "owner" : "fixture-org",
     "repo" : "fixture-repo",
-    "prefix" : "forge-client-issues-3da36127",
-    "number" : 236,
-    "other" : 237,
-    "subIssueId" : 6681812589,
-    "thirdIssueId" : 6681812773,
-    "since" : "2026-11-29T17:16:44Z",
-    "etag" : "\"e993397d123bebadaaa130471dedd741eb580f8659be4313585b395b181e58f8\"",
+    "prefix" : "forge-client-issues-109d4d94",
+    "number" : 362,
+    "other" : 363,
+    "subIssueId" : 6723394789,
+    "thirdIssueId" : 6723395111,
+    "since" : "2026-12-01T14:49:10Z",
+    "etag" : "\"b615ca51b684f50de2737748592202053ce05fe3902833a01ce082a716dd6e27\"",
     "itemsEtag" : "pending",
-    "projectNumber" : 109,
-    "projectId" : "PVT_kwDOFN-d0c4Btv8T",
+    "projectNumber" : 149,
+    "projectId" : "PVT_kwDOFN-d0c4BuGv_",
     "repositoryId" : "R_kgDOVc0D8w",
-    "issueIds" : [ "I_kwDOVc0D888AAAABjkRcSA", "I_kwDOVc0D888AAAABjkRebQ" ],
+    "issueIds" : [ "I_kwDOVc0D888AAAABkL7YlQ", "I_kwDOVc0D888AAAABkL7c5Q" ],
     "unknownIssueId" : "I_kwDOAAAAAM4AAAAB",
     "itemIds" : [ ],
     "fieldId" : "pending",
@@ -46,7 +46,7 @@
     "textFieldId" : "pending",
     "numberFieldId" : "pending",
     "fieldDatabaseIds" : [ ],
-    "label" : "forge-client-issues-3da36127/topic a.b"
+    "label" : "forge-client-issues-109d4d94/topic a.b"
   },
   "request_body" : { }
 }

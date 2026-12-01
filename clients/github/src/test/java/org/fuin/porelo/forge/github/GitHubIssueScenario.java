@@ -915,7 +915,26 @@ final class GitHubIssueScenario implements AutoCloseable {
                     assertThat(((Page<?>) result).items())
                             .as("%s lists an issue", operation)
                             .isNotEmpty();
-            case addProjectItems, setFieldValues, createIssues ->
+            case readIssueComments -> {
+                @SuppressWarnings("unchecked")
+                var read = (Map<String, List<GitHubGraphQl.IssueComment>>) result;
+                assertThat(read.values())
+                        .as(
+                                "each issue's comment from the batch in the order of the ids, the unknown"
+                                        + " id left out")
+                        .map(
+                                comments ->
+                                        comments.stream()
+                                                .map(GitHubGraphQl.IssueComment::body)
+                                                .toList())
+                        .containsExactly(List.of("First of a batch"), List.of("Second of a batch"));
+            }
+            case addProjectItems,
+                    setFieldValues,
+                    createIssues,
+                    closeIssues,
+                    reopenIssues,
+                    addComments ->
                     assertThat(((Batch<?>) result).complete())
                             .as("%s saved every part", operation)
                             .isTrue();

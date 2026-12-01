@@ -149,8 +149,8 @@ variables; the document holds only fixed text and, in a batch, each part's index
 - `setFieldOptions` replaces a single-select field's options; GitHub gives every option a new id, one whose name stays
   included, so a caller takes the ids from the answer. As measured, an item's value in that field is gone afterwards,
   even for an option whose name stayed, so the options are set before any value.
-- `addProjectItems` and `createIssues` send up to 50 parts in one mutation, `setFieldValues` up to 10, each aliased
-  `a<i>` with its input in `$v<i>`, and return a `Batch`: one outcome per part, in order, the value GitHub saved or
+- `addProjectItems` and `createIssues` send up to 50 parts in one mutation, `setFieldValues` up to 10, `closeIssues`,
+  `reopenIssues` and `addComments` up to 5, each aliased `a<i>` with its input in `$v<i>`, and return a `Batch`: one outcome per part, in order, the value GitHub saved or
   its message, scrubbed of credentials, for a part it refused; `complete()` says whether every part was saved. A part
   refused with `RATE_LIMITED` is marked `rateLimited`, beside the parts GitHub saved, so a caller keeps their values
   and tries only the refused parts again; `Batch.rateLimited()` says whether any part was, and `delay()` how long to
@@ -159,9 +159,23 @@ variables; the document holds only fixed text and, in a batch, each part's index
   neither value nor error fails the whole call. An empty list, a blank or repeated id, more parts than the bound, or
   two values for one item and field are refused before sending. A mutation cannot ask its cost, so a `Batch` carries
   the rate limit of the answer's headers. As measured, GitHub saves the parts before and after a refused one; and it
-  once answered a whole batch with an internal error naming no part, which fails the call, as above, and was not seen
-  again. As measured, one `setFieldValues` of 50 values answered 502 three times in a row and applied part of its
+  answers about one request in ten, of any size, with an internal error naming no part, which fails the call, as
+  above, while it may have applied some parts. As measured, one `setFieldValues` of 50 values answered 502 three times in a row and applied part of its
   values each time, while 10 passed; so a caller reads the values back after a failed call before sending them again.
+- As measured, GitHub applies a mutation's parts one after the other and ends a request at about 10 s with a 502,
+  having applied part of it: a close or reopen takes about a second, a comment 0.6 to 0.8 s, so 5 closes took about
+  5 s, 10 up to 10 s, and 25 or 50 closes or comments always answered 502; a `createIssues` of 10 took 6 to 8 s and
+  one of 50 answered 502. Requests sent at once run side by side: 25 closes as 5 requests of 5 took 6 s.
+- `closeIssues` closes each issue with its `StateReason`, `COMPLETED` or `NOT_PLANNED`, and `reopenIssues` reopens
+  them; each saved part is the issue's node id. As measured, closing a closed issue saves and takes the new reason,
+  and reopening an open one saves, so either is safe to send again. `addComments` adds each `NewComment`'s body to
+  the issue or pull request its `subjectId` names; each saved part is the new comment's node id, and a comment sent
+  again is a second one, so a caller reads the comments before sending one again.
+- `issueComments` reads up to 100 issues' comments by node id, each issue's newest 100 in one query, as measured
+  2 s and 1 point for 100 issues, and then its older ones, 100 a request, until none is left; it answers each issue's
+  whole comments, oldest first, with each comment's node id, body, time and author's login, null for a deleted
+  account, in the order of the ids, and leaves out an id GitHub does not know. A cursor GitHub answers again fails
+  the read rather than looping.
 - `createIssues` takes a `parentIssueId`, as recorded. As measured, `statusChanges` lists an item's first status, set
   either by `setFieldValues` or by the project's own automation, whichever came first, which the actor's `__typename`
   `Bot` tells; a later move by `setFieldValues` is missing when read at once and listed within 5 seconds.

@@ -17,6 +17,7 @@ import org.fuin.porelo.forge.github.GitHubGraphQl.FieldOption;
 import org.fuin.porelo.forge.github.GitHubGraphQl.FieldOptions;
 import org.fuin.porelo.forge.github.GitHubGraphQl.FieldValue;
 import org.fuin.porelo.forge.github.GitHubGraphQl.IssueBoard;
+import org.fuin.porelo.forge.github.GitHubGraphQl.IssueComment;
 import org.fuin.porelo.forge.github.GitHubGraphQl.IssueFieldOption;
 import org.fuin.porelo.forge.github.GitHubGraphQl.IssueOnBoard;
 import org.fuin.porelo.forge.github.GitHubGraphQl.IssueRef;
@@ -155,6 +156,26 @@ final class ProjectBoard {
                     + " createdAt previousStatus status actor { __typename login } project { id } } } "
                     + PAGE
                     + " } } } "
+                    + COST
+                    + " }";
+
+    private static final String COMMENTS =
+            " { nodes { id body createdAt author { login } }"
+                    + " pageInfo { hasPreviousPage startCursor } }";
+
+    static final String ISSUE_COMMENTS =
+            "query IssueComments($ids: [ID!]!) { nodes(ids: $ids) { __typename ... on Issue { id"
+                    + " comments(last: 100)"
+                    + COMMENTS
+                    + " } } "
+                    + COST
+                    + " }";
+
+    static final String OLDER_ISSUE_COMMENTS =
+            "query OlderIssueComments($id: ID!, $before: String) { node(id: $id) { ... on Issue {"
+                    + " comments(last: 100, before: $before)"
+                    + COMMENTS
+                    + " } } "
                     + COST
                     + " }";
 
@@ -356,6 +377,64 @@ final class ProjectBoard {
         return new IssueBoard(read, cost(data));
     }
 
+    /**
+     * Each known issue's newest comments, by its id in the order asked; an unknown id, or one of no
+     * issue, is left out. A page's {@code PageInfo} says whether older comments follow.
+     */
+    static Map<String, ListPage<IssueComment>> issueComments(JsonNode data, List<String> asked) {
+        JsonNode nodes = data.path("nodes");
+        if (!nodes.isArray() || nodes.size() != asked.size()) throw new UnreadableAnswer("nodes");
+        GraphQlCost cost = cost(data);
+        Map<String, ListPage<IssueComment>> read = new LinkedHashMap<>();
+        for (int index = 0; index < asked.size(); index++) {
+            JsonNode node = nodes.get(index);
+            // Only null stands for an unknown id; a place without its type is a broken answer.
+            if (node.isNull()) continue;
+            if (!node.isObject()) throw new UnreadableAnswer("nodes");
+            if (!text(node, "__typename").equals("Issue")) continue;
+            if (!asked.get(index).equals(text(node, "id"))) throw new UnreadableAnswer("nodes.id");
+            read.put(asked.get(index), comments(node.path("comments"), cost));
+        }
+        return read;
+    }
+
+    /**
+     * An issue's comments before a cursor; a page that names a cursor already followed fails the
+     * read, so cursors that do not move, or move in a cycle, never loop.
+     */
+    static ListPage<IssueComment> olderComments(JsonNode data, Set<String> followed) {
+        var page = comments(connection(data, "comments"), cost(data));
+        if (page.pageInfo().hasNextPage() && followed.contains(page.pageInfo().endCursor()))
+            throw new UnreadableAnswer("comments.pageInfo.startCursor");
+        return page;
+    }
+
+    private static ListPage<IssueComment> comments(JsonNode connection, GraphQlCost cost) {
+        List<IssueComment> comments = new ArrayList<>();
+        for (JsonNode comment : nodes(connection, "comments")) {
+            comments.add(
+                    new IssueComment(
+                            text(comment, "id"),
+                            text(comment, "body"),
+                            instant(comment, "createdAt"),
+                            author(comment)));
+        }
+        JsonNode page = connection.path("pageInfo");
+        boolean older = flag(page, "hasPreviousPage");
+        String cursor = optional(page, "startCursor");
+        if (older && (cursor == null || cursor.isBlank()))
+            throw new UnreadableAnswer("pageInfo.startCursor");
+        return new ListPage<>(comments, new PageInfo(older, cursor), cost);
+    }
+
+    /** A comment's author's login: null only for a deleted account, which GitHub answers null. */
+    private static @Nullable String author(JsonNode comment) {
+        JsonNode author = comment.path("author");
+        if (author.isNull()) return null;
+        if (!author.isObject()) throw new UnreadableAnswer("author");
+        return text(author, "login");
+    }
+
     /** The rest of an issue's labels from a cursor. */
     static ListPage<String> labels(JsonNode data) {
         JsonNode labels = connection(data, "labels");
@@ -414,6 +493,13 @@ final class ProjectBoard {
         return text(part.path(payload), "id");
     }
 
+    /** A part's issue id, which must be the issue sent in that place. */
+    static String issueId(JsonNode part, String sent) {
+        String id = itemId(part, "issue");
+        if (!id.equals(sent)) throw new UnreadableAnswer("issue.id");
+        return id;
+    }
+
     static CreatedIssue createdIssue(JsonNode part) {
         JsonNode issue = part.path("issue");
         return new CreatedIssue(
@@ -429,6 +515,16 @@ final class ProjectBoard {
      */
     static <T> Batch<T> batch(
             GitHubClient.GraphQlAnswer answer, int parts, Function<JsonNode, T> read) {
+        return batch(answer, parts, (index, part) -> read.apply(part));
+    }
+
+    /**
+     * As {@link #batch(GitHubClient.GraphQlAnswer, int, Function)}, reading a part by its place.
+     */
+    static <T> Batch<T> batch(
+            GitHubClient.GraphQlAnswer answer,
+            int parts,
+            java.util.function.BiFunction<Integer, JsonNode, T> read) {
         JsonNode envelope = answer.envelope();
         Map<Integer, Batch.Outcome<T>> refused = new LinkedHashMap<>();
         for (JsonNode error : envelope.path("errors")) {
@@ -453,7 +549,7 @@ final class ProjectBoard {
             if (error != null) {
                 outcomes.add(error);
             } else if (part.isObject()) {
-                outcomes.add(Batch.Outcome.of(read.apply(part)));
+                outcomes.add(Batch.Outcome.of(read.apply(index, part)));
             } else {
                 throw answer.failure("GitHub answered no part " + index + " of the batch");
             }

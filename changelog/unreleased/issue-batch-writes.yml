@@ -1,0 +1,2 @@
+title: Close, reopen and comment on several issues in one GraphQL mutation - closeIssues, reopenIssues and addComments, up to 5 each, GitHubGraphQl.MAX_CLOSES and MAX_COMMENTS, since GitHub applies the parts one after the other and ends a request at about 10 s - and read up to 100 issues' whole comments with issueComments.
+type: added

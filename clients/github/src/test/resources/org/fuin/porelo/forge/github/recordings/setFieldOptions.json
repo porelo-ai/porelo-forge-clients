@@ -3,67 +3,67 @@
   "status" : 200,
   "headers" : {
     "content-type" : [ "application/json; charset=utf-8" ],
-    "x-github-request-id" : [ "F9DF:18AE95:18FA7FF3:25C94CFC:6B0C6071" ],
+    "x-github-request-id" : [ "F35A:33A8C2:56C624:8188AA:6B0EE0DF" ],
     "x-ratelimit-limit" : [ "5000" ],
-    "x-ratelimit-remaining" : [ "4990" ],
-    "x-ratelimit-reset" : [ "1795976805" ]
+    "x-ratelimit-remaining" : [ "4773" ],
+    "x-ratelimit-reset" : [ "1796139086" ]
   },
-  "body" : "{\"data\":{\"updateProjectV2Field\":{\"projectV2Field\":{\"options\":[{\"id\":\"b3eab52a\",\"name\":\"Story\",\"color\":\"BLUE\",\"description\":\"A story\"},{\"id\":\"119ddce4\",\"name\":\"Bug\",\"color\":\"RED\",\"description\":\"A bug\"},{\"id\":\"72c50f6e\",\"name\":\"Task\",\"color\":\"GRAY\",\"description\":\"\"}]}}}}",
+  "body" : "{\"data\":{\"updateProjectV2Field\":{\"projectV2Field\":{\"options\":[{\"id\":\"5c8e647a\",\"name\":\"Story\",\"color\":\"BLUE\",\"description\":\"A story\"},{\"id\":\"d85423df\",\"name\":\"Bug\",\"color\":\"RED\",\"description\":\"A bug\"},{\"id\":\"d3b8876c\",\"name\":\"Task\",\"color\":\"GRAY\",\"description\":\"\"}]}}}}",
   "exchanges" : [ {
     "request_uri" : "/graphql",
     "status" : 200,
     "headers" : {
       "content-type" : [ "application/json; charset=utf-8" ],
-      "x-github-request-id" : [ "F9DF:18AE95:18FA7FF3:25C94CFC:6B0C6071" ],
+      "x-github-request-id" : [ "F35A:33A8C2:56C624:8188AA:6B0EE0DF" ],
       "x-ratelimit-limit" : [ "5000" ],
-      "x-ratelimit-remaining" : [ "4990" ],
-      "x-ratelimit-reset" : [ "1795976805" ]
+      "x-ratelimit-remaining" : [ "4773" ],
+      "x-ratelimit-reset" : [ "1796139086" ]
     },
-    "body" : "{\"data\":{\"updateProjectV2Field\":{\"projectV2Field\":{\"options\":[{\"id\":\"b3eab52a\",\"name\":\"Story\",\"color\":\"BLUE\",\"description\":\"A story\"},{\"id\":\"119ddce4\",\"name\":\"Bug\",\"color\":\"RED\",\"description\":\"A bug\"},{\"id\":\"72c50f6e\",\"name\":\"Task\",\"color\":\"GRAY\",\"description\":\"\"}]}}}}"
+    "body" : "{\"data\":{\"updateProjectV2Field\":{\"projectV2Field\":{\"options\":[{\"id\":\"5c8e647a\",\"name\":\"Story\",\"color\":\"BLUE\",\"description\":\"A story\"},{\"id\":\"d85423df\",\"name\":\"Bug\",\"color\":\"RED\",\"description\":\"A bug\"},{\"id\":\"d3b8876c\",\"name\":\"Task\",\"color\":\"GRAY\",\"description\":\"\"}]}}}}"
   } ],
   "context" : {
     "owner" : "fixture-org",
     "repo" : "fixture-repo",
-    "prefix" : "forge-client-issues-3da36127",
-    "number" : 236,
-    "other" : 237,
-    "subIssueId" : 6681812589,
-    "thirdIssueId" : 6681812773,
-    "since" : "2026-11-29T17:16:44Z",
-    "etag" : "\"e993397d123bebadaaa130471dedd741eb580f8659be4313585b395b181e58f8\"",
+    "prefix" : "forge-client-issues-109d4d94",
+    "number" : 362,
+    "other" : 363,
+    "subIssueId" : 6723394789,
+    "thirdIssueId" : 6723395111,
+    "since" : "2026-12-01T14:49:10Z",
+    "etag" : "\"b615ca51b684f50de2737748592202053ce05fe3902833a01ce082a716dd6e27\"",
     "itemsEtag" : "pending",
-    "projectNumber" : 109,
-    "projectId" : "PVT_kwDOFN-d0c4Btv8T",
+    "projectNumber" : 149,
+    "projectId" : "PVT_kwDOFN-d0c4BuGv_",
     "repositoryId" : "R_kgDOVc0D8w",
-    "issueIds" : [ "I_kwDOVc0D888AAAABjkRcSA", "I_kwDOVc0D888AAAABjkRebQ" ],
+    "issueIds" : [ "I_kwDOVc0D888AAAABkL7YlQ", "I_kwDOVc0D888AAAABkL7c5Q" ],
     "unknownIssueId" : "I_kwDOAAAAAM4AAAAB",
     "itemIds" : [ ],
-    "fieldId" : "PVTSSF_lADOFN-d0c4Btv8Tzhr32Ys",
-    "statusFieldId" : "PVTSSF_lADOFN-d0c4Btv8Tzhr32Wk",
+    "fieldId" : "PVTSSF_lADOFN-d0c4BuGv_zhsMzU4",
+    "statusFieldId" : "PVTSSF_lADOFN-d0c4BuGv_zhsMzSo",
     "statusOptionId" : "f75ad846",
-    "textFieldId" : "PVTF_lADOFN-d0c4Btv8Tzhr32Zo",
-    "numberFieldId" : "PVTF_lADOFN-d0c4Btv8Tzhr32Zs",
-    "fieldDatabaseIds" : [ 452450665, 452450699, 452450714, 452450715 ],
-    "label" : "forge-client-issues-3da36127/topic a.b"
+    "textFieldId" : "PVTF_lADOFN-d0c4BuGv_zhsMzV8",
+    "numberFieldId" : "PVTF_lADOFN-d0c4BuGv_zhsMzWo",
+    "fieldDatabaseIds" : [ 453823786, 453823822, 453823839, 453823850 ],
+    "label" : "forge-client-issues-109d4d94/topic a.b"
   },
   "request_body" : {
     "query" : "mutation SetFieldOptions($input: UpdateProjectV2FieldInput!) { updateProjectV2Field(input: $input) { projectV2Field { ... on ProjectV2SingleSelectField { options { id name color description } } } } }",
     "variables" : {
       "input" : {
         "singleSelectOptions" : [ {
+          "description" : "A story",
           "color" : "BLUE",
-          "name" : "Story",
-          "description" : "A story"
+          "name" : "Story"
         }, {
+          "description" : "A bug",
           "color" : "RED",
-          "name" : "Bug",
-          "description" : "A bug"
+          "name" : "Bug"
         }, {
+          "description" : "",
           "color" : "GRAY",
-          "name" : "Task",
-          "description" : ""
+          "name" : "Task"
         } ],
-        "fieldId" : "PVTSSF_lADOFN-d0c4Btv8Tzhr32Ys"
+        "fieldId" : "PVTSSF_lADOFN-d0c4BuGv_zhsMzU4"
       }
     }
   }

@@ -255,6 +255,22 @@ public final class GitHubGraphQl {
     public static final int MAX_ISSUES = 100;
 
     /**
+     * At most this many issues are closed, or reopened, in one mutation: as measured, GitHub takes
+     * about a second for each, one after the other, and ends a request at about 10 s with a 502,
+     * having applied part of it; 5 took about 5 s, 10 up to 10 s, 25 and 50 always answered 502.
+     */
+    public static final int MAX_CLOSES = 5;
+
+    /**
+     * At most this many comments are added in one mutation: as measured, 5 took 3 to 4 s, while 25
+     * and 50 answered 502 after about 10 s.
+     */
+    public static final int MAX_COMMENTS = 5;
+
+    /** At most this many issues' comments are read in one query; as measured, 100 took 2 s. */
+    public static final int MAX_COMMENT_READS = 100;
+
+    /**
      * Reads an organization project's id, title, last change and a page of its fields, each
      * single-select field with its options.
      *
@@ -378,17 +394,27 @@ public final class GitHubGraphQl {
                                 ProjectBoard.withLimits(
                                         ProjectBoard.variables("ids", issueIds),
                                         ItemLimits.DEFAULT)));
-        // An unknown id reads null in its place, with an error GitHub raises for that place alone.
+        dropUnknownNodes(answer);
+        answer.failOnErrors();
+        return read(answer, data -> ProjectBoard.issueBoard(data, issueIds.size(), projectId));
+    }
+
+    /**
+     * An unknown id reads null in its place, with an error GitHub raises for that place alone; an
+     * error for a place that holds a node stays and fails the read.
+     */
+    private static void dropUnknownNodes(GitHubClient.GraphQlAnswer answer) {
+        JsonNode nodes = answer.envelope().path("data").path("nodes");
         if (answer.envelope().path("errors")
                 instanceof com.fasterxml.jackson.databind.node.ArrayNode errors) {
             errors.removeIf(
                     error ->
                             error.path("type").asText().equals("NOT_FOUND")
                                     && error.path("path").size() == 2
-                                    && error.path("path").path(0).asText().equals("nodes"));
+                                    && error.path("path").path(0).asText().equals("nodes")
+                                    && error.path("path").path(1).isInt()
+                                    && nodes.path(error.path("path").path(1).asInt()).isNull());
         }
-        answer.failOnErrors();
-        return read(answer, data -> ProjectBoard.issueBoard(data, issueIds.size(), projectId));
     }
 
     /**
@@ -620,6 +646,124 @@ public final class GitHubGraphQl {
                 ProjectBoard::createdIssue);
     }
 
+    /**
+     * Closes several issues in one mutation, each with its reason; each saved part is the issue's
+     * node id.
+     *
+     * @param closes one to {@value #MAX_CLOSES}, no issue twice
+     */
+    public Batch<String> closeIssues(String token, List<IssueClose> closes) {
+        ProjectBoard.requireIds(
+                closes.stream().map(IssueClose::issueId).toList(), MAX_CLOSES, "issue id");
+        List<Map<String, Object>> inputs = new java.util.ArrayList<>();
+        for (IssueClose close : closes)
+            inputs.add(Map.of("issueId", close.issueId(), "stateReason", close.reason().name()));
+        return batch(
+                token,
+                ProjectBoard.batch(
+                        "CloseIssues",
+                        "CloseIssueInput",
+                        inputs,
+                        index -> "closeIssue(input: $v" + index + ") { issue { id } }"),
+                inputs.size(),
+                (index, part) -> ProjectBoard.issueId(part, closes.get(index).issueId()));
+    }
+
+    /**
+     * Reopens several issues in one mutation; each saved part is the issue's node id.
+     *
+     * @param issueIds one to {@value #MAX_CLOSES} distinct issue node ids
+     */
+    public Batch<String> reopenIssues(String token, List<String> issueIds) {
+        ProjectBoard.requireIds(issueIds, MAX_CLOSES, "issue id");
+        List<Map<String, Object>> inputs = new java.util.ArrayList<>();
+        for (String id : issueIds) inputs.add(Map.of("issueId", id));
+        return batch(
+                token,
+                ProjectBoard.batch(
+                        "ReopenIssues",
+                        "ReopenIssueInput",
+                        inputs,
+                        index -> "reopenIssue(input: $v" + index + ") { issue { id } }"),
+                inputs.size(),
+                (index, part) -> ProjectBoard.issueId(part, issueIds.get(index)));
+    }
+
+    /**
+     * Adds several comments in one mutation, on issues or pull requests; each saved part is the new
+     * comment's node id. A comment sent again is a second comment, so a caller retrying after a
+     * failed call reads the comments first.
+     *
+     * @param comments one to {@value #MAX_COMMENTS}
+     */
+    public Batch<String> addComments(String token, List<NewComment> comments) {
+        ProjectBoard.requireSize(comments, MAX_COMMENTS, "comments");
+        List<Map<String, Object>> inputs = new java.util.ArrayList<>();
+        for (NewComment comment : comments) {
+            ProjectBoard.requireId(comment.subjectId(), "a subject id");
+            ProjectBoard.requireId(comment.body(), "a comment body");
+            inputs.add(Map.of("subjectId", comment.subjectId(), "body", comment.body()));
+        }
+        return batch(
+                token,
+                ProjectBoard.batch(
+                        "AddComments",
+                        "AddCommentInput",
+                        inputs,
+                        index ->
+                                "addComment(input: $v"
+                                        + index
+                                        + ") { commentEdge { node { id } } }"),
+                inputs.size(),
+                part -> ProjectBoard.itemId(part.path("commentEdge"), "node"));
+    }
+
+    /**
+     * Reads issues' comments by their node ids: the newest 100 of each in one query, then each
+     * issue's older ones, 100 a request, until none is left. An id GitHub does not know, or one of
+     * no issue, is left out.
+     *
+     * @param issueIds one to {@value #MAX_COMMENT_READS} distinct issue node ids
+     * @return each issue's whole comments, oldest first, in the order of the ids
+     */
+    public Map<String, List<IssueComment>> issueComments(String token, List<String> issueIds) {
+        ProjectBoard.requireIds(issueIds, MAX_COMMENT_READS, "issue id");
+        var answer =
+                client.graphQlAnswer(
+                        token,
+                        ProjectBoard.request(
+                                ProjectBoard.ISSUE_COMMENTS,
+                                ProjectBoard.variables("ids", issueIds)));
+        dropUnknownNodes(answer);
+        answer.failOnErrors();
+        Map<String, ListPage<IssueComment>> newest =
+                read(answer, data -> ProjectBoard.issueComments(data, issueIds));
+        Map<String, List<IssueComment>> all = new LinkedHashMap<>();
+        for (var issue : newest.entrySet()) {
+            var page = issue.getValue();
+            List<IssueComment> comments = new java.util.ArrayList<>(page.nodes());
+            java.util.Set<String> followed = new java.util.HashSet<>();
+            while (page.pageInfo().hasNextPage()) {
+                String before = Objects.requireNonNull(page.pageInfo().endCursor(), "cursor");
+                followed.add(before);
+                page = olderComments(token, issue.getKey(), before, followed);
+                comments.addAll(0, page.nodes());
+            }
+            all.put(issue.getKey(), List.copyOf(comments));
+        }
+        return java.util.Collections.unmodifiableMap(all);
+    }
+
+    private ListPage<IssueComment> olderComments(
+            String token, String issueId, String before, java.util.Set<String> followed) {
+        return query(
+                token,
+                ProjectBoard.request(
+                        ProjectBoard.OLDER_ISSUE_COMMENTS,
+                        ProjectBoard.variables("id", issueId, "before", before)),
+                data -> ProjectBoard.olderComments(data, followed));
+    }
+
     private <T> T query(
             String token,
             Map<String, Object> request,
@@ -658,6 +802,15 @@ public final class GitHubGraphQl {
             Map<String, Object> request,
             int parts,
             java.util.function.Function<JsonNode, T> reader) {
+        var answer = client.graphQlAnswer(token, request);
+        return read(answer, data -> ProjectBoard.batch(answer, parts, reader));
+    }
+
+    private <T> Batch<T> batch(
+            String token,
+            Map<String, Object> request,
+            int parts,
+            java.util.function.BiFunction<Integer, JsonNode, T> reader) {
         var answer = client.graphQlAnswer(token, request);
         return read(answer, data -> ProjectBoard.batch(answer, parts, reader));
     }
@@ -1321,6 +1474,59 @@ public final class GitHubGraphQl {
         public CreatedIssue {
             Objects.requireNonNull(id, "id");
             Objects.requireNonNull(url, "url");
+        }
+    }
+
+    /** Why an issue is closed. */
+    public enum StateReason {
+        /** The work is done. */
+        COMPLETED,
+        /** The work will not be done. */
+        NOT_PLANNED
+    }
+
+    /**
+     * An issue to close.
+     *
+     * @param issueId the issue's node id
+     * @param reason why it is closed
+     */
+    public record IssueClose(String issueId, StateReason reason) {
+        /** Requires both. */
+        public IssueClose {
+            Objects.requireNonNull(issueId, "issueId");
+            Objects.requireNonNull(reason, "reason");
+        }
+    }
+
+    /**
+     * A comment to add.
+     *
+     * @param subjectId the node id of the issue or pull request it is added to
+     * @param body its Markdown text
+     */
+    public record NewComment(String subjectId, String body) {
+        /** Requires both. */
+        public NewComment {
+            Objects.requireNonNull(subjectId, "subjectId");
+            Objects.requireNonNull(body, "body");
+        }
+    }
+
+    /**
+     * A comment on an issue.
+     *
+     * @param id its node id
+     * @param body its Markdown text
+     * @param createdAt when it was made
+     * @param author its author's login, null for a deleted account
+     */
+    public record IssueComment(String id, String body, Instant createdAt, @Nullable String author) {
+        /** Requires all but the author. */
+        public IssueComment {
+            Objects.requireNonNull(id, "id");
+            Objects.requireNonNull(body, "body");
+            Objects.requireNonNull(createdAt, "createdAt");
         }
     }
 }

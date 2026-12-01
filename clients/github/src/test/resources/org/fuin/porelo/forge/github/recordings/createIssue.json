@@ -3,43 +3,43 @@
   "status" : 201,
   "headers" : {
     "content-type" : [ "application/json; charset=utf-8" ],
-    "location" : [ "https://example.org/repos/fixture-org/fixture-repo/issues/236" ],
-    "etag" : [ "\"7d09c4dee5521e5124aaba9831c40833c5c37f43f4ebafa736e2038249903e6d\"" ],
+    "location" : [ "https://example.org/repos/fixture-org/fixture-repo/issues/362" ],
+    "etag" : [ "\"15e3de03dc3a48e4888fa6cec4585577be66ad4cfef4eea77291eb445da1fcf4\"" ],
     "x-accepted-github-permissions" : [ "issues=write" ],
-    "x-github-request-id" : [ "F9DF:18AE95:18F9C4FD:25C830B3:6B0C605C" ],
+    "x-github-request-id" : [ "F35A:33A8C2:555E55:7F7DF6:6B0EE0C6" ],
     "x-ratelimit-limit" : [ "5000" ],
-    "x-ratelimit-remaining" : [ "4999" ],
-    "x-ratelimit-reset" : [ "1795976812" ]
+    "x-ratelimit-remaining" : [ "4976" ],
+    "x-ratelimit-reset" : [ "1796139081" ]
   },
-  "body" : "{\"url\":\"https://example.org/repos/fixture-org/fixture-repo/issues/236\",\"repository_url\":\"https://example.org/repos/fixture-org/fixture-repo\",\"labels_url\":\"https://example.org/repos/fixture-org/fixture-repo/issues/236/labels{/name}\",\"comments_url\":\"https://example.org/repos/fixture-org/fixture-repo/issues/236/comments\",\"events_url\":\"https://example.org/repos/fixture-org/fixture-repo/issues/236/events\",\"html_url\":\"https://host-1.example.org/fixture-org/fixture-repo/issues/236\",\"id\":6681812040,\"node_id\":\"I_kwDOVc0D888AAAABjkRcSA\",\"number\":236,\"title\":\"forge-client-issues-3da36127-a\",\"user\":{\"login\":\"fixture-reviewer\",\"id\":1,\"node_id\":\"FIXTURE_NODE_1\",\"avatar_url\":\"https://host-2.example.org/u/1\",\"gravatar_id\":\"\",\"url\":\"https://example.org/users/fixture-reviewer\",\"html_url\":\"https://host-1.example.org/fixture-reviewer\",\"followers_url\":\"https://example.org/users/fixture-reviewer/followers\",\"following_url\":\"https://example.org/users/fixture-reviewer/following{/other_user}\",\"gists_url\":\"https://example.org/users/fixture-reviewer/gists{/gist_id}\",\"starred_url\":\"https://example.org/users/fixture-reviewer/starred{/owner}{/repo}\",\"subscriptions_url\":\"https://example.org/users/fixture-reviewer/subscriptions\",\"organizations_url\":\"https://example.org/users/fixture-reviewer/orgs\",\"repos_url\":\"https://example.org/users/fixture-reviewer/repos\",\"events_url\":\"https://example.org/users/fixture-reviewer/events{/privacy}\",\"received_events_url\":\"https://example.org/users/fixture-reviewer/received_events\",\"type\":\"User\",\"user_view_type\":\"public\",\"site_admin\":false},\"labels\":[],\"state\":\"open\",\"locked\":false,\"assignees\":[],\"milestone\":null,\"comments\":0,\"created_at\":\"2026-11-29T17:26:52Z\",\"updated_at\":\"2026-11-29T17:26:52Z\",\"closed_at\":null,\"author_association\":\"MEMBER\",\"issue_field_values\":[{\"issue_field_id\":49223313,\"node_id\":\"IFSSV_kgDOAT2SGQ\",\"data_type\":\"single_select\",\"issue_field_name\":\"Priority\",\"value\":86177764,\"single_select_option\":{\"id\":86177764,\"name\":\"High\",\"color\":\"red\"}}],\"type\":null,\"status\":{\"id\":2,\"name\":\"Backlog\",\"category\":\"backlog\"},\"active_lock_reason\":null,\"sub_issues_summary\":{\"total\":0,\"completed\":0,\"percent_completed\":0},\"issue_dependencies_summary\":{\"blocked_by\":0,\"total_blocked_by\":0,\"blocking\":0,\"total_blocking\":0},\"body\":\"Fixture issue a\",\"closed_by\":null,\"reactions\":{\"url\":\"https://example.org/repos/fixture-org/fixture-repo/issues/236/reactions\",\"total_count\":0,\"+1\":0,\"-1\":0,\"laugh\":0,\"hooray\":0,\"confused\":0,\"heart\":0,\"rocket\":0,\"eyes\":0},\"timeline_url\":\"https://example.org/repos/fixture-org/fixture-repo/issues/236/timeline\",\"performed_via_github_app\":null,\"state_reason\":null,\"pinned_comment\":null}",
+  "body" : "{\"url\":\"https://example.org/repos/fixture-org/fixture-repo/issues/362\",\"repository_url\":\"https://example.org/repos/fixture-org/fixture-repo\",\"labels_url\":\"https://example.org/repos/fixture-org/fixture-repo/issues/362/labels{/name}\",\"comments_url\":\"https://example.org/repos/fixture-org/fixture-repo/issues/362/comments\",\"events_url\":\"https://example.org/repos/fixture-org/fixture-repo/issues/362/events\",\"html_url\":\"https://host-1.example.org/fixture-org/fixture-repo/issues/362\",\"id\":6723393685,\"node_id\":\"I_kwDOVc0D888AAAABkL7YlQ\",\"number\":362,\"title\":\"forge-client-issues-109d4d94-a\",\"user\":{\"login\":\"fixture-reviewer\",\"id\":1,\"node_id\":\"FIXTURE_NODE_1\",\"avatar_url\":\"https://host-2.example.org/u/1\",\"gravatar_id\":\"\",\"url\":\"https://example.org/users/fixture-reviewer\",\"html_url\":\"https://host-1.example.org/fixture-reviewer\",\"followers_url\":\"https://example.org/users/fixture-reviewer/followers\",\"following_url\":\"https://example.org/users/fixture-reviewer/following{/other_user}\",\"gists_url\":\"https://example.org/users/fixture-reviewer/gists{/gist_id}\",\"starred_url\":\"https://example.org/users/fixture-reviewer/starred{/owner}{/repo}\",\"subscriptions_url\":\"https://example.org/users/fixture-reviewer/subscriptions\",\"organizations_url\":\"https://example.org/users/fixture-reviewer/orgs\",\"repos_url\":\"https://example.org/users/fixture-reviewer/repos\",\"events_url\":\"https://example.org/users/fixture-reviewer/events{/privacy}\",\"received_events_url\":\"https://example.org/users/fixture-reviewer/received_events\",\"type\":\"User\",\"user_view_type\":\"public\",\"site_admin\":false},\"labels\":[],\"state\":\"open\",\"locked\":false,\"assignees\":[],\"milestone\":null,\"comments\":0,\"created_at\":\"2026-12-01T14:59:18Z\",\"updated_at\":\"2026-12-01T14:59:18Z\",\"closed_at\":null,\"author_association\":\"MEMBER\",\"issue_field_values\":[{\"issue_field_id\":49223313,\"node_id\":\"IFSSV_kgDOAUU5QQ\",\"data_type\":\"single_select\",\"issue_field_name\":\"Priority\",\"value\":86177764,\"single_select_option\":{\"id\":86177764,\"name\":\"High\",\"color\":\"red\"}}],\"type\":null,\"status\":{\"id\":2,\"name\":\"Backlog\",\"category\":\"backlog\"},\"active_lock_reason\":null,\"sub_issues_summary\":{\"total\":0,\"completed\":0,\"percent_completed\":0},\"issue_dependencies_summary\":{\"blocked_by\":0,\"total_blocked_by\":0,\"blocking\":0,\"total_blocking\":0},\"body\":\"Fixture issue a\",\"closed_by\":null,\"reactions\":{\"url\":\"https://example.org/repos/fixture-org/fixture-repo/issues/362/reactions\",\"total_count\":0,\"+1\":0,\"-1\":0,\"laugh\":0,\"hooray\":0,\"confused\":0,\"heart\":0,\"rocket\":0,\"eyes\":0},\"timeline_url\":\"https://example.org/repos/fixture-org/fixture-repo/issues/362/timeline\",\"performed_via_github_app\":null,\"state_reason\":null,\"pinned_comment\":null}",
   "exchanges" : [ {
     "request_uri" : "/repos/fixture-org/fixture-repo/issues",
     "status" : 201,
     "headers" : {
       "content-type" : [ "application/json; charset=utf-8" ],
-      "location" : [ "https://example.org/repos/fixture-org/fixture-repo/issues/236" ],
-      "etag" : [ "\"7d09c4dee5521e5124aaba9831c40833c5c37f43f4ebafa736e2038249903e6d\"" ],
+      "location" : [ "https://example.org/repos/fixture-org/fixture-repo/issues/362" ],
+      "etag" : [ "\"15e3de03dc3a48e4888fa6cec4585577be66ad4cfef4eea77291eb445da1fcf4\"" ],
       "x-accepted-github-permissions" : [ "issues=write" ],
-      "x-github-request-id" : [ "F9DF:18AE95:18F9C4FD:25C830B3:6B0C605C" ],
+      "x-github-request-id" : [ "F35A:33A8C2:555E55:7F7DF6:6B0EE0C6" ],
       "x-ratelimit-limit" : [ "5000" ],
-      "x-ratelimit-remaining" : [ "4999" ],
-      "x-ratelimit-reset" : [ "1795976812" ]
+      "x-ratelimit-remaining" : [ "4976" ],
+      "x-ratelimit-reset" : [ "1796139081" ]
     },
-    "body" : "{\"url\":\"https://example.org/repos/fixture-org/fixture-repo/issues/236\",\"repository_url\":\"https://example.org/repos/fixture-org/fixture-repo\",\"labels_url\":\"https://example.org/repos/fixture-org/fixture-repo/issues/236/labels{/name}\",\"comments_url\":\"https://example.org/repos/fixture-org/fixture-repo/issues/236/comments\",\"events_url\":\"https://example.org/repos/fixture-org/fixture-repo/issues/236/events\",\"html_url\":\"https://host-1.example.org/fixture-org/fixture-repo/issues/236\",\"id\":6681812040,\"node_id\":\"I_kwDOVc0D888AAAABjkRcSA\",\"number\":236,\"title\":\"forge-client-issues-3da36127-a\",\"user\":{\"login\":\"fixture-reviewer\",\"id\":1,\"node_id\":\"FIXTURE_NODE_1\",\"avatar_url\":\"https://host-2.example.org/u/1\",\"gravatar_id\":\"\",\"url\":\"https://example.org/users/fixture-reviewer\",\"html_url\":\"https://host-1.example.org/fixture-reviewer\",\"followers_url\":\"https://example.org/users/fixture-reviewer/followers\",\"following_url\":\"https://example.org/users/fixture-reviewer/following{/other_user}\",\"gists_url\":\"https://example.org/users/fixture-reviewer/gists{/gist_id}\",\"starred_url\":\"https://example.org/users/fixture-reviewer/starred{/owner}{/repo}\",\"subscriptions_url\":\"https://example.org/users/fixture-reviewer/subscriptions\",\"organizations_url\":\"https://example.org/users/fixture-reviewer/orgs\",\"repos_url\":\"https://example.org/users/fixture-reviewer/repos\",\"events_url\":\"https://example.org/users/fixture-reviewer/events{/privacy}\",\"received_events_url\":\"https://example.org/users/fixture-reviewer/received_events\",\"type\":\"User\",\"user_view_type\":\"public\",\"site_admin\":false},\"labels\":[],\"state\":\"open\",\"locked\":false,\"assignees\":[],\"milestone\":null,\"comments\":0,\"created_at\":\"2026-11-29T17:26:52Z\",\"updated_at\":\"2026-11-29T17:26:52Z\",\"closed_at\":null,\"author_association\":\"MEMBER\",\"issue_field_values\":[{\"issue_field_id\":49223313,\"node_id\":\"IFSSV_kgDOAT2SGQ\",\"data_type\":\"single_select\",\"issue_field_name\":\"Priority\",\"value\":86177764,\"single_select_option\":{\"id\":86177764,\"name\":\"High\",\"color\":\"red\"}}],\"type\":null,\"status\":{\"id\":2,\"name\":\"Backlog\",\"category\":\"backlog\"},\"active_lock_reason\":null,\"sub_issues_summary\":{\"total\":0,\"completed\":0,\"percent_completed\":0},\"issue_dependencies_summary\":{\"blocked_by\":0,\"total_blocked_by\":0,\"blocking\":0,\"total_blocking\":0},\"body\":\"Fixture issue a\",\"closed_by\":null,\"reactions\":{\"url\":\"https://example.org/repos/fixture-org/fixture-repo/issues/236/reactions\",\"total_count\":0,\"+1\":0,\"-1\":0,\"laugh\":0,\"hooray\":0,\"confused\":0,\"heart\":0,\"rocket\":0,\"eyes\":0},\"timeline_url\":\"https://example.org/repos/fixture-org/fixture-repo/issues/236/timeline\",\"performed_via_github_app\":null,\"state_reason\":null,\"pinned_comment\":null}"
+    "body" : "{\"url\":\"https://example.org/repos/fixture-org/fixture-repo/issues/362\",\"repository_url\":\"https://example.org/repos/fixture-org/fixture-repo\",\"labels_url\":\"https://example.org/repos/fixture-org/fixture-repo/issues/362/labels{/name}\",\"comments_url\":\"https://example.org/repos/fixture-org/fixture-repo/issues/362/comments\",\"events_url\":\"https://example.org/repos/fixture-org/fixture-repo/issues/362/events\",\"html_url\":\"https://host-1.example.org/fixture-org/fixture-repo/issues/362\",\"id\":6723393685,\"node_id\":\"I_kwDOVc0D888AAAABkL7YlQ\",\"number\":362,\"title\":\"forge-client-issues-109d4d94-a\",\"user\":{\"login\":\"fixture-reviewer\",\"id\":1,\"node_id\":\"FIXTURE_NODE_1\",\"avatar_url\":\"https://host-2.example.org/u/1\",\"gravatar_id\":\"\",\"url\":\"https://example.org/users/fixture-reviewer\",\"html_url\":\"https://host-1.example.org/fixture-reviewer\",\"followers_url\":\"https://example.org/users/fixture-reviewer/followers\",\"following_url\":\"https://example.org/users/fixture-reviewer/following{/other_user}\",\"gists_url\":\"https://example.org/users/fixture-reviewer/gists{/gist_id}\",\"starred_url\":\"https://example.org/users/fixture-reviewer/starred{/owner}{/repo}\",\"subscriptions_url\":\"https://example.org/users/fixture-reviewer/subscriptions\",\"organizations_url\":\"https://example.org/users/fixture-reviewer/orgs\",\"repos_url\":\"https://example.org/users/fixture-reviewer/repos\",\"events_url\":\"https://example.org/users/fixture-reviewer/events{/privacy}\",\"received_events_url\":\"https://example.org/users/fixture-reviewer/received_events\",\"type\":\"User\",\"user_view_type\":\"public\",\"site_admin\":false},\"labels\":[],\"state\":\"open\",\"locked\":false,\"assignees\":[],\"milestone\":null,\"comments\":0,\"created_at\":\"2026-12-01T14:59:18Z\",\"updated_at\":\"2026-12-01T14:59:18Z\",\"closed_at\":null,\"author_association\":\"MEMBER\",\"issue_field_values\":[{\"issue_field_id\":49223313,\"node_id\":\"IFSSV_kgDOAUU5QQ\",\"data_type\":\"single_select\",\"issue_field_name\":\"Priority\",\"value\":86177764,\"single_select_option\":{\"id\":86177764,\"name\":\"High\",\"color\":\"red\"}}],\"type\":null,\"status\":{\"id\":2,\"name\":\"Backlog\",\"category\":\"backlog\"},\"active_lock_reason\":null,\"sub_issues_summary\":{\"total\":0,\"completed\":0,\"percent_completed\":0},\"issue_dependencies_summary\":{\"blocked_by\":0,\"total_blocked_by\":0,\"blocking\":0,\"total_blocking\":0},\"body\":\"Fixture issue a\",\"closed_by\":null,\"reactions\":{\"url\":\"https://example.org/repos/fixture-org/fixture-repo/issues/362/reactions\",\"total_count\":0,\"+1\":0,\"-1\":0,\"laugh\":0,\"hooray\":0,\"confused\":0,\"heart\":0,\"rocket\":0,\"eyes\":0},\"timeline_url\":\"https://example.org/repos/fixture-org/fixture-repo/issues/362/timeline\",\"performed_via_github_app\":null,\"state_reason\":null,\"pinned_comment\":null}"
   } ],
   "context" : {
     "owner" : "fixture-org",
     "repo" : "fixture-repo",
-    "prefix" : "forge-client-issues-3da36127",
+    "prefix" : "forge-client-issues-109d4d94",
     "number" : 0,
     "other" : 0,
     "subIssueId" : 0,
     "thirdIssueId" : 0,
-    "since" : "2026-11-29T17:16:44Z",
+    "since" : "2026-12-01T14:49:10Z",
     "etag" : "pending",
     "itemsEtag" : "pending",
-    "projectNumber" : 109,
-    "projectId" : "PVT_kwDOFN-d0c4Btv8T",
+    "projectNumber" : 149,
+    "projectId" : "PVT_kwDOFN-d0c4BuGv_",
     "repositoryId" : "R_kgDOVc0D8w",
     "issueIds" : [ "pending", "pending" ],
     "unknownIssueId" : "I_kwDOAAAAAM4AAAAB",
@@ -50,14 +50,14 @@
     "textFieldId" : "pending",
     "numberFieldId" : "pending",
     "fieldDatabaseIds" : [ ],
-    "label" : "forge-client-issues-3da36127/topic a.b"
+    "label" : "forge-client-issues-109d4d94/topic a.b"
   },
   "request_body" : {
-    "body" : "Fixture issue a",
-    "title" : "forge-client-issues-3da36127-a",
+    "title" : "forge-client-issues-109d4d94-a",
     "issue_field_values" : [ {
-      "value" : "High",
-      "field_id" : 49223313
-    } ]
+      "field_id" : 49223313,
+      "value" : "High"
+    } ],
+    "body" : "Fixture issue a"
   }
 }

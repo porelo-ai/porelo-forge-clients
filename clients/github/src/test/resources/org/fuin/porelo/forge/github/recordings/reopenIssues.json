@@ -1,0 +1,60 @@
+{
+  "request_uri" : "/graphql",
+  "status" : 200,
+  "headers" : {
+    "content-type" : [ "application/json; charset=utf-8" ],
+    "x-github-request-id" : [ "F35A:33A8C2:58C20F:847F4C:6B0EE100" ],
+    "x-ratelimit-limit" : [ "5000" ],
+    "x-ratelimit-remaining" : [ "4699" ],
+    "x-ratelimit-reset" : [ "1796139086" ]
+  },
+  "body" : "{\"data\":{\"a0\":{\"issue\":{\"id\":\"I_kwDOVc0D888AAAABkL7YlQ\"}},\"a1\":{\"issue\":{\"id\":\"I_kwDOVc0D888AAAABkL7c5Q\"}}}}",
+  "exchanges" : [ {
+    "request_uri" : "/graphql",
+    "status" : 200,
+    "headers" : {
+      "content-type" : [ "application/json; charset=utf-8" ],
+      "x-github-request-id" : [ "F35A:33A8C2:58C20F:847F4C:6B0EE100" ],
+      "x-ratelimit-limit" : [ "5000" ],
+      "x-ratelimit-remaining" : [ "4699" ],
+      "x-ratelimit-reset" : [ "1796139086" ]
+    },
+    "body" : "{\"data\":{\"a0\":{\"issue\":{\"id\":\"I_kwDOVc0D888AAAABkL7YlQ\"}},\"a1\":{\"issue\":{\"id\":\"I_kwDOVc0D888AAAABkL7c5Q\"}}}}"
+  } ],
+  "context" : {
+    "owner" : "fixture-org",
+    "repo" : "fixture-repo",
+    "prefix" : "forge-client-issues-109d4d94",
+    "number" : 362,
+    "other" : 363,
+    "subIssueId" : 6723394789,
+    "thirdIssueId" : 6723395111,
+    "since" : "2026-12-01T14:49:10Z",
+    "etag" : "\"b615ca51b684f50de2737748592202053ce05fe3902833a01ce082a716dd6e27\"",
+    "itemsEtag" : "\"cb1b2f7429a5b9cd8371d47d102e2ac4a60b0f4c70a93ebe1e94c9a47594b527\"",
+    "projectNumber" : 149,
+    "projectId" : "PVT_kwDOFN-d0c4BuGv_",
+    "repositoryId" : "R_kgDOVc0D8w",
+    "issueIds" : [ "I_kwDOVc0D888AAAABkL7YlQ", "I_kwDOVc0D888AAAABkL7c5Q" ],
+    "unknownIssueId" : "I_kwDOAAAAAM4AAAAB",
+    "itemIds" : [ "PVTI_lADOFN-d0c4BuGv_zhNc77Q", "PVTI_lADOFN-d0c4BuGv_zhNc78E" ],
+    "fieldId" : "PVTSSF_lADOFN-d0c4BuGv_zhsMzU4",
+    "statusFieldId" : "PVTSSF_lADOFN-d0c4BuGv_zhsMzSo",
+    "statusOptionId" : "f75ad846",
+    "textFieldId" : "PVTF_lADOFN-d0c4BuGv_zhsMzV8",
+    "numberFieldId" : "PVTF_lADOFN-d0c4BuGv_zhsMzWo",
+    "fieldDatabaseIds" : [ 453823786, 453823822, 453823839, 453823850 ],
+    "label" : "forge-client-issues-109d4d94/topic a.b"
+  },
+  "request_body" : {
+    "query" : "mutation ReopenIssues($v0: ReopenIssueInput!, $v1: ReopenIssueInput!) { a0: reopenIssue(input: $v0) { issue { id } } a1: reopenIssue(input: $v1) { issue { id } } }",
+    "variables" : {
+      "v0" : {
+        "issueId" : "I_kwDOVc0D888AAAABkL7YlQ"
+      },
+      "v1" : {
+        "issueId" : "I_kwDOVc0D888AAAABkL7c5Q"
+      }
+    }
+  }
+}
