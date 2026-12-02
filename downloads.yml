@@ -1,0 +1,72 @@
+# Every outside host this repository's builds fetch from, how each is fetched, and where its pins live.
+hosts:
+  # The packages the live Forgejo test needs on the runner, from the shared list's mirrors.
+  - host: azure.archive.ubuntu.com
+    kind: package
+    mechanism: porelo-packages
+
+  - host: archive.ubuntu.com
+    kind: package
+    mechanism: porelo-packages
+
+  - host: mirrors.edge.kernel.org
+    kind: package
+    mechanism: porelo-packages
+
+  - host: ftp.fau.de
+    kind: package
+    mechanism: porelo-packages
+
+  # The live test's Forgejo.
+  - host: codeberg.org
+    kind: image
+    mechanism: porelo-image
+    pins:
+      - file: clients/forgejo/src/test/resources/images/forgejo
+
+  # The live test's Forgejo runner.
+  - host: code.forgejo.org
+    kind: image
+    mechanism: porelo-image
+    pins:
+      - file: clients/forgejo/src/test/resources/images/runner
+
+  # The wrapper's Maven.
+  - host: repo.maven.apache.org
+    kind: file
+    mechanism: pinned_fetch
+    pins:
+      - file: .mvn/wrapper/maven-wrapper.properties
+        url: distributionUrl
+        sha256: distributionSha256Sum
+
+  - host: repo.maven.apache.org
+    kind: registry
+    mechanism: none
+    reason: GitHub's cache holds what a build resolved; no second source exists.
+
+  # Central's snapshots; the publish sends to the same host and fetches nothing from it.
+  - host: central.sonatype.com
+    kind: registry
+    mechanism: none
+    reason: GitHub's cache holds what a build resolved; no second source exists.
+
+  # shfmt and the GraalVM, both in the pinned-jdk action.
+  - host: github.com
+    kind: file
+    mechanism: pinned_fetch
+    reason: >-
+      porelo-machines holds the GraalVM's pin, and the pinned-jdk action's script shfmt's; porelo-buildtools writes the
+      second copy of both.
+
+  # The checkout and the actions the workflows use.
+  - host: github.com
+    kind: api
+    mechanism: none
+    reason: GitHub runs the workflows; without it no Build starts.
+
+  # The manual workflow that deletes old runs.
+  - host: api.github.com
+    kind: api
+    mechanism: none
+    reason: The runs it deletes live on GitHub alone.

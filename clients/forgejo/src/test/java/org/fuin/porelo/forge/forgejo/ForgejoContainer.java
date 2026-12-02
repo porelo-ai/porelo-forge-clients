@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -21,11 +23,8 @@ import java.util.regex.Pattern;
 
 /** Owns the isolated live fixture, its subprocesses, tokens and cleanup. */
 final class ForgejoContainer implements AutoCloseable {
-    static final String SERVER_IMAGE =
-            "codeberg.org/forgejo/forgejo@sha256:fcd19ff4ebc85fb098a67e8e1d0d5a84d07dd6e8a23edcfdfd5b71a6178953be";
-    // Supply the reviewed tag and digest before running either live entry point.
-    static final String RUNNER_IMAGE =
-            "code.forgejo.org/forgejo/runner:13.2.0@sha256:ca3d5eea46004789a175d1369eec6829d3ea9bfbe2011a06625b4bdaa55f7552";
+    static final String SERVER_IMAGE = pinnedImage("forgejo");
+    static final String RUNNER_IMAGE = pinnedImage("runner");
     static final int FORGEJO_MAXIMUM = 50;
     static final String OWNER = "review-org";
     static final String REPO = "review-fixture";
@@ -56,11 +55,30 @@ final class ForgejoContainer implements AutoCloseable {
     private volatile boolean runnerOwned;
     private boolean closed;
 
+    /**
+     * The image's reference by digest, in a file of its own that the build and the mirror read too.
+     */
+    private static String pinnedImage(String image) {
+        try (InputStream in = ForgejoContainer.class.getResourceAsStream("/images/" + image)) {
+            if (in == null) {
+                throw new IllegalStateException("No test resource images/" + image);
+            }
+            String reference = new String(in.readAllBytes(), StandardCharsets.UTF_8).strip();
+            if (!reference.matches("[a-z0-9.-]+/[^\\s@]+@sha256:[a-f0-9]{64}")) {
+                throw new IllegalStateException(
+                        "images/" + image + " holds no image pinned by digest: " + reference);
+            }
+            return reference;
+        } catch (IOException ex) {
+            throw new UncheckedIOException(ex);
+        }
+    }
+
     static ForgejoContainer start() throws IOException {
         if (!RUNNER_IMAGE.matches(
                 "code\\.forgejo\\.org/forgejo/runner:[A-Za-z0-9_.-]+@sha256:[a-f0-9]{64}")) {
             throw new IllegalStateException(
-                    "Pin ForgejoContainer.RUNNER_IMAGE to a reviewed tag and digest before a live run");
+                    "Pin images/runner to a reviewed tag and digest before a live run");
         }
         ForgejoContainer fixture = new ForgejoContainer();
         try {

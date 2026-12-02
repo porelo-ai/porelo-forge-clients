@@ -112,7 +112,7 @@ On the JVM the test also fails when the shipped file names a class that is neith
 - The unit tests replay the answers and deliveries recorded in `src/test/resources/recordings/`, with no network.
 - `./mvnw -B -s settings.xml -Dforgejo.live verify` also runs `ForgejoLiveIT`, which needs podman: it starts a
   Forgejo 17 server and a runner, seeds them, runs every call strictly and removes them again. The Build runs it as a
-  step of its own after the unit tests.
+  step of its own after the unit tests. Both images are pinned by digest in `src/test/resources/images/`.
 - `./mvnw -B -s settings.xml -pl clients/forgejo test-compile exec:java@record-forgejo` records anew from the same
   containers; the recordings are scrubbed to `example.org` and deliveries signed again with the test secret.
 - The extract is fetched again with `org.fuin.porelo.forge.openapi.OpenApiExtract` (see

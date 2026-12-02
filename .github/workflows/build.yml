@@ -36,9 +36,9 @@ jobs:
         name: Build and test
         # Pinned, not ubuntu-latest.
         runs-on: ubuntu-24.04
-        # A run takes about 3 minutes and each client's native test about 2 more; a slow runner must end, not run for
-        # GitHub's six hours.
-        timeout-minutes: 35
+        # A run takes about 3 minutes and each client's native test about 2 more, and a fetch may be tried again for 15; a
+        # slow runner must end, not run for GitHub's six hours.
+        timeout-minutes: 50
         env:
             PUBLISH_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_only && github.ref == 'refs/heads/main' }}
         steps:
@@ -52,7 +52,7 @@ jobs:
               id: pinned-jdk
               uses: ./.github/actions/pinned-jdk
 
-            # validate runs check-actions, check-shared, check-citations and check-readmes, and refuses a dependency on
+            # validate runs check-actions, check-shared, check-citations, check-readmes and check-fetches, and refuses a dependency on
             # anything of Porelo.
             - name: Build, unit tests and the shared checks
               if: env.PUBLISH_ONLY != 'true'
@@ -69,81 +69,62 @@ jobs:
               if: env.PUBLISH_ONLY != 'true'
               run: ./mvnw -B -s settings.xml -pl clients/forgejo -am -Pnative -Dtest=ForgejoModelRoundTripTest -Dsurefire.failIfNoSpecifiedTests=false test
 
-            # The live test's two images, pinned by digest in ForgejoContainer, the only place they are named: the cache's
-            # key is the hash of both references, so a moved pin misses it and fetches anew. GitHub deletes an entry no
-            # run has read for 7 days, so the old pin's entry goes by itself.
+            # The live test's two images, each pinned by digest in a file of its own, which the test reads too.
             - name: The Forgejo images' references
               if: env.PUBLISH_ONLY != 'true'
               id: forgejo-images
               run: |
                   set -eu
-                  sed -n 's/^ *"\([a-z0-9.-]*\.[a-z]*\/[^"@ ]*@sha256:[0-9a-f]\{64\}\)";$/\1/p' \
-                      clients/forgejo/src/test/java/org/fuin/porelo/forge/forgejo/ForgejoContainer.java \
-                      >"$RUNNER_TEMP/forgejo-images"
-                  cat "$RUNNER_TEMP/forgejo-images"
-                  if [ "$(wc -l <"$RUNNER_TEMP/forgejo-images")" -ne 2 ]; then
-                      echo "::error::ForgejoContainer.java names other than two images pinned by digest"
-                      exit 1
-                  fi
-                  echo "key=forgejo-images-$(sha256sum "$RUNNER_TEMP/forgejo-images" | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
+                  {
+                      echo 'references<<END'
+                      cat clients/forgejo/src/test/resources/images/forgejo clients/forgejo/src/test/resources/images/runner
+                      echo 'END'
+                  } >>"$GITHUB_OUTPUT"
 
-            - if: env.PUBLISH_ONLY != 'true'
-              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              id: forgejo-images-cache
-              with:
-                  path: ~/.cache/porelo-pinned/forgejo-images
-                  key: ${{ steps.forgejo-images.outputs.key }}
-
-            # An archive of podman save loses the digest, so podman would pull again: skopeo's OCI archive of the whole
-            # index keeps it, and once loaded and named the image is found by its pinned reference. The fetch is tried
-            # again by the rule of pinned.sh; a loaded image that is not the pinned one fails here.
             - name: The pinned Forgejo images
               if: env.PUBLISH_ONLY != 'true'
-              run: |
-                  set -eu
-                  . .github/actions/pinned-jdk/pinned.sh
-                  command -v skopeo >/dev/null || { echo "::error::skopeo is missing from the runner image"; exit 1; }
-                  dir=$HOME/.cache/porelo-pinned/forgejo-images
-                  mkdir -p "$dir"
-                  fetch() { # <repository>@<digest> <archive>
-                      rm -f "$2.part"
-                      skopeo copy --quiet --all "docker://$1" "oci-archive:$2.part"
-                      mv "$2.part" "$2"
-                  }
-                  while read -r ref; do
-                      name=${ref%@*}
-                      digest=${ref##*@}
-                      repository=${name%:*}
-                      [ "$name" != "$repository" ] || name=$repository:pinned
-                      archive=$dir/${digest#sha256:}.tar
-                      if [ -s "$archive" ]; then
-                          echo "$ref taken from the cache" >&2
-                      else
-                          pinned_retry "the image $ref" fetch "$repository@$digest" "$archive"
-                      fi
-                      id=$(podman load -q -i "$archive" | sed -n 's/^Loaded image: //p' | tail -n 1)
-                      podman tag "$id" "$name"
-                      if ! podman image exists "$ref"; then
-                          echo "::error::$archive does not hold $ref"
-                          exit 1
-                      fi
-                  done <"$RUNNER_TEMP/forgejo-images"
-
-            - if: env.PUBLISH_ONLY != 'true' && steps.forgejo-images-cache.outputs.cache-hit != 'true'
-              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              uses: ./.github/actions/porelo-fetch/image
               with:
-                  path: ~/.cache/porelo-pinned/forgejo-images
-                  key: ${{ steps.forgejo-images.outputs.key }}
+                  references: ${{ steps.forgejo-images.outputs.references }}
+
+            - name: The Forgejo images in podman
+              if: env.PUBLISH_ONLY != 'true'
+              env:
+                  REFERENCES: ${{ steps.forgejo-images.outputs.references }}
+              run: |
+                  set -euo pipefail
+                  while read -r reference; do
+                      bash .github/actions/porelo-fetch/porelo-image.sh load "$reference" "$RUNNER_TEMP/porelo-images"
+                  done <<<"$REFERENCES"
+
+            # Only what the runner lacks, so a pin never downgrades what its image ships.
+            - name: The live test's packages the runner lacks
+              if: env.PUBLISH_ONLY != 'true'
+              id: live-packages
+              run: |
+                  set -euo pipefail
+                  missing=
+                  while IFS= read -r pin; do
+                      have=$(dpkg-query -W -f='${db:Status-Status}' "${pin%%=*}" 2>/dev/null) || have=
+                      [ "$have" = installed ] || missing+="$pin "
+                  done <packages/ubuntu-24.04.list
+                  echo "missing=$missing" >>"$GITHUB_OUTPUT"
+
+            - name: The live test's packages
+              if: env.PUBLISH_ONLY != 'true' && steps.live-packages.outputs.missing != ''
+              uses: ./.github/actions/porelo-fetch/packages
+              with:
+                  packages: ${{ steps.live-packages.outputs.missing }}
 
             # Every Forgejo call against a real Forgejo 17 and its runner in podman, which the runner image carries; the
             # containers reach the test's hook receiver through slirp4netns.
             - name: Forgejo's calls against a real Forgejo in podman
               if: env.PUBLISH_ONLY != 'true'
-              timeout-minutes: 10
+              # Longer than the 15 minutes one fetch may be tried again.
+              timeout-minutes: 25
               run: |
                   set -eu
                   podman --version
-                  command -v slirp4netns >/dev/null || { sudo apt-get update -q; sudo apt-get install -y --no-install-recommends slirp4netns; }
                   ./mvnw -B -s settings.xml -pl clients/forgejo -am -Dforgejo.live verify
 
             # A direct push to main never meets the pull request's check, so the push's own range is read here, by the
@@ -229,6 +210,31 @@ jobs:
                   skip=
                   [ "$PUBLISH_ONLY" != true ] || skip="-U -DskipTests"
                   ./mvnw -B -s settings.xml -Pcentral-sonatype-release -Dgpg.signer=bc $skip clean deploy
+
+            # Resolved before the token is set, so nothing Maven runs sees it.
+            - name: The tool that writes the second copies
+              if: >-
+                  env.PUBLISH_ONLY != 'true'
+                  && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+                  && github.ref == 'refs/heads/main'
+              run: |
+                  ./mvnw -B -q -U -s settings.xml -N -Pci-tools dependency:build-classpath \
+                      -Dmdep.outputFile="$RUNNER_TEMP/ci-tools.classpath"
+
+            # Every pinned file and image of downloads.yml, by digest; what is there already is left.
+            - name: The second copies of what is pinned
+              if: >-
+                  env.PUBLISH_ONLY != 'true'
+                  && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+                  && github.ref == 'refs/heads/main'
+              env:
+                  JF_URL: ${{ secrets.JF_URL }}
+                  JF_ACCESS_TOKEN: ${{ secrets.JF_ACCESS_TOKEN }}
+              run: |
+                  set -eu
+                  [ -n "${JF_URL:-}" ] || { echo "::error::secret JF_URL is not set"; exit 1; }
+                  [ -n "${JF_ACCESS_TOKEN:+set}" ] || { echo "::error::secret JF_ACCESS_TOKEN is not set"; exit 1; }
+                  java -cp "$(cat "$RUNNER_TEMP/ci-tools.classpath")" org.fuin.porelo.release.Main pinned-mirror
 
             # Even after a failure, so what the job fetched is not asked of Central again.
             - if: always()

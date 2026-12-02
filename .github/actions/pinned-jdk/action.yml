@@ -10,7 +10,7 @@
 # download: first, since even the GraalVM's installation runs 'validate', and the tree holds shell scripts.
 #
 # Each pinned download is cached by its digest and checked against it again after a hit, and tried again by the one
-# rule in pinned.sh, a copy of porelo-buildtools' own, which porelo-machines' PinnedRetry follows too.
+# rule in porelo-fetch/pinned.sh, a copy of porelo-buildtools' own, which porelo-machines' PinnedRetry follows too.
 name: Pinned GraalVM
 description: Installs the GraalVM porelo-machines pins, checked against its digest, as JAVA_HOME for the rest of the job, and the pinned shfmt on the PATH.
 outputs:
@@ -35,8 +35,7 @@ runs:
         - shell: bash
           run: touch "$RUNNER_TEMP/maven-cache-restored"
 
-        # The wrapper's Maven, fetched once per pin: uncached, every job fetched it with one wget and no retry, so a single
-        # network hiccup failed a Build.
+        # The wrapper's Maven, fetched once per pin.
         - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
           with:
               path: ~/.m2/wrapper
@@ -56,7 +55,7 @@ runs:
               PORELO_PINNED_GITHUB_TOKEN: ${{ github.server_url == 'https://github.com' && github.token || '' }}
           run: |
               set -eu
-              . "$GITHUB_ACTION_PATH/pinned.sh"
+              . "$GITHUB_ACTION_PATH/../porelo-fetch/pinned.sh"
               VERSION=3.12.0
               pinned_fetch "https://github.com/mvdan/sh/releases/download/v$VERSION/shfmt_v${VERSION}_linux_amd64" \
                   d9fbb2a9c33d13f47e7618cf362a914d029d02a6df124064fff04fd688a745ea \
@@ -77,12 +76,9 @@ runs:
           shell: bash
           run: |
               set -eu
-              . "$GITHUB_ACTION_PATH/pinned.sh"
               [ -n "${JAVA_HOME_25_X64:-}" ] || { echo "::error::this runner has no Java 25"; exit 1; }
               export JAVA_HOME="$JAVA_HOME_25_X64"
-              # The wrapper fetches its Maven once, checks it against distributionSha256Sum and installs it only whole,
-              # so asking it again after a failed fetch is a retry; a cached one answers at once.
-              pinned_retry "the wrapper's Maven" ./mvnw -B -q --version >/dev/null
+              bash "$GITHUB_ACTION_PATH/../porelo-fetch/wrapper-dist.sh" maven
               # Maven's log, the command's own output among it, goes to a file shown on failure: -q would hide why.
               log="$RUNNER_TEMP/graalvm-pin.log"
               ./mvnw -B -U -l "$log" -s settings.xml -N exec:exec@machines -Dmachines.args="jdk --print-sha256" \
