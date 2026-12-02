@@ -228,11 +228,11 @@ jobs:
                   && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
                   && github.ref == 'refs/heads/main'
               env:
-                  JF_URL: ${{ secrets.JF_URL }}
+                  JF_URL: ${{ vars.JF_URL }}
                   JF_ACCESS_TOKEN: ${{ secrets.JF_ACCESS_TOKEN }}
               run: |
                   set -eu
-                  [ -n "${JF_URL:-}" ] || { echo "::error::secret JF_URL is not set"; exit 1; }
+                  [ -n "${JF_URL:-}" ] || { echo "::error::variable JF_URL is not set"; exit 1; }
                   [ -n "${JF_ACCESS_TOKEN:+set}" ] || { echo "::error::secret JF_ACCESS_TOKEN is not set"; exit 1; }
                   java -cp "$(cat "$RUNNER_TEMP/ci-tools.classpath")" org.fuin.porelo.release.Main pinned-mirror
 
