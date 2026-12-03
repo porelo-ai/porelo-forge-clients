@@ -1,0 +1,13 @@
+{
+  "request_uri": "/graphql",
+  "status": 200,
+  "headers": {
+    "content-type": [
+      "application/json; charset=utf-8"
+    ],
+    "x-ratelimit-remaining": [
+      "4948"
+    ]
+  },
+  "body": "{\"data\":{\"a0\":{\"issue\":null},\"a1\":{\"projectV2Item\":{\"id\":\"PVTI_lADOFN-d0c4BueMuzhONov4\"}},\"a2\":{\"issue\":{\"id\":\"I_kwDOWF4h1s8AAAABk-Sq_w\",\"title\":\"Fine\"}}},\"errors\":[{\"type\":\"UNPROCESSABLE\",\"path\":[\"a0\"],\"locations\":[{\"line\":1,\"column\":10}],\"message\":\"Title can't be blank\"}]}"
+}

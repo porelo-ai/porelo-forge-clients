@@ -1,0 +1,13 @@
+{
+  "request_uri": "/graphql",
+  "status": 200,
+  "headers": {
+    "content-type": [
+      "application/json; charset=utf-8"
+    ],
+    "x-ratelimit-remaining": [
+      "4982"
+    ]
+  },
+  "body": "{\"data\":{\"a0\":{\"issue\":{\"id\":\"I_kwDOWF4WQ88AAAABk-PMlw\",\"title\":\"Half 0\",\"body\":\"Half body 0\",\"updatedAt\":\"2026-12-03T19:00:02Z\"}},\"a1\":null,\"a2\":{\"issue\":{\"id\":\"I_kwDOWF4WQ88AAAABk-PSdw\",\"title\":\"Half 2\",\"body\":\"Half body 2\",\"updatedAt\":\"2026-12-03T19:00:03Z\"}},\"a3\":null,\"a4\":{\"projectV2Item\":{\"id\":\"PVTI_lADOFN-d0c4BueLmzhONlxg\"}},\"a5\":{\"projectV2Item\":{\"id\":\"PVTI_lADOFN-d0c4BueLmzhONlx8\"}}},\"errors\":[{\"type\":\"NOT_FOUND\",\"path\":[\"a1\"],\"locations\":[{\"line\":1,\"column\":130}],\"message\":\"Could not resolve to a node with the global id of 'I_kwDOAAAAAM4AAAAA'.\"},{\"type\":\"NOT_FOUND\",\"path\":[\"a3\"],\"locations\":[{\"line\":1,\"column\":349}],\"message\":\"Could not resolve to a node with the global id of 'PVTI_lADOAAAAAM4AAAAAzgAAAAA'.\"}]}"
+}

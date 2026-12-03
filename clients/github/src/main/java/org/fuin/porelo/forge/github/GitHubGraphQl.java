@@ -259,6 +259,15 @@ public final class GitHubGraphQl {
      */
     public static final int MAX_FIELD_WRITES = 10;
 
+    /**
+     * At most this many changes of any kind go into one {@link #changeItems} mutation: as measured,
+     * GitHub applies them one after the other and ends a request at about 10 s with a 502, having
+     * applied part of it; a field value or a text takes about 0.6 s, a 60000-character one about 1
+     * s, a new link up to 0.5 s, so 8 values took 4.6 s and 12 took 7.6 s, while 20 values and 16
+     * texts answered 502.
+     */
+    public static final int MAX_ITEM_CHANGES = 8;
+
     /** At most this many issues are read by id in one query. */
     public static final int MAX_ISSUES = 100;
 
@@ -456,50 +465,53 @@ public final class GitHubGraphQl {
         ProjectBoard.requireSize(values, MAX_FIELD_WRITES, "field values");
         ProjectBoard.requireId(projectId, "a project id");
         java.util.Set<String> targets = new java.util.HashSet<>();
-        List<Map<String, Object>> inputs = new java.util.ArrayList<>();
+        List<ProjectBoard.Part> parts = new java.util.ArrayList<>();
         for (FieldValue value : values) {
-            ProjectBoard.requireId(value.itemId(), "an item id");
-            ProjectBoard.requireId(value.fieldId(), "a field id");
-            if (value.optionId() != null) ProjectBoard.requireId(value.optionId(), "an option id");
-            if (value.number() != null && !Double.isFinite(value.number()))
-                throw new IllegalArgumentException("Expected a finite number");
+            ProjectBoard.requireValue(value);
             if (!targets.add(value.itemId() + "\n" + value.fieldId())) {
                 throw new IllegalArgumentException("Two values for one item and field");
             }
-            inputs.add(ProjectBoard.fieldValueInput(projectId, value));
-        }
-        // Clearing takes another input type, so each part names its own variable's type.
-        StringBuilder header = new StringBuilder("mutation SetFieldValues(");
-        StringBuilder fields = new StringBuilder();
-        Map<String, Object> variables = new LinkedHashMap<>();
-        for (int index = 0; index < values.size(); index++) {
-            boolean clear = values.get(index).clears();
-            header.append(index == 0 ? "" : ", ")
-                    .append("$v")
-                    .append(index)
-                    .append(": ")
-                    .append(
-                            clear
-                                    ? "ClearProjectV2ItemFieldValueInput!"
-                                    : "UpdateProjectV2ItemFieldValueInput!");
-            fields.append(" a")
-                    .append(index)
-                    .append(": ")
-                    .append(
-                            clear
-                                    ? "clearProjectV2ItemFieldValue"
-                                    : "updateProjectV2ItemFieldValue")
-                    .append("(input: $v")
-                    .append(index)
-                    .append(") { projectV2Item { id } }");
-            variables.put("v" + index, inputs.get(index));
+            parts.add(ProjectBoard.valuePart(projectId, value));
         }
         return batch(
                 token,
-                ProjectBoard.request(
-                        header.append(") {").append(fields).append(" }").toString(), variables),
-                inputs.size(),
+                ProjectBoard.batch("SetFieldValues", parts),
+                parts.size(),
                 part -> ProjectBoard.itemId(part, "projectV2Item"));
+    }
+
+    /**
+     * Writes field values, issue texts and links between issues in one mutation; each saved part is
+     * the item's id for a {@link ItemChange.Value} and the {@code issueId} for every other. GitHub
+     * runs the changes in the list's order, and one it refuses stops none after it. A link already
+     * in place is refused by GitHub like any other bad one, and removing one that is not there is
+     * saved. After a failed call some parts may stand, so a caller reads each one back before
+     * sending it again.
+     *
+     * @param changes one to {@value #MAX_ITEM_CHANGES}, no two for the same item and field, the
+     *     same issue's text, the same blocked and blocking issue or the same parent and sub-issue
+     */
+    public Batch<String> changeItems(String token, String projectId, List<ItemChange> changes) {
+        List<ItemChange> sent = List.copyOf(changes);
+        ProjectBoard.requireSize(sent, MAX_ITEM_CHANGES, "changes");
+        ProjectBoard.requireId(projectId, "a project id");
+        java.util.Set<List<String>> targets = new java.util.HashSet<>();
+        List<ProjectBoard.Part> parts = new java.util.ArrayList<>();
+        for (ItemChange change : sent) {
+            ProjectBoard.requireChange(change);
+            if (!targets.add(ProjectBoard.target(change)))
+                throw new IllegalArgumentException("Two changes of one target");
+            parts.add(ProjectBoard.part(projectId, change));
+        }
+        return batch(
+                token,
+                ProjectBoard.batch("ChangeItems", parts),
+                parts.size(),
+                (index, part) ->
+                        ProjectBoard.sentId(
+                                part,
+                                parts.get(index).selection(),
+                                ProjectBoard.target(sent.get(index)).get(1)));
     }
 
     /**
@@ -1378,6 +1390,77 @@ public final class GitHubGraphQl {
         /** Returns whether this clears the field. */
         public boolean clears() {
             return optionId == null && text == null && number == null;
+        }
+    }
+
+    /** One change {@link #changeItems} writes: a field value, an issue's text or a link. */
+    public sealed interface ItemChange {
+        /** Sets or clears a field value of a project's item. */
+        record Value(FieldValue value) implements ItemChange {
+            /** Requires the value. */
+            public Value {
+                Objects.requireNonNull(value, "value");
+            }
+        }
+
+        /**
+         * Sets an issue's title, body or both.
+         *
+         * @param issueId the issue's node id
+         * @param title its new title, sent as given and not blank, or null to leave it
+         * @param body its new text, empty to clear it, or null to leave it
+         */
+        record Text(String issueId, @Nullable String title, @Nullable String body)
+                implements ItemChange {
+            /** Requires the issue and a title or a body. */
+            public Text {
+                Objects.requireNonNull(issueId, "issueId");
+                if (title == null && body == null)
+                    throw new IllegalArgumentException("Expected a title or a body");
+            }
+        }
+
+        /** Makes an issue blocked by another, both by node id. */
+        record AddBlocker(String issueId, String blockerId) implements ItemChange {
+            /** Requires both issues. */
+            public AddBlocker {
+                Objects.requireNonNull(issueId, "issueId");
+                Objects.requireNonNull(blockerId, "blockerId");
+            }
+        }
+
+        /** Makes an issue no longer blocked by another, both by node id. */
+        record RemoveBlocker(String issueId, String blockerId) implements ItemChange {
+            /** Requires both issues. */
+            public RemoveBlocker {
+                Objects.requireNonNull(issueId, "issueId");
+                Objects.requireNonNull(blockerId, "blockerId");
+            }
+        }
+
+        /**
+         * Makes an issue a sub-issue of another.
+         *
+         * @param issueId the parent's node id
+         * @param subId the sub-issue's node id
+         * @param replaceParent whether it moves here from another parent; GitHub otherwise refuses
+         *     one that has a parent
+         */
+        record AddSub(String issueId, String subId, boolean replaceParent) implements ItemChange {
+            /** Requires both issues. */
+            public AddSub {
+                Objects.requireNonNull(issueId, "issueId");
+                Objects.requireNonNull(subId, "subId");
+            }
+        }
+
+        /** Takes a sub-issue from its parent, {@code issueId}, both by node id. */
+        record RemoveSub(String issueId, String subId) implements ItemChange {
+            /** Requires both issues. */
+            public RemoveSub {
+                Objects.requireNonNull(issueId, "issueId");
+                Objects.requireNonNull(subId, "subId");
+            }
         }
     }
 

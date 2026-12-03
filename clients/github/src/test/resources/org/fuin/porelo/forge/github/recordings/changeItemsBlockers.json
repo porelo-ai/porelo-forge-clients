@@ -1,0 +1,13 @@
+{
+  "request_uri": "/graphql",
+  "status": 200,
+  "headers": {
+    "content-type": [
+      "application/json; charset=utf-8"
+    ],
+    "x-ratelimit-remaining": [
+      "4994"
+    ]
+  },
+  "body": "{\"data\":{\"a0\":{\"issue\":{\"id\":\"I_kwDOWF4WQ88AAAABk-PMlw\"},\"blockingIssue\":{\"id\":\"I_kwDOWF4WQ88AAAABk-PacA\"}},\"a1\":null,\"a2\":null,\"a3\":{\"issue\":{\"id\":\"I_kwDOWF4WQ88AAAABk-PVTQ\"},\"blockingIssue\":{\"id\":\"I_kwDOWF4WQ88AAAABk-PdOg\"}}},\"errors\":[{\"type\":\"VALIDATION\",\"path\":[\"a1\"],\"locations\":[{\"line\":1,\"column\":142}],\"message\":\"An error occurred while adding the blocking issue to the issue. Validation failed: Target issue cannot be the same as the source issue\"},{\"type\":\"NOT_FOUND\",\"path\":[\"a2\"],\"locations\":[{\"line\":1,\"column\":274}],\"message\":\"Could not resolve to a node with the global id of 'I_kwDOAAAAAM4AAAAA'.\"}]}"
+}

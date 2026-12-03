@@ -1,0 +1,2 @@
+title: Write up to 8 field values, issue texts, blockers and sub-issues in one GraphQL mutation with changeItems, GitHubGraphQl.MAX_ITEM_CHANGES, since GitHub applies the parts one after the other and ends a request at about 10 s.
+type: added

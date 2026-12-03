@@ -22,6 +22,7 @@ import org.fuin.porelo.forge.github.GitHubGraphQl.IssueFieldOption;
 import org.fuin.porelo.forge.github.GitHubGraphQl.IssueOnBoard;
 import org.fuin.porelo.forge.github.GitHubGraphQl.IssueRef;
 import org.fuin.porelo.forge.github.GitHubGraphQl.IssueRefs;
+import org.fuin.porelo.forge.github.GitHubGraphQl.ItemChange;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ItemLimits;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ItemValue;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ListPage;
@@ -236,6 +237,108 @@ final class ProjectBoard {
         return request(header.append(") {").append(body).append(" }").toString(), variables);
     }
 
+    /** One part of a mutation whose parts differ in kind: its input's type, field and input. */
+    record Part(String inputType, String field, String selection, Map<String, Object> input) {}
+
+    /** As the other, for parts that each name their own mutation and input type. */
+    static Map<String, Object> batch(String name, List<Part> parts) {
+        StringBuilder header = new StringBuilder("mutation ").append(name).append('(');
+        StringBuilder body = new StringBuilder();
+        Map<String, Object> variables = new LinkedHashMap<>();
+        for (int index = 0; index < parts.size(); index++) {
+            Part part = parts.get(index);
+            header.append(index == 0 ? "" : ", ")
+                    .append("$v")
+                    .append(index)
+                    .append(": ")
+                    .append(part.inputType())
+                    .append('!');
+            body.append(" a")
+                    .append(index)
+                    .append(": ")
+                    .append(part.field())
+                    .append("(input: $v")
+                    .append(index)
+                    .append(") { ")
+                    .append(part.selection())
+                    .append(" { id } }");
+            variables.put("v" + index, part.input());
+        }
+        return request(header.append(") {").append(body).append(" }").toString(), variables);
+    }
+
+    // Clearing takes another mutation and input type than setting.
+    static Part valuePart(String projectId, FieldValue value) {
+        return new Part(
+                value.clears()
+                        ? "ClearProjectV2ItemFieldValueInput"
+                        : "UpdateProjectV2ItemFieldValueInput",
+                value.clears() ? "clearProjectV2ItemFieldValue" : "updateProjectV2ItemFieldValue",
+                "projectV2Item",
+                fieldValueInput(projectId, value));
+    }
+
+    static Part part(String projectId, ItemChange change) {
+        return switch (change) {
+            case ItemChange.Value value -> valuePart(projectId, value.value());
+            case ItemChange.Text text -> {
+                Map<String, Object> input = new LinkedHashMap<>();
+                input.put("id", text.issueId());
+                if (text.title() != null) input.put("title", text.title());
+                if (text.body() != null) input.put("body", text.body());
+                yield new Part("UpdateIssueInput", "updateIssue", "issue", input);
+            }
+            case ItemChange.AddBlocker add ->
+                    new Part(
+                            "AddBlockedByInput",
+                            "addBlockedBy",
+                            "issue",
+                            Map.of("issueId", add.issueId(), "blockingIssueId", add.blockerId()));
+            case ItemChange.RemoveBlocker remove ->
+                    new Part(
+                            "RemoveBlockedByInput",
+                            "removeBlockedBy",
+                            "issue",
+                            Map.of(
+                                    "issueId",
+                                    remove.issueId(),
+                                    "blockingIssueId",
+                                    remove.blockerId()));
+            case ItemChange.AddSub add ->
+                    new Part(
+                            "AddSubIssueInput",
+                            "addSubIssue",
+                            "issue",
+                            Map.of(
+                                    "issueId",
+                                    add.issueId(),
+                                    "subIssueId",
+                                    add.subId(),
+                                    "replaceParent",
+                                    add.replaceParent()));
+            case ItemChange.RemoveSub remove ->
+                    new Part(
+                            "RemoveSubIssueInput",
+                            "removeSubIssue",
+                            "issue",
+                            Map.of("issueId", remove.issueId(), "subIssueId", remove.subId()));
+        };
+    }
+
+    /** What a change writes: its kind, then the ids of it, the item's or issue's first. */
+    static List<String> target(ItemChange change) {
+        return switch (change) {
+            case ItemChange.Value value ->
+                    List.of("value", value.value().itemId(), value.value().fieldId());
+            case ItemChange.Text text -> List.of("text", text.issueId());
+            case ItemChange.AddBlocker add -> List.of("blocker", add.issueId(), add.blockerId());
+            case ItemChange.RemoveBlocker remove ->
+                    List.of("blocker", remove.issueId(), remove.blockerId());
+            case ItemChange.AddSub add -> List.of("sub", add.issueId(), add.subId());
+            case ItemChange.RemoveSub remove -> List.of("sub", remove.issueId(), remove.subId());
+        };
+    }
+
     static Map<String, Object> fieldValueInput(String projectId, FieldValue value) {
         Map<String, Object> input = new LinkedHashMap<>();
         input.put("projectId", projectId);
@@ -289,6 +392,22 @@ final class ProjectBoard {
         if (parts.isEmpty() || parts.size() > max) {
             throw new IllegalArgumentException("Expected 1 to " + max + " of " + what);
         }
+    }
+
+    static void requireValue(FieldValue value) {
+        requireId(value.itemId(), "an item id");
+        requireId(value.fieldId(), "a field id");
+        if (value.optionId() != null) requireId(value.optionId(), "an option id");
+        if (value.number() != null && !Double.isFinite(value.number()))
+            throw new IllegalArgumentException("Expected a finite number");
+    }
+
+    static void requireChange(ItemChange change) {
+        if (change instanceof ItemChange.Value value) requireValue(value.value());
+        if (change instanceof ItemChange.Text text && text.title() != null)
+            requireId(text.title(), "a title");
+        List<String> target = target(change);
+        for (String id : target.subList(1, target.size())) requireId(id, "an id");
     }
 
     static void requireId(@Nullable String id, String what) {
@@ -495,8 +614,13 @@ final class ProjectBoard {
 
     /** A part's issue id, which must be the issue sent in that place. */
     static String issueId(JsonNode part, String sent) {
-        String id = itemId(part, "issue");
-        if (!id.equals(sent)) throw new UnreadableAnswer("issue.id");
+        return sentId(part, "issue", sent);
+    }
+
+    /** A part's id, which must be the one sent in that place. */
+    static String sentId(JsonNode part, String payload, String sent) {
+        String id = itemId(part, payload);
+        if (!id.equals(sent)) throw new UnreadableAnswer(payload + ".id");
         return id;
     }
 

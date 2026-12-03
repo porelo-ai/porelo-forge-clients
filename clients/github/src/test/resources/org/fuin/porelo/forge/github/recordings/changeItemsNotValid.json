@@ -1,0 +1,13 @@
+{
+  "request_uri": "/graphql",
+  "status": 200,
+  "headers": {
+    "content-type": [
+      "application/json; charset=utf-8"
+    ],
+    "x-ratelimit-remaining": [
+      "4978"
+    ]
+  },
+  "body": "{\"errors\":[{\"path\":[\"mutation\",\"x\",\"input\",\"id\"],\"extensions\":{\"code\":\"missingRequiredInputObjectAttribute\",\"argumentName\":\"id\",\"argumentType\":\"ID!\",\"inputObjectType\":\"UpdateIssueInput\"},\"locations\":[{\"line\":1,\"column\":143}],\"message\":\"Argument 'id' on InputObject 'UpdateIssueInput' is required. Expected type ID!\"},{\"path\":[\"mutation\",\"x\",\"input\",\"nothing\"],\"extensions\":{\"code\":\"argumentNotAccepted\",\"name\":\"UpdateIssueInput\",\"typeName\":\"InputObject\",\"argumentName\":\"nothing\"},\"locations\":[{\"line\":1,\"column\":144}],\"message\":\"InputObject 'UpdateIssueInput' doesn't accept argument 'nothing'\"}]}"
+}

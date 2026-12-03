@@ -173,6 +173,16 @@ variables; the document holds only fixed text and, in a batch, each part's index
   80 new comments a minute: 20 requests of 5 made 80 comments, it refused each further part as submitted too quickly,
   beside the saved ones, and took one again about a minute after the first. After a 502 no part lands later: what a
   read 11 s after the request began saw stayed the same up to 120 s.
+- `changeItems` writes up to 8 changes of different kinds in one mutation, in the order given: a field value (`Value`),
+  an issue's title or body (`Text`), and links (`AddBlocker`, `RemoveBlocker`, `AddSub`, `RemoveSub`); each saved part
+  is the item's id for a value and the `issueId` for every other, and two changes of one target are refused before
+  sending. As measured, a refused part stops none after it; a blocker or sub-issue already in place is refused with
+  `VALIDATION`, with `replaceParent` too, and a sub-issue under another parent unless `replaceParent` moves it; removing
+  a link that is not there is saved; a text with a blank title is refused whole, its body included. A value or a text
+  takes about 0.6 s, a text of 60000 characters about 1 s, and a new link up to 0.5 s: 8 values took 4.6 s, 12 took
+  7.6 s, and 20 values or 16 texts answered 502 after about 10 s with the first 17 values, or at least 15 texts,
+  applied, so a caller reads each part back before sending it again. The recorded answers name their parts `a<i>`, as
+  this client does, where the recorded requests chose other aliases.
 - `closeIssues` closes each issue with its `StateReason`, `COMPLETED` or `NOT_PLANNED`, and `reopenIssues` reopens
   them; each saved part is the issue's node id. As measured, closing a closed issue saves and takes the new reason,
   and reopening an open one saves, so either is safe to send again. `addComments` adds each `NewComment`'s body to

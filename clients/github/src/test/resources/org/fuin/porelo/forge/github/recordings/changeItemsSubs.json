@@ -1,0 +1,13 @@
+{
+  "request_uri": "/graphql",
+  "status": 200,
+  "headers": {
+    "content-type": [
+      "application/json; charset=utf-8"
+    ],
+    "x-ratelimit-remaining": [
+      "4986"
+    ]
+  },
+  "body": "{\"data\":{\"a0\":null,\"a1\":{\"issue\":{\"id\":\"I_kwDOWF4WQ88AAAABk-Pk1w\"},\"subIssue\":{\"id\":\"I_kwDOWF4WQ88AAAABk-PX7A\"}},\"a2\":{\"issue\":{\"id\":\"I_kwDOWF4WQ88AAAABk-Pk1w\"},\"subIssue\":{\"id\":\"I_kwDOWF4WQ88AAAABk-PPkA\"}},\"a3\":null},\"errors\":[{\"type\":\"VALIDATION\",\"path\":[\"a0\"],\"locations\":[{\"line\":1,\"column\":10}],\"message\":\"Failed to add sub-issue #1 to parent #10. Sub issue may only have one parent\"},{\"type\":\"NOT_FOUND\",\"path\":[\"a3\"],\"locations\":[{\"line\":1,\"column\":392}],\"message\":\"Could not resolve to a node with the global id of 'I_kwDOAAAAAM4AAAAA'.\"}]}"
+}

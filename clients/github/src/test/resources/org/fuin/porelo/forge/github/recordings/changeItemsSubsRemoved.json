@@ -1,0 +1,13 @@
+{
+  "request_uri": "/graphql",
+  "status": 200,
+  "headers": {
+    "content-type": [
+      "application/json; charset=utf-8"
+    ],
+    "x-ratelimit-remaining": [
+      "4984"
+    ]
+  },
+  "body": "{\"data\":{\"a0\":{\"issue\":{\"id\":\"I_kwDOWF4WQ88AAAABk-PiRA\"}},\"a1\":{\"issue\":{\"id\":\"I_kwDOWF4WQ88AAAABk-PiRA\"}},\"a2\":{\"issue\":{\"id\":\"I_kwDOWF4WQ88AAAABk-PiRA\"}}}}"
+}
