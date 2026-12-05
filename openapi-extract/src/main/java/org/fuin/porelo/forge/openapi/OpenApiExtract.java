@@ -122,8 +122,8 @@ public final class OpenApiExtract {
                     new LinkedHashSet<>(options.getOrDefault("--webhook", List.of())));
         }
 
-        List<ExtractService.Addition> additions() {
-            List<ExtractService.Addition> additions = new ArrayList<>();
+        List<Corrections.Addition> additions() {
+            List<Corrections.Addition> additions = new ArrayList<>();
             for (String addition : options.getOrDefault("--add-property", List.of())) {
                 int dot = addition.indexOf('.');
                 int separator = addition.indexOf('=');
@@ -132,7 +132,7 @@ public final class OpenApiExtract {
                             "Addition must be <schema>.<property>=<JSON schema of the property>");
                 }
                 additions.add(
-                        new ExtractService.Addition(
+                        new Corrections.Addition(
                                 addition.substring(0, dot),
                                 addition.substring(dot + 1, separator),
                                 addition.substring(separator + 1)));
@@ -140,8 +140,8 @@ public final class OpenApiExtract {
             return additions;
         }
 
-        List<ExtractService.Setting> settings() {
-            List<ExtractService.Setting> settings = new ArrayList<>();
+        List<Corrections.Setting> settings() {
+            List<Corrections.Setting> settings = new ArrayList<>();
             for (String setting : options.getOrDefault("--set", List.of())) {
                 int hash = setting.indexOf('#');
                 int separator = setting.indexOf('=');
@@ -151,7 +151,7 @@ public final class OpenApiExtract {
                             "Setting must be [<schema>]#/<JSON pointer>=<JSON value>");
                 }
                 settings.add(
-                        new ExtractService.Setting(
+                        new Corrections.Setting(
                                 setting.substring(0, hash),
                                 setting.substring(hash + 1, separator),
                                 setting.substring(separator + 1)));
@@ -159,15 +159,15 @@ public final class OpenApiExtract {
             return settings;
         }
 
-        List<ExtractService.Replacement> replacements() {
-            List<ExtractService.Replacement> replacements = new ArrayList<>();
+        List<Corrections.Replacement> replacements() {
+            List<Corrections.Replacement> replacements = new ArrayList<>();
             for (String replacement : options.getOrDefault("--replace", List.of())) {
                 int separator = replacement.indexOf('=');
                 if (separator < 1) {
                     throw new IllegalArgumentException("Replacement must be <nonempty from>=<to>");
                 }
                 replacements.add(
-                        new ExtractService.Replacement(
+                        new Corrections.Replacement(
                                 replacement.substring(0, separator),
                                 replacement.substring(separator + 1)));
             }

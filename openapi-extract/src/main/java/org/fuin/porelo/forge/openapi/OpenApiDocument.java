@@ -29,12 +29,12 @@ final class OpenApiDocument {
         }
         supportsWebhooks = version.startsWith("3.1.");
         walker = new ReferenceWalker(source.path("swagger").asText().equals("2.0"));
-        ExtractService.requireObject(source.path("info"), "info");
-        ExtractService.requireObject(source.path("paths"), "paths");
+        Json.requireObject(source.path("info"), "info");
+        Json.requireObject(source.path("paths"), "paths");
         if (version.startsWith("3.")) {
             JsonNode sections = source.path("components");
             if (!sections.isMissingNode()) {
-                ExtractService.requireObject(sections, "components");
+                Json.requireObject(sections, "components");
                 for (Map.Entry<String, JsonNode> section : sections.properties()) {
                     if (!section.getKey().startsWith("x-")) {
                         index("/components/" + escape(section.getKey()), section.getValue());
@@ -93,7 +93,7 @@ final class OpenApiDocument {
     }
 
     private void index(String prefix, JsonNode entries) throws IOException {
-        ExtractService.requireObject(entries, "#" + prefix);
+        Json.requireObject(entries, "#" + prefix);
         for (Map.Entry<String, JsonNode> entry : entries.properties()) {
             components.put(prefix + "/" + escape(entry.getKey()), entry.getValue());
         }
@@ -118,12 +118,12 @@ final class OpenApiDocument {
     private ObjectNode selected(Selection selection) throws IOException {
         ObjectNode extract = source.deepCopy();
         extract.set("paths", paths.deepCopy());
-        ObjectNode paths = ExtractService.requireObject(extract.path("paths"), "paths");
+        ObjectNode paths = Json.requireObject(extract.path("paths"), "paths");
         for (String path : names(paths)) {
             if (path.startsWith("x-")) {
                 continue;
             }
-            ObjectNode item = ExtractService.requireObject(paths.path(path), "path " + path);
+            ObjectNode item = Json.requireObject(paths.path(path), "path " + path);
             boolean kept = false;
             for (String method : names(item)) {
                 if (Selection.METHODS.contains(method)) {
@@ -139,8 +139,7 @@ final class OpenApiDocument {
             }
         }
         if (extract.has("webhooks")) {
-            ObjectNode webhooks =
-                    ExtractService.requireObject(extract.path("webhooks"), "webhooks");
+            ObjectNode webhooks = Json.requireObject(extract.path("webhooks"), "webhooks");
             for (String webhook : names(webhooks)) {
                 if (!webhook.startsWith("x-")
                         && (!supportsWebhooks || !selection.webhooks().contains(webhook))) {
@@ -185,7 +184,7 @@ final class OpenApiDocument {
     }
 
     private ObjectNode resolvePathItem(JsonNode node, Set<String> resolving) throws IOException {
-        ObjectNode item = ExtractService.requireObject(node, "path item");
+        ObjectNode item = Json.requireObject(node, "path item");
         if (!item.has("$ref")) {
             return item.deepCopy();
         }
