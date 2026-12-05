@@ -37,7 +37,7 @@ enum ForgejoOperations {
     user("GET"),
     version("GET"),
     organizations("GET"),
-    keys("GET"),
+    userKeys("GET"),
     plainKeys("GET"),
     addKey("POST"),
     ownKeys("GET"),
@@ -49,7 +49,17 @@ enum ForgejoOperations {
     createLabel("POST"),
     labels("GET"),
     updateLabel("PATCH"),
-    deleteLabel("DELETE");
+    deleteLabel("DELETE"),
+    profile("GET"),
+    organization("GET"),
+    orgRepositories("GET"),
+    commits("GET"),
+    addDeployKey("POST"),
+    deployKeys("GET"),
+    deleteDeployKey("DELETE"),
+    fork("POST"),
+    // Last, as every operation before reads or reviews the open pull request.
+    closePull("PATCH");
 
     static final String CREATED_REPO = "created-repo";
     final String method;
@@ -156,7 +166,7 @@ enum ForgejoOperations {
             case hooks -> client.hooks(token, c.owner(), c.repo(), 1, 50);
             case user -> client.user(token);
             case organizations -> client.organizations(token, 1, 50);
-            case keys -> client.keys(token, ForgejoContainer.REVIEWER, 1, 50);
+            case userKeys -> client.userKeys(token, ForgejoContainer.REVIEWER, 1, 50);
             case plainKeys -> client.plainKeys(ForgejoContainer.REVIEWER);
             case addKey -> client.addKey(token, JSON.treeToValue(body, CreateKeyOption.class));
             case ownKeys -> client.ownKeys(token, 1, 50);
@@ -190,6 +200,28 @@ enum ForgejoOperations {
                 client.deleteLabel(token, c.owner(), c.repo(), c.label());
                 yield Boolean.TRUE;
             }
+            case profile -> client.profile(token, ForgejoContainer.REVIEWER);
+            case organization -> client.organization(token, c.owner());
+            case orgRepositories -> client.orgRepositories(token, c.owner(), 1, 50);
+            case commits -> client.commits(token, c.owner(), c.repo(), 1, 50);
+            case addDeployKey ->
+                    client.addDeployKey(
+                            token,
+                            c.owner(),
+                            c.repo(),
+                            JSON.treeToValue(body, CreateKeyOption.class));
+            case deployKeys -> client.deployKeys(token, c.owner(), c.repo(), 1, 50);
+            case deleteDeployKey -> {
+                client.deleteDeployKey(token, c.owner(), c.repo(), c.deployKey());
+                yield Boolean.TRUE;
+            }
+            case fork ->
+                    client.fork(
+                            token,
+                            c.owner(),
+                            c.repo(),
+                            JSON.treeToValue(body, CreateForkOption.class));
+            case closePull -> client.closePull(token, c.owner(), c.repo(), c.index());
         };
     }
 
@@ -222,7 +254,7 @@ enum ForgejoOperations {
             case createHook, hooks -> repo + "/hooks";
             case user -> "/api/v1/user";
             case organizations -> "/api/v1/user/orgs";
-            case keys -> "/api/v1/users/" + ForgejoContainer.REVIEWER + "/keys";
+            case userKeys -> "/api/v1/users/" + ForgejoContainer.REVIEWER + "/keys";
             case plainKeys -> "/" + ForgejoContainer.REVIEWER + ".keys";
             case addKey, ownKeys -> "/api/v1/user/keys";
             case deleteKey -> "/api/v1/user/keys/" + c.key();
@@ -237,6 +269,14 @@ enum ForgejoOperations {
             case permission -> repo + "/collaborators/" + ForgejoContainer.REVIEWER + "/permission";
             case createLabel, labels -> repo + "/labels";
             case updateLabel, deleteLabel -> repo + "/labels/" + c.label();
+            case profile -> "/api/v1/users/" + ForgejoContainer.REVIEWER;
+            case organization -> "/api/v1/orgs/" + c.owner();
+            case orgRepositories -> "/api/v1/orgs/" + c.owner() + "/repos";
+            case commits -> repo + "/commits";
+            case addDeployKey, deployKeys -> repo + "/keys";
+            case deleteDeployKey -> repo + "/keys/" + c.deployKey();
+            case fork -> repo + "/forks";
+            case closePull -> pull;
         };
     }
 
@@ -254,5 +294,6 @@ enum ForgejoOperations {
             long issueComment,
             String since,
             long longIndex,
-            long label) {}
+            long label,
+            long deployKey) {}
 }

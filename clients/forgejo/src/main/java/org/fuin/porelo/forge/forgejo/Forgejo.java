@@ -6,8 +6,16 @@ import java.util.List;
 import org.fuin.porelo.forge.forgejo.model.ActionRun;
 import org.fuin.porelo.forge.forgejo.model.ActionRunJob;
 import org.fuin.porelo.forge.forgejo.model.Branch;
+import org.fuin.porelo.forge.forgejo.model.Commit;
+import org.fuin.porelo.forge.forgejo.model.CreateForkOption;
+import org.fuin.porelo.forge.forgejo.model.CreateKeyOption;
 import org.fuin.porelo.forge.forgejo.model.CreatePullRequestOption;
 import org.fuin.porelo.forge.forgejo.model.CreatePullReviewOptions;
+import org.fuin.porelo.forge.forgejo.model.CreateRepoOption;
+import org.fuin.porelo.forge.forgejo.model.DeployKey;
+import org.fuin.porelo.forge.forgejo.model.Organization;
+import org.fuin.porelo.forge.forgejo.model.OrganizationPermissions;
+import org.fuin.porelo.forge.forgejo.model.PublicKey;
 import org.fuin.porelo.forge.forgejo.model.PullRequest;
 import org.fuin.porelo.forge.forgejo.model.PullReview;
 import org.fuin.porelo.forge.forgejo.model.PullReviewComment;
@@ -38,11 +46,35 @@ public interface Forgejo {
      */
     Forgejo within(Instant deadline);
 
+    /** Creates a repository in an organization. */
+    Repository createRepository(String token, String org, CreateRepoOption body);
+
     /** Reads a repository, with its default branch. */
     Repository repository(String token, String owner, String repo);
 
     /** Reads the authenticated account. */
     User user(String token);
+
+    /** Reads an account's public profile; Forgejo asks for a token for it too. */
+    User profile(String token, String login);
+
+    /** Lists one page of an account's public SSH keys; Forgejo asks for a token for it too. */
+    Page<PublicKey> userKeys(String token, String login, int page, int limit);
+
+    /**
+     * Reads an account's public SSH keys without a token, as the lines of the page {@code
+     * <login>.keys} beside the API; a missing login is {@link FailureKind#NOT_FOUND}.
+     */
+    List<String> plainKeys(String login);
+
+    /** Reads an organization. */
+    Organization organization(String token, String org);
+
+    /**
+     * Reads an account's permissions in an organization; {@code isOwner()} is null for anyone but
+     * an owner.
+     */
+    OrganizationPermissions organizationPermissions(String token, String login, String org);
 
     /** Lists one page of pull requests in the requested state. */
     Page<PullRequest> pulls(
@@ -83,4 +115,32 @@ public interface Forgejo {
 
     /** Reads a job log's last bytes, at most as many as asked. */
     JobLog jobLogs(String token, String owner, String repo, long jobId, int tailBytes);
+
+    /**
+     * Lists one page of an organization's repositories, each with its name and original address.
+     */
+    Page<Repository> orgRepositories(String token, String org, int page, int limit);
+
+    /** Lists one page of a repository's deploy keys. */
+    Page<DeployKey> deployKeys(String token, String owner, String repo, int page, int limit);
+
+    /** Adds a deploy key to a repository, read-only when the body says so. */
+    DeployKey addDeployKey(String token, String owner, String repo, CreateKeyOption body);
+
+    /** Deletes a repository's deploy key by its id. */
+    void deleteDeployKey(String token, String owner, String repo, long id);
+
+    /**
+     * Lists one page of a repository's commits on its default branch, newest first; a limit of one
+     * proves a token reaches the repository's code.
+     */
+    Page<Commit> commits(String token, String owner, String repo, int page, int limit);
+
+    /**
+     * Forks a repository into the authenticated account, or into the organization the body names.
+     */
+    Repository fork(String token, String owner, String repo, CreateForkOption body);
+
+    /** Closes a pull request without merging it, and answers it as it then stands. */
+    PullRequest closePull(String token, String owner, String repo, long index);
 }

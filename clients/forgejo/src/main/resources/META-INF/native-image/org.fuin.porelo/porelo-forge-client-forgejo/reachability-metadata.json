@@ -557,6 +557,18 @@
       "parameterTypes" : [ ]
     } ]
   }, {
+    "type" : "org.fuin.porelo.forge.forgejo.model.CreateForkOption",
+    "methods" : [ {
+      "name" : "<init>",
+      "parameterTypes" : [ "java.lang.String", "java.lang.String" ]
+    }, {
+      "name" : "name",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "organization",
+      "parameterTypes" : [ ]
+    } ]
+  }, {
     "type" : "org.fuin.porelo.forge.forgejo.model.CreateHookOption",
     "methods" : [ {
       "name" : "<init>",
@@ -797,6 +809,39 @@
       "parameterTypes" : [ ]
     } ]
   }, {
+    "type" : "org.fuin.porelo.forge.forgejo.model.DeployKey",
+    "methods" : [ {
+      "name" : "<init>",
+      "parameterTypes" : [ "java.time.OffsetDateTime", "java.lang.String", "java.lang.Long", "java.lang.String", "java.lang.Long", "java.lang.Boolean", "org.fuin.porelo.forge.forgejo.model.Repository", "java.lang.String", "java.lang.String" ]
+    }, {
+      "name" : "createdAt",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "fingerprint",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "id",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "key",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "keyId",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "readOnly",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "repository",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "title",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "url",
+      "parameterTypes" : [ ]
+    } ]
+  }, {
     "type" : "org.fuin.porelo.forge.forgejo.model.DismissPullReviewOptions",
     "methods" : [ {
       "name" : "<init>",
@@ -839,6 +884,45 @@
       "parameterTypes" : [ ]
     }, {
       "name" : "name",
+      "parameterTypes" : [ ]
+    } ]
+  }, {
+    "type" : "org.fuin.porelo.forge.forgejo.model.EditPullRequestOption",
+    "methods" : [ {
+      "name" : "<init>",
+      "parameterTypes" : [ "java.lang.Boolean", "java.lang.String", "java.util.List", "java.lang.String", "java.lang.String", "java.time.OffsetDateTime", "java.util.List", "java.lang.Long", "java.lang.String", "java.lang.String", "java.lang.Boolean" ]
+    }, {
+      "name" : "allowMaintainerEdit",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "assignee",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "assignees",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "base",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "body",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "dueDate",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "labels",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "milestone",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "state",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "title",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "unsetDueDate",
       "parameterTypes" : [ ]
     } ]
   }, {

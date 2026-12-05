@@ -4,8 +4,9 @@
 request's general comments, the server's version,
 review dismissal and undismissal, commit statuses, Actions runs, jobs and logs, branches, repository webhooks,
 the authenticated account, organizations and collaborator permissions, an account's public SSH keys, the
-authenticated account's own SSH keys, an account's permissions in an organization, repositories and a
-repository's labels. Only Forgejo 17 is served; another major release is not promised to work. It uses the
+authenticated account's own SSH keys, an account's profile, an account's permissions in an organization, an
+organization and its repositories, repositories, forks, a repository's deploy keys, commits and labels, and closing a
+pull request. Only Forgejo 17 is served; another major release is not promised to work. It uses the
 caller's JDK `HttpClient`, Jackson and JSpecify, and knows nothing of Porelo contracts; its models are generated
 from the committed extract.
 
@@ -25,11 +26,17 @@ Page<PullRequest> open = forgejo.pulls(token, "owner", "repo", "open", 1, 50);
 - Every API call takes a token, passed with the call and never stored; Forgejo 17 asks for one even for an
   account's public keys. `plainKeys(login)` is the one call without a token: it reads the page `<login>.keys`
   at the web root beside the API, one key per line, and a missing login is a `ForgejoException` with status 404.
-  `keys` lists an account's public SSH keys; `ownKeys`, `addKey` and `deleteKey` list, add
+  `userKeys` lists an account's public SSH keys and `profile` reads its public profile; `ownKeys`, `addKey` and `deleteKey` list, add
   and delete the authenticated account's own, and a key Forgejo already has is refused with its status.
   `organizationPermissions` reads an account's permissions in an organization; Forgejo 17 leaves out `is_owner`
   for anyone but an owner, so it reads as null then. `repository` reads a repository, and `createRepository`
-  creates one in an organization. A paged list call takes a page and a limit and returns a `Page` with its `items`
+  creates one in an organization; `organization` reads an organization and `orgRepositories` lists its
+  repositories, each with its `original_url`. `fork` forks a repository into the authenticated account or the
+  organization its option names, and Forgejo answers the fork at once. `deployKeys`, `addDeployKey` and
+  `deleteDeployKey` list, add (read-only when the option says so) and delete a repository's deploy keys. `commits`
+  lists a repository's commits on its default branch without their files and verdicts; a limit of one proves a
+  token reaches the code. `closePull` closes a pull request without merging it, sending its state alone.
+  A paged list call takes a page and a limit and returns a `Page` with its `items`
   and `more`, whether a further page follows, read from Forgejo's `Link` and `X-Total-Count` headers or a run list's
   `total_count`; a full page without them is the last one. The caller advances the page. `Page.total` is what
   `X-Total-Count` says, when Forgejo sends it.

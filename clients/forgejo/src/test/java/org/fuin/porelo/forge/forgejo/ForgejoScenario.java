@@ -15,13 +15,16 @@ import java.util.Map;
 import org.fuin.porelo.forge.forgejo.ForgejoOperations.Context;
 import org.fuin.porelo.forge.forgejo.model.Comment;
 import org.fuin.porelo.forge.forgejo.model.Commit;
+import org.fuin.porelo.forge.forgejo.model.DeployKey;
 import org.fuin.porelo.forge.forgejo.model.Label;
+import org.fuin.porelo.forge.forgejo.model.Organization;
 import org.fuin.porelo.forge.forgejo.model.OrganizationPermissions;
 import org.fuin.porelo.forge.forgejo.model.PublicKey;
 import org.fuin.porelo.forge.forgejo.model.PullRequest;
 import org.fuin.porelo.forge.forgejo.model.PullReview;
 import org.fuin.porelo.forge.forgejo.model.PullReviewComment;
 import org.fuin.porelo.forge.forgejo.model.Repository;
+import org.fuin.porelo.forge.forgejo.model.User;
 import org.jspecify.annotations.Nullable;
 
 /** Drives all operations in dependency order in one isolated live environment. */
@@ -33,6 +36,14 @@ final class ForgejoScenario {
     static final String ADDED_PUBLIC_KEY =
             "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK0/KIjf5jKU1F6jYSWxCNnQbmCGSfgPnYf0DlLinAJn forgejo-added";
 
+    /**
+     * A public key made only for this test, added to the repository as a read-only deploy key and
+     * deleted again; its private half was discarded.
+     */
+    static final String DEPLOY_PUBLIC_KEY =
+            "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMYfrnVmGopWsaPkzQkP1JZXPVxD7vaY3PyW5R9mByk2 forgejo-deploy";
+
+    static final String FORKED_REPO = "forked-repo";
     static final String EARLIER_COMMENT = "Earlier general comment fixture";
     static final String EDITED_COMMENT = "Edited general comment fixture";
     static final String LABEL = "area/topic a.b";
@@ -53,6 +64,7 @@ final class ForgejoScenario {
     private long comment = 1;
     private long issueComment = 1;
     private long label = 1;
+    private long deployKey = 1;
     private long longIndex = 1;
     private String since = "1970-01-01T00:00:00Z";
 
@@ -90,7 +102,8 @@ final class ForgejoScenario {
                 issueComment,
                 since,
                 longIndex,
-                label);
+                label,
+                deployKey);
     }
 
     List<Capture> run() throws Exception {
@@ -159,6 +172,8 @@ final class ForgejoScenario {
                         key = identity(added.id(), "Added key has no identity");
                 case Label created when operation == ForgejoOperations.createLabel ->
                         label = identity(created.id(), "Created label has no identity");
+                case DeployKey added when operation == ForgejoOperations.addDeployKey ->
+                        deployKey = identity(added.id(), "Added deploy key has no identity");
                 default -> {}
             }
             List<ObjectNode> exchanges = transport.take();
@@ -302,6 +317,17 @@ final class ForgejoScenario {
                                     "Fixture label");
                     // The description left out, so the recording shows whether Forgejo keeps it.
                     case updateLabel -> Map.of("name", RENAMED_LABEL, "color", "#b60205");
+                    case addDeployKey ->
+                            Map.of(
+                                    "title",
+                                    "Deploy key",
+                                    "key",
+                                    DEPLOY_PUBLIC_KEY,
+                                    "read_only",
+                                    true);
+                    case fork -> Map.of("name", FORKED_REPO);
+                    // What the client sends of itself, so the replay checks it.
+                    case closePull -> Map.of("state", "closed");
                     default -> null;
                 });
     }
@@ -370,6 +396,47 @@ final class ForgejoScenario {
             assertThat(((Page<?>) result).items())
                     .as("the repository's labels include the created one")
                     .anyMatch(l -> LABEL.equals(((Label) l).name()));
+        }
+        if (operation == ForgejoOperations.orgRepositories) {
+            assertThat(((Page<?>) result).items())
+                    .as("the organization's repositories include the created one")
+                    .anyMatch(r -> ForgejoOperations.CREATED_REPO.equals(((Repository) r).name()));
+        }
+        if (operation == ForgejoOperations.addDeployKey) {
+            var added = (DeployKey) result;
+            assertThat(added.readOnly()).as("the deploy key is read-only").isTrue();
+            assertThat(added.title()).as("the deploy key keeps its title").isEqualTo("Deploy key");
+        }
+        if (operation == ForgejoOperations.deployKeys) {
+            assertThat(((Page<?>) result).items())
+                    .as("the repository lists the added deploy key")
+                    .anyMatch(k -> "Deploy key".equals(((DeployKey) k).title()));
+        }
+        if (operation == ForgejoOperations.profile) {
+            assertThat(((User) result).login())
+                    .as("the profile is the asked account's")
+                    .isEqualTo(ForgejoContainer.REVIEWER);
+        }
+        if (operation == ForgejoOperations.organization) {
+            assertThat(((Organization) result).name())
+                    .as("the organization read is the asked one")
+                    .isEqualTo(ForgejoContainer.OWNER);
+        }
+        if (operation == ForgejoOperations.commits) {
+            assertThat(((Page<?>) result).items())
+                    .as("the repository's commits carry their revisions")
+                    .allMatch(commit -> ((Commit) commit).sha() != null);
+        }
+        if (operation == ForgejoOperations.closePull) {
+            var closed = (PullRequest) result;
+            assertThat(closed.state()).as("the pull request is closed").isEqualTo("closed");
+            assertThat(closed.merged()).as("and not merged").isNotEqualTo(Boolean.TRUE);
+        }
+        if (operation == ForgejoOperations.fork) {
+            var forked = (Repository) result;
+            assertThat(forked.name()).as("the fork takes the asked name").isEqualTo(FORKED_REPO);
+            assertThat(forked.fork()).as("the answer is a fork").isTrue();
+            return;
         }
         if (result instanceof Page<?> page) {
             assertThat(page.items())

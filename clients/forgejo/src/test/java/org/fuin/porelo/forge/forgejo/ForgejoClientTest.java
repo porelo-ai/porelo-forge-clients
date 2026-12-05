@@ -25,7 +25,7 @@ class ForgejoClientTest {
     void theStrictReadingRefusesARenamedKeyFieldByName() throws Exception {
         var json = ForgejoJson.mapper(Strictness.STRICT);
         String body;
-        try (var stream = getClass().getResourceAsStream("/recordings/keys.json")) {
+        try (var stream = getClass().getResourceAsStream("/recordings/userKeys.json")) {
             assertThat(stream).as("the public key recording must exist").isNotNull();
             body = json.readTree(stream).path("body").asText();
         }
@@ -36,7 +36,8 @@ class ForgejoClientTest {
         var client = new ForgejoClient(BASE, http, Strictness.STRICT);
         assertThatExceptionOfType(ForgejoException.class)
                 .as("strict key reads must identify the renamed key field")
-                .isThrownBy(() -> client.keys("synthetic-access-token", "fixture-reviewer", 1, 50))
+                .isThrownBy(
+                        () -> client.userKeys("synthetic-access-token", "fixture-reviewer", 1, 50))
                 .withMessageContaining("renamed_key");
     }
 

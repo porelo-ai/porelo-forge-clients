@@ -47,11 +47,13 @@ class ForgejoRecordingTest {
                         .as("%s sends no body", operation)
                         .isZero();
             } else {
-                requireSent(
-                        operation,
-                        "",
-                        recording.path("request_body"),
-                        JSON.readTree(requestBody(sent)));
+                JsonNode sentBody = JSON.readTree(requestBody(sent));
+                requireSent(operation, "", recording.path("request_body"), sentBody);
+                if (operation == ForgejoOperations.closePull) {
+                    assertThat(sentBody)
+                            .as("closing a pull request sends its state and nothing else")
+                            .isEqualTo(recording.path("request_body"));
+                }
             }
             assertThat(transport.requests.getFirst().uri().getRawPath())
                     .as("%s addresses the seeded resource", operation)
@@ -61,8 +63,17 @@ class ForgejoRecordingTest {
                         case pulls -> "state=open&page=1&limit=50";
                         case issueComments -> "since=" + context.since().replace(":", "%3A");
                         case runs -> "head_sha=" + context.actionsSha() + "&page=1&limit=50";
-                        case reviews, statuses, hooks, organizations, keys, ownKeys, labels ->
+                        case reviews,
+                                statuses,
+                                hooks,
+                                organizations,
+                                userKeys,
+                                ownKeys,
+                                labels,
+                                orgRepositories,
+                                deployKeys ->
                                 "page=1&limit=50";
+                        case commits -> "stat=false&verification=false&files=false&page=1&limit=50";
                         case pullCommits -> "verification=true&files=false&page=1&limit=50";
                         case pullCommitsAboveMaximum ->
                                 "verification=true&files=false&page=1&limit=100";

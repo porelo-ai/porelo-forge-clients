@@ -19,6 +19,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -485,7 +486,8 @@ public final class ForgejoClient implements Forgejo {
     }
 
     /** Lists one page of an account's public SSH keys; Forgejo asks for a token for it too. */
-    public Page<PublicKey> keys(String token, String login, int page, int limit) {
+    @Override
+    public Page<PublicKey> userKeys(String token, String login, int page, int limit) {
         return page(
                 token,
                 "users/" + segment(login) + "/keys?" + pageQuery(page, limit),
@@ -499,6 +501,7 @@ public final class ForgejoClient implements Forgejo {
      * <login>.keys} beside the API, which leaves out the keys' comments. A missing login is a
      * {@link ForgejoException} with status 404; no failure reads as an empty list.
      */
+    @Override
     public List<String> plainKeys(String login) {
         if (!base.getRawPath().endsWith("/api/v1/")) {
             throw new IllegalStateException(
@@ -654,6 +657,7 @@ public final class ForgejoClient implements Forgejo {
     }
 
     /** Creates a repository in an organization. */
+    @Override
     public Repository createRepository(String token, String org, CreateRepoOption body) {
         Objects.requireNonNull(body, "body");
         return call(
@@ -662,6 +666,105 @@ public final class ForgejoClient implements Forgejo {
                 "orgs/" + segment(org) + "/repos",
                 body,
                 json.constructType(Repository.class));
+    }
+
+    /** Reads an account's public profile; Forgejo asks for a token for it too. */
+    @Override
+    public User profile(String token, String login) {
+        return call(token, "GET", "users/" + segment(login), null, json.constructType(User.class));
+    }
+
+    /** Reads an organization. */
+    @Override
+    public Organization organization(String token, String org) {
+        return call(
+                token, "GET", "orgs/" + segment(org), null, json.constructType(Organization.class));
+    }
+
+    /**
+     * Lists one page of an organization's repositories, each with its name and original address.
+     */
+    @Override
+    public Page<Repository> orgRepositories(String token, String org, int page, int limit) {
+        return page(
+                token,
+                "orgs/" + segment(org) + "/repos?" + pageQuery(page, limit),
+                Repository.class,
+                page,
+                limit);
+    }
+
+    /** Lists one page of a repository's deploy keys. */
+    @Override
+    public Page<DeployKey> deployKeys(
+            String token, String owner, String repo, int page, int limit) {
+        return page(
+                token,
+                repo(owner, repo) + "/keys?" + pageQuery(page, limit),
+                DeployKey.class,
+                page,
+                limit);
+    }
+
+    /** Adds a deploy key to a repository, read-only when the body says so. */
+    @Override
+    public DeployKey addDeployKey(String token, String owner, String repo, CreateKeyOption body) {
+        Objects.requireNonNull(body, "body");
+        return call(
+                token,
+                "POST",
+                repo(owner, repo) + "/keys",
+                body,
+                json.constructType(DeployKey.class));
+    }
+
+    /** Deletes a repository's deploy key by its id. */
+    @Override
+    public void deleteDeployKey(String token, String owner, String repo, long id) {
+        delete(token, repo(owner, repo) + "/keys/" + positive(id));
+    }
+
+    /**
+     * Lists one page of a repository's commits on its default branch, newest first, without their
+     * files and signature verdicts; a limit of one proves a token reaches the repository's code.
+     */
+    @Override
+    public Page<Commit> commits(String token, String owner, String repo, int page, int limit) {
+        return page(
+                token,
+                repo(owner, repo)
+                        + "/commits?stat=false&verification=false&files=false"
+                        + paging(page, limit),
+                Commit.class,
+                page,
+                limit);
+    }
+
+    /**
+     * Forks a repository into the authenticated account, or into the organization the body names;
+     * Forgejo answers the fork at once.
+     */
+    @Override
+    public Repository fork(String token, String owner, String repo, CreateForkOption body) {
+        Objects.requireNonNull(body, "body");
+        return call(
+                token,
+                "POST",
+                repo(owner, repo) + "/forks",
+                body,
+                json.constructType(Repository.class));
+    }
+
+    /** Closes a pull request without merging it, and answers it as it then stands. */
+    @Override
+    public PullRequest closePull(String token, String owner, String repo, long index) {
+        return call(
+                token,
+                "PATCH",
+                pullPath(owner, repo, index),
+                // The state alone, so no field left null can reach Forgejo as a change.
+                Map.of("state", "closed"),
+                json.constructType(PullRequest.class));
     }
 
     /** Reads a repository. */
@@ -740,7 +843,10 @@ public final class ForgejoClient implements Forgejo {
     }
 
     private <T> Page<T> page(String token, String path, Class<T> element, int page, int limit) {
-        Answered<List<T>> answer = exchange(token, "GET", path, null, listType(element));
+        return paged(exchange(token, "GET", path, null, listType(element)), page, limit);
+    }
+
+    private static <T> Page<T> paged(Answered<List<T>> answer, int page, int limit) {
         return new Page<>(
                 answer.value(), more(answer.headers(), page, limit), total(answer.headers()));
     }
