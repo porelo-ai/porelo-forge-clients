@@ -48,7 +48,8 @@ Page<PullRequest> open = forgejo.pulls(token, "owner", "repo", "open", 1, 50);
 - `pullOfBranches(base, head)` reads the open pull request from one branch into another, or fails with status 404.
   `issueComments` reads a pull request's general comments, only those updated since a time when one is given;
   Forgejo pages none, so all come in one answer, and review comments are not among them. `createIssueComment`,
-  `editIssueComment` and `deleteIssueComment` write, edit and delete one. `createReviewComment` and
+  `editIssueComment` and `deleteIssueComment` write, edit and delete one; one whose answer was lost after sending is
+  `WRITE_OUTCOME_UNKNOWN`: it may stand, so a caller looks for it before writing it again. `createReviewComment` and
   `deleteReviewComment` add a comment to a review and delete one; a review that is already submitted, even another
   account's, takes a new comment. `version` reads the server's version, such as `17.0.1+gitea-1.22.0`.
 - `dismissReview` and `undismissReview` withdraw and restore a review's verdict and need the repository's

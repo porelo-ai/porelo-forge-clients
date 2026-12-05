@@ -6,8 +6,10 @@ import java.util.List;
 import org.fuin.porelo.forge.forgejo.model.ActionRun;
 import org.fuin.porelo.forge.forgejo.model.ActionRunJob;
 import org.fuin.porelo.forge.forgejo.model.Branch;
+import org.fuin.porelo.forge.forgejo.model.Comment;
 import org.fuin.porelo.forge.forgejo.model.Commit;
 import org.fuin.porelo.forge.forgejo.model.CreateForkOption;
+import org.fuin.porelo.forge.forgejo.model.CreateIssueCommentOption;
 import org.fuin.porelo.forge.forgejo.model.CreateKeyOption;
 import org.fuin.porelo.forge.forgejo.model.CreatePullRequestOption;
 import org.fuin.porelo.forge.forgejo.model.CreatePullReviewOptions;
@@ -21,6 +23,7 @@ import org.fuin.porelo.forge.forgejo.model.PullReview;
 import org.fuin.porelo.forge.forgejo.model.PullReviewComment;
 import org.fuin.porelo.forge.forgejo.model.Repository;
 import org.fuin.porelo.forge.forgejo.model.User;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The Forgejo calls a caller makes for reviews and builds, as {@link ForgejoClient} makes them. A
@@ -140,6 +143,21 @@ public interface Forgejo {
      * Forks a repository into the authenticated account, or into the organization the body names.
      */
     Repository fork(String token, String owner, String repo, CreateForkOption body);
+
+    /**
+     * Reads a pull request's general comments, all in one answer, since Forgejo pages none; only
+     * those updated since the given time when it is given.
+     */
+    List<Comment> issueComments(
+            String token, String owner, String repo, long index, @Nullable Instant since);
+
+    /**
+     * Writes a plain comment on a pull request, by its index, and answers it. A comment whose
+     * answer was lost after sending is {@link FailureKind#WRITE_OUTCOME_UNKNOWN}: it may stand, so
+     * a caller looks for it in {@link #issueComments} before writing it again.
+     */
+    Comment createIssueComment(
+            String token, String owner, String repo, long index, CreateIssueCommentOption body);
 
     /** Closes a pull request without merging it, and answers it as it then stands. */
     PullRequest closePull(String token, String owner, String repo, long index);

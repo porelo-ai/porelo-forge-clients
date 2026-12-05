@@ -409,6 +409,7 @@ public final class GitHubClient implements GitHub {
      * Lists one page of a pull request's general comments, those GitHub keeps on its issue; with a
      * time, only those changed at or after it.
      */
+    @Override
     public Page<IssueComment> issueComments(
             String token,
             String owner,
@@ -429,6 +430,7 @@ public final class GitHubClient implements GitHub {
     }
 
     /** Writes a general comment on a pull request. */
+    @Override
     public IssueComment createIssueComment(
             String token, String owner, String repo, long number, IssuesUpdateCommentRequest body) {
         Objects.requireNonNull(body, "body");

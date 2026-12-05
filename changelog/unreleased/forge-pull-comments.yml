@@ -1,0 +1,2 @@
+title: "A plain comment on a pull request is written and its comments read through the GitHub and Forgejo interfaces (`createIssueComment`, `issueComments`), so a caller that mocks them can comment; a comment whose answer was lost is a write of unknown outcome."
+type: added

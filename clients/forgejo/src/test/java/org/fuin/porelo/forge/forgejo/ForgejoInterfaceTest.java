@@ -4,11 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
+import java.io.IOException;
+import java.net.ConnectException;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import org.fuin.porelo.forge.forgejo.model.CreateIssueCommentOption;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -219,5 +222,51 @@ class ForgejoInterfaceTest {
                 .as("a tail cannot be negative")
                 .isThrownBy(() -> new ForgejoClient(BASE, http).jobLogs(TOKEN, "o", "r", 1, -1));
         assertThat(http.requests).as("nothing reaches Forgejo").isEmpty();
+    }
+
+    // Prevents a comment whose answer was lost from being written twice, or a refusal from being
+    // taken for a comment that may stand.
+    @ParameterizedTest
+    @CsvSource({
+        "-1, UNAVAILABLE",
+        "0, WRITE_OUTCOME_UNKNOWN",
+        "500, WRITE_OUTCOME_UNKNOWN",
+        "401, CREDENTIAL_REFUSED",
+        "404, NOT_FOUND",
+        "422, REFUSED"
+    })
+    void aCommentOnAPullRequestIsJudgedByWhatItsAnswerSays(int status, FailureKind kind)
+            throws Exception {
+        // -1: the connection is refused, so nothing was sent; 0: it is lost after sending.
+        var http =
+                switch (status) {
+                    case -1 -> new ReplayHttpClient().lost(new ConnectException("Refused"));
+                    case 0 -> new ReplayHttpClient().lost(new IOException("Lost before an answer"));
+                    default -> new ReplayHttpClient().answer(status, JSON, "{\"message\":\"No\"}");
+                };
+        Forgejo forgejo = new ForgejoClient(BASE, http);
+
+        var failure =
+                catchThrowableOfType(
+                        ForgejoException.class,
+                        () ->
+                                forgejo.createIssueComment(
+                                        TOKEN,
+                                        "o",
+                                        "r",
+                                        7,
+                                        new CreateIssueCommentOption("Closed by review", null)));
+
+        assertThat(failure.kind()).as("answered %s", status).isEqualTo(kind);
+        assertThat(http.requests).as("a write is sent once").hasSize(1);
+        assertThat(http.requests.getFirst().uri().getPath())
+                .isEqualTo("/forgejo/api/v1/repos/o/r/issues/7/comments");
+        assertThat(
+                        ForgejoJson.mapper(Strictness.LENIENT)
+                                .readTree(
+                                        ForgejoRecordingTest.requestBody(http.requests.getFirst()))
+                                .path("body")
+                                .asText())
+                .isEqualTo("Closed by review");
     }
 }

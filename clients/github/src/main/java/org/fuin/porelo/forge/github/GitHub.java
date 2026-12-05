@@ -10,6 +10,8 @@ import org.fuin.porelo.forge.github.model.CommitComparison;
 import org.fuin.porelo.forge.github.model.DeployKey;
 import org.fuin.porelo.forge.github.model.FullRepository;
 import org.fuin.porelo.forge.github.model.GitRef;
+import org.fuin.porelo.forge.github.model.IssueComment;
+import org.fuin.porelo.forge.github.model.IssuesUpdateCommentRequest;
 import org.fuin.porelo.forge.github.model.Job;
 import org.fuin.porelo.forge.github.model.KeySimple;
 import org.fuin.porelo.forge.github.model.OrgMembership;
@@ -26,6 +28,7 @@ import org.fuin.porelo.forge.github.model.ReposCreateInOrgRequest;
 import org.fuin.porelo.forge.github.model.SshSigningKey;
 import org.fuin.porelo.forge.github.model.UsersGetAuthenticated200Response;
 import org.fuin.porelo.forge.github.model.WorkflowRun;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The GitHub REST calls a caller makes for reviews and builds, as {@link GitHubClient} makes them.
@@ -195,6 +198,27 @@ public interface GitHub {
      * with the fork at once and copies its content afterwards.
      */
     FullRepository fork(String token, String owner, String repo, ReposCreateForkRequest body);
+
+    /**
+     * Lists one page of a pull request's general comments, those GitHub keeps on its issue; with a
+     * time, only those changed at or after it.
+     */
+    Page<IssueComment> issueComments(
+            String token,
+            String owner,
+            String repo,
+            long number,
+            @Nullable Instant since,
+            int page,
+            int perPage);
+
+    /**
+     * Writes a plain comment on a pull request, by its number, and answers it. A comment whose
+     * answer was lost after sending is {@link FailureKind#WRITE_OUTCOME_UNKNOWN}: it may stand, so
+     * a caller looks for it in {@link #issueComments} before writing it again.
+     */
+    IssueComment createIssueComment(
+            String token, String owner, String repo, long number, IssuesUpdateCommentRequest body);
 
     /** Closes a pull request without merging it, and answers it as it then stands. */
     PullRequest closePull(String token, String owner, String repo, long number);

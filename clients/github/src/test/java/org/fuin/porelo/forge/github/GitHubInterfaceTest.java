@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import org.fuin.porelo.forge.github.model.IssuesUpdateCommentRequest;
 import org.fuin.porelo.forge.github.replay.ReplayHttpClient;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -330,5 +331,42 @@ class GitHubInterfaceTest {
                 .as("a tail cannot be negative")
                 .isThrownBy(() -> new GitHubClient(BASE, http).jobLogs(TOKEN, "o", "r", 1, -1));
         assertThat(http.requests()).as("nothing reaches GitHub").isEmpty();
+    }
+
+    // Prevents a comment whose answer was lost from being written twice, or a refusal from being
+    // taken for a comment that may stand.
+    @ParameterizedTest
+    @CsvSource({
+        "0, WRITE_OUTCOME_UNKNOWN",
+        "502, WRITE_OUTCOME_UNKNOWN",
+        "403, CREDENTIAL_REFUSED",
+        "404, NOT_FOUND",
+        "422, REFUSED"
+    })
+    void aCommentOnAPullRequestIsJudgedByWhatItsAnswerSays(int status, FailureKind kind) {
+        String message =
+                status == 403
+                        ? "{\"message\":\"Resource not accessible by personal access token\"}"
+                        : "{\"message\":\"No\"}";
+        var http = new ReplayHttpClient().answer(status, JSON, message);
+        GitHub github = new GitHubClient(BASE, http);
+
+        var failure =
+                catchThrowableOfType(
+                        GitHubException.class,
+                        () ->
+                                github.createIssueComment(
+                                        TOKEN,
+                                        "o",
+                                        "r",
+                                        7,
+                                        new IssuesUpdateCommentRequest("Closed by review")));
+
+        assertThat(failure.kind()).as("answered %s", status).isEqualTo(kind);
+        assertThat(http.requests()).as("a write is sent once").hasSize(1);
+        assertThat(http.requests().getFirst().uri().getPath())
+                .isEqualTo("/repos/o/r/issues/7/comments");
+        assertThat(GitHubRecordingTest.requestBody(http.requests().getFirst()))
+                .isEqualTo("{\"body\":\"Closed by review\"}");
     }
 }

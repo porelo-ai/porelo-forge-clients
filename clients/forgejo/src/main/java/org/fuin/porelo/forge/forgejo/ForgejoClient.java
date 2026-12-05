@@ -341,6 +341,7 @@ public final class ForgejoClient implements Forgejo {
      * Reads a pull request's general comments, all in one answer, since Forgejo pages none; only
      * those updated since the given time when it is given.
      */
+    @Override
     public List<Comment> issueComments(
             String token, String owner, String repo, long index, @Nullable Instant since) {
         return call(
@@ -354,6 +355,7 @@ public final class ForgejoClient implements Forgejo {
     }
 
     /** Writes a general comment on a pull request. */
+    @Override
     public Comment createIssueComment(
             String token, String owner, String repo, long index, CreateIssueCommentOption body) {
         Objects.requireNonNull(body, "body");

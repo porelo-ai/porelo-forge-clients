@@ -48,6 +48,9 @@ Page<PullRequestSimple> open = github.pulls(token, "owner", "repo", "open", 1, 5
   installation's repositories. `repository` and
   `createRepository` read a repository and create one in an organization, and `status` reads a commit's combined
   status with a page of its statuses.
+- `issueComments` lists a pull request's general comments, those GitHub keeps on its issue, only those changed since a
+  time when one is given; `createIssueComment` writes a plain one. A comment whose answer was lost after sending is
+  `WRITE_OUTCOME_UNKNOWN`: it may stand, so a caller looks for it before writing it again.
 - `user` is refused with 403 for a GitHub App's installation token.
 - `pullCommits` reads a pull request's commits, each with its revision, the author's and committer's accounts as GitHub
   links them, none when it links no account (`null` or an empty object), and GitHub's verdict on its signature in
