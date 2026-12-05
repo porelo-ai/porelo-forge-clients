@@ -92,7 +92,8 @@ final class RecordingScrubber {
                 if (!told.contains(login)) {
                     if (!inCommit || !COMMIT_ACCOUNTS.contains(parentKey))
                         throw new IllegalStateException(
-                                "A recording names an account it was not told about");
+                                "A recording names an account it was not told about, under "
+                                        + parentKey);
                     identities.computeIfAbsent(
                             login, key -> "fixture-committer-" + ++commitAccounts);
                 }

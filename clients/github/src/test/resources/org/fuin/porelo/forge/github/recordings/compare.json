@@ -6,7 +6,7 @@
     "link" : [ "<https://example.org/repositories/1439499251/compare/main...7e1f36e2c1b55a368ea55e29476dab37814a4e10>; rel=\"last\", <https://example.org/repositories/1439499251/compare/main...7e1f36e2c1b55a368ea55e29476dab37814a4e10>; rel=\"next\", <https://example.org/repositories/1439499251/compare/main...7e1f36e2c1b55a368ea55e29476dab37814a4e10>; rel=\"first\"" ],
     "etag" : [ "\"2ff18b949fab213f28a6bd312b6d7d057d7aa7cb028c24edc5efd01397829f04\"" ],
     "x-accepted-github-permissions" : [ "contents=read" ],
-    "x-github-request-id" : [ "F0B7:27FBD0:46E4A3E:6859FAC:6B07D8C5" ],
+    "x-github-request-id" : [ "f0b7:27fbd0:46e4a3e:6859fac:6b07d8c5" ],
     "x-ratelimit-limit" : [ "5000" ],
     "x-ratelimit-remaining" : [ "4138" ],
     "x-ratelimit-reset" : [ "1795677162" ]
@@ -20,7 +20,7 @@
       "link" : [ "<https://example.org/repositories/1439499251/compare/main...7e1f36e2c1b55a368ea55e29476dab37814a4e10>; rel=\"last\", <https://example.org/repositories/1439499251/compare/main...7e1f36e2c1b55a368ea55e29476dab37814a4e10>; rel=\"next\", <https://example.org/repositories/1439499251/compare/main...7e1f36e2c1b55a368ea55e29476dab37814a4e10>; rel=\"first\"" ],
       "etag" : [ "\"2ff18b949fab213f28a6bd312b6d7d057d7aa7cb028c24edc5efd01397829f04\"" ],
       "x-accepted-github-permissions" : [ "contents=read" ],
-      "x-github-request-id" : [ "F0B7:27FBD0:46E4A3E:6859FAC:6B07D8C5" ],
+      "x-github-request-id" : [ "f0b7:27fbd0:46e4a3e:6859fac:6b07d8c5" ],
       "x-ratelimit-limit" : [ "5000" ],
       "x-ratelimit-remaining" : [ "4138" ],
       "x-ratelimit-reset" : [ "1795677162" ]

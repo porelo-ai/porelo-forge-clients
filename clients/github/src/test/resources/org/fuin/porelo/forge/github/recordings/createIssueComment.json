@@ -6,7 +6,7 @@
     "location" : [ "https://example.org/repos/fixture-org/fixture-repo/issues/comments/7184977908" ],
     "etag" : [ "\"2eb0374c2b41fb6de4c9552a97d240673ac74b5348dcb6b6da24be4d16175469\"" ],
     "x-accepted-github-permissions" : [ "issues=write; pull_requests=write" ],
-    "x-github-request-id" : [ "F0B7:27FBD0:46DFC10:6852EAE:6B07D8BC" ],
+    "x-github-request-id" : [ "f0b7:27fbd0:46dfc10:6852eae:6b07d8bc" ],
     "x-ratelimit-limit" : [ "5000" ],
     "x-ratelimit-remaining" : [ "4147" ],
     "x-ratelimit-reset" : [ "1795677162" ]
@@ -20,7 +20,7 @@
       "location" : [ "https://example.org/repos/fixture-org/fixture-repo/issues/comments/7184977908" ],
       "etag" : [ "\"2eb0374c2b41fb6de4c9552a97d240673ac74b5348dcb6b6da24be4d16175469\"" ],
       "x-accepted-github-permissions" : [ "issues=write; pull_requests=write" ],
-      "x-github-request-id" : [ "F0B7:27FBD0:46DFC10:6852EAE:6B07D8BC" ],
+      "x-github-request-id" : [ "f0b7:27fbd0:46dfc10:6852eae:6b07d8bc" ],
       "x-ratelimit-limit" : [ "5000" ],
       "x-ratelimit-remaining" : [ "4147" ],
       "x-ratelimit-reset" : [ "1795677162" ]

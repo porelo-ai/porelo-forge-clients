@@ -2,8 +2,9 @@
 
 `org.fuin.porelo:porelo-forge-client-github` covers github.com pull requests, reviews, review comments
 and replies, check runs, Actions runs, jobs and logs, git refs, the authenticated account, organization
-membership and collaborator permissions, an account's SSH keys and signing keys, repositories, a repository's
-labels and a commit's combined status. GraphQL supplies paged review threads and their resolution;
+membership and collaborator permissions, an account's profile, SSH keys and signing keys, repositories, forks, a
+repository's deploy keys, commits and labels, closing a pull request, the repositories an App installation reaches
+and a commit's combined status. GraphQL supplies paged review threads and their resolution;
 GitHub Enterprise Server is reached only through `forWeb` and `forApi` and is not recorded; webhooks are outside this module. The library uses the caller's JDK
 `HttpClient`, Jackson and JSpecify, and never depends on Porelo contracts; its REST records are generated from
 the committed extract.
@@ -29,14 +30,22 @@ Page<PullRequestSimple> open = github.pulls(token, "owner", "repo", "open", 1, 5
 - Reading defaults to `Strictness.LENIENT`; `Strictness.STRICT` rejects unknown fields. Both reject missing
   required fields and null collection elements. Nullable enum properties read an unknown value as null in
   either mode; unknown values of non-null enum properties are refused.
-- Three calls take no token and send none: `keys` and `signingKeys`, an account's public SSH authentication and
-  signing keys, and `plainKeys`, the lines of the page `<login>.keys` beside the API, read from the web base
+- Four calls take no token and send none: `profile`, an account's public profile, `userKeys` and `signingKeys`, an
+  account's public SSH authentication and signing keys, and `plainKeys`, the lines of the page `<login>.keys` beside the API, read from the web base
   (`https://github.com/` unless the four-argument constructor names another), as `text/plain` and up to 256 KiB.
   A missing login is a `GitHubException` with status 404; no failure reads as an empty list.
 - The signed-in account's own keys of both kinds are listed, added and deleted with `ownKeys`, `addKey`,
   `deleteKey`, `ownSigningKeys`, `addSigningKey` and `deleteSigningKey`; GitHub refuses a key it already has, which
   the caller then finds in the list. `orgMembership` reads an account's membership in an organization: an owner
-  has role `admin` and state `active`; an invited owner who has not accepted is `pending`. `repository` and
+  has role `admin` and state `active`; an invited owner who has not accepted is `pending`. `deployKeys`,
+  `addDeployKey` and `deleteDeployKey` list, add (able to write, with an administrator's rights, unless the request
+  sets `read_only`) and delete a
+  repository's deploy keys. `commits` lists a repository's commits on its default branch; one per page proves a token
+  reaches the code. `fork` forks a repository into the authenticated account or the organization the request
+  names, within the repository's own organization under a new name; GitHub answers 202 with the fork and copies its
+  content afterwards. `closePull` closes a pull request without merging it. `installationRepositories`
+  lists the repositories a GitHub App installation token reaches, with their total, and is tested against GitHub's documented answer, not a recording: only an App installation token lists an
+  installation's repositories. `repository` and
   `createRepository` read a repository and create one in an organization, and `status` reads a commit's combined
   status with a page of its statuses.
 - `user` is refused with 403 for a GitHub App's installation token.
@@ -125,7 +134,12 @@ tests.
 - `GitHubException.kind()` says what a failure means: `CREDENTIAL_REFUSED`, `NOT_FOUND`, `RATE_LIMITED`,
   `WRITE_OUTCOME_UNKNOWN` (a write, a GraphQL mutation among them, sent without a usable answer: never repeated),
   `REFUSED`, `MALFORMED` or `UNAVAILABLE`. A malformed token is refused before anything is sent.
-  `GitHubException.of(kind, message, delay)` makes the failure a fake throws.
+  `GitHubException.of(kind, message, delay)` makes the failure a fake throws for a chosen kind, and
+  `GitHubException.refused(status, message)` the one GitHub's answer with that status and message would give.
+  `singleSignOnRequired()` tells a 403 for an organization's SAML single sign-on, which a token not yet authorized for
+  it gets, apart from a missing permission; both are `CREDENTIAL_REFUSED`.
+- `scopes` reads the scopes a classic token holds from `X-OAuth-Scopes` on `GET /user`: empty when GitHub names
+  none, as for a fine-grained token or an App's, and an empty list for a classic token holding none.
 - `within(Instant)` gives the same calls ending by that instant, so one budget covers several calls.
 - `runsUpTo` and `jobsUpTo` read up to a most and say whether the list was read whole; `jobLogs(..., tailBytes)`
   keeps a log's last bytes from a whole character.

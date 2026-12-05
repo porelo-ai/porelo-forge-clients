@@ -74,6 +74,23 @@ public final class ForgejoException extends RuntimeException {
     }
 
     /**
+     * Makes the failure a client throws when Forgejo answers with that status and message, so a
+     * caller's test can answer as Forgejo would; its {@link #kind()} is judged from them as the
+     * client judges a real answer. It carries no rate-limit headers: {@link #of} makes a rate
+     * limit.
+     *
+     * @param status an HTTP status between 400 and 599
+     * @param message Forgejo's message, as its answer gives it
+     * @return the failure, delivered as an answer
+     */
+    public static ForgejoException refused(int status, String message) {
+        if (status < 400 || status > 599) {
+            throw new IllegalArgumentException("A refusal's status lies between 400 and 599");
+        }
+        return new ForgejoException(status, message);
+    }
+
+    /**
      * Makes the failure a client throws for that kind, with its status, delivery and wait, so a
      * caller's test can answer as the client would.
      *

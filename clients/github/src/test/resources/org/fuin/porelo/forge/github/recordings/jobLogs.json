@@ -12,7 +12,7 @@
     "headers" : {
       "content-type" : [ "text/html;charset=utf-8" ],
       "location" : [ "https://host-3.example.org/actions-results/eec1c113-d8b4-4da1-baf5-136d2ad1ac23/workflow-job-run-0f73c225-7f9e-5b5f-8075-a1c3be96fd33/logs/job/job-logs.txt" ],
-      "x-github-request-id" : [ "F0B7:27FBD0:46ED0AA:6866884:6B07D8D3" ],
+      "x-github-request-id" : [ "f0b7:27fbd0:46ed0aa:6866884:6b07d8d3" ],
       "x-ratelimit-limit" : [ "5000" ],
       "x-ratelimit-remaining" : [ "4764" ],
       "x-ratelimit-reset" : [ "1795677119" ]

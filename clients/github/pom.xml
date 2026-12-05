@@ -173,6 +173,22 @@
                                 <argument>--operation</argument>
                                 <argument>get /users/{username}/ssh_signing_keys</argument>
                                 <argument>--operation</argument>
+                                <argument>get /users/{username}</argument>
+                                <argument>--operation</argument>
+                                <argument>get /repos/{owner}/{repo}/keys</argument>
+                                <argument>--operation</argument>
+                                <argument>post /repos/{owner}/{repo}/keys</argument>
+                                <argument>--operation</argument>
+                                <argument>delete /repos/{owner}/{repo}/keys/{key_id}</argument>
+                                <argument>--operation</argument>
+                                <argument>get /repos/{owner}/{repo}/commits</argument>
+                                <argument>--operation</argument>
+                                <argument>post /repos/{owner}/{repo}/forks</argument>
+                                <argument>--operation</argument>
+                                <argument>patch /repos/{owner}/{repo}/pulls/{pull_number}</argument>
+                                <argument>--operation</argument>
+                                <argument>get /installation/repositories</argument>
+                                <argument>--operation</argument>
                                 <argument>post /orgs/{org}/repos</argument>
                                 <argument>--operation</argument>
                                 <argument>post /user/keys</argument>

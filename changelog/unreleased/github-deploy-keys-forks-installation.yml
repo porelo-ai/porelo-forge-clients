@@ -1,0 +1,2 @@
+title: The GitHub client reads and changes a repository's deploy keys, lists its commits, forks it into an account or organization, closes a pull request, lists the repositories a GitHub App installation reaches, reads an account's profile without a token and a classic token's scopes, and tells a refusal for SAML single sign-on apart; `keys(login, ...)` became `userKeys(login, ...)`, and the account, membership, key and repository calls stand on the `GitHub` interface.
+type: added

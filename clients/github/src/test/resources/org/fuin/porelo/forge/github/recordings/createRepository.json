@@ -6,7 +6,7 @@
     "location" : [ "https://example.org/repos/fixture-org/forge-client-4e3c81f9-b79d-4a83-8873-9f18040e7395" ],
     "etag" : [ "\"dc9caa581f35bdb06bfb7f52b5ff60eeeea2558fcc922de7d35ffc5baabcf7e8\"" ],
     "x-accepted-github-permissions" : [ "administration=write; repository_creation=write" ],
-    "x-github-request-id" : [ "F0B7:27FBD0:46EFE1F:686ACB1:6B07D8D7" ],
+    "x-github-request-id" : [ "f0b7:27fbd0:46efe1f:686acb1:6b07d8d7" ],
     "x-ratelimit-limit" : [ "5000" ],
     "x-ratelimit-remaining" : [ "4132" ],
     "x-ratelimit-reset" : [ "1795677162" ]
@@ -20,7 +20,7 @@
       "location" : [ "https://example.org/repos/fixture-org/forge-client-4e3c81f9-b79d-4a83-8873-9f18040e7395" ],
       "etag" : [ "\"dc9caa581f35bdb06bfb7f52b5ff60eeeea2558fcc922de7d35ffc5baabcf7e8\"" ],
       "x-accepted-github-permissions" : [ "administration=write; repository_creation=write" ],
-      "x-github-request-id" : [ "F0B7:27FBD0:46EFE1F:686ACB1:6B07D8D7" ],
+      "x-github-request-id" : [ "f0b7:27fbd0:46efe1f:686acb1:6b07d8d7" ],
       "x-ratelimit-limit" : [ "5000" ],
       "x-ratelimit-remaining" : [ "4132" ],
       "x-ratelimit-reset" : [ "1795677162" ]

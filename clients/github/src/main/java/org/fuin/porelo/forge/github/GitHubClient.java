@@ -21,9 +21,12 @@ import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.regex.Matcher;
@@ -233,6 +236,7 @@ public final class GitHubClient implements GitHub {
     }
 
     /** Lists one page of pull requests in the requested state. */
+    @Override
     public Page<PullRequestSimple> pulls(
             String token, String owner, String repo, String state, int page, int perPage) {
         return page(
@@ -564,6 +568,7 @@ public final class GitHubClient implements GitHub {
     }
 
     /** Reads the authenticated public or private account, as selected by GitHub. */
+    @Override
     public UsersGetAuthenticated200Response user(String token) {
         return call(
                 token,
@@ -574,6 +579,7 @@ public final class GitHubClient implements GitHub {
     }
 
     /** Reads the authenticated account's membership in an organization. */
+    @Override
     public OrgMembership membership(String token, String org) {
         return call(
                 token,
@@ -584,6 +590,7 @@ public final class GitHubClient implements GitHub {
     }
 
     /** Reads an account's membership in an organization: an owner is an active {@code admin}. */
+    @Override
     public OrgMembership orgMembership(String token, String org, String login) {
         return call(
                 token,
@@ -593,13 +600,52 @@ public final class GitHubClient implements GitHub {
                 json.constructType(OrgMembership.class));
     }
 
+    /**
+     * Reads the scopes a classic token holds, from {@code X-OAuth-Scopes} on its {@code GET /user};
+     * empty when GitHub names none, as for a fine-grained token or an App's, which hold permissions
+     * instead.
+     */
+    @Override
+    public Optional<List<String>> scopes(String token) {
+        Answered<JsonNode> answer =
+                exchange(
+                        Objects.requireNonNull(token, "token"),
+                        "GET",
+                        "user",
+                        null,
+                        json.constructType(JsonNode.class));
+        return answer.headers()
+                .firstValue("x-oauth-scopes")
+                .map(
+                        scopes ->
+                                Arrays.stream(scopes.split(","))
+                                        .map(String::strip)
+                                        .filter(scope -> !scope.isEmpty())
+                                        .toList());
+    }
+
+    /** Reads an account's public profile, without a token. */
+    @Override
+    public UsersGetAuthenticated200Response profile(String login) {
+        Answered<UsersGetAuthenticated200Response> answer =
+                exchange(
+                        null,
+                        "GET",
+                        "users/" + segment(login),
+                        null,
+                        json.constructType(UsersGetAuthenticated200Response.class));
+        return answer.value();
+    }
+
     /** Lists one page of an account's public SSH authentication keys, without a token. */
-    public Page<KeySimple> keys(String login, int page, int perPage) {
+    @Override
+    public Page<KeySimple> userKeys(String login, int page, int perPage) {
         return publicPage(
                 "users/" + segment(login) + "/keys?" + pageQuery(page, perPage), KeySimple.class);
     }
 
     /** Lists one page of an account's public SSH signing keys, without a token. */
+    @Override
     public Page<SshSigningKey> signingKeys(String login, int page, int perPage) {
         return publicPage(
                 "users/" + segment(login) + "/ssh_signing_keys?" + pageQuery(page, perPage),
@@ -611,6 +657,7 @@ public final class GitHubClient implements GitHub {
      * page {@code <login>.keys} beside the API, which leaves out the keys' titles. A missing login
      * is a {@link GitHubException} with status 404; no failure reads as an empty list.
      */
+    @Override
     public List<String> plainKeys(String login) {
         URI uri = web.resolve(segment(login) + ".keys");
         GitHubKeyPage page = new GitHubKeyPage(rateLimitDelay);
@@ -747,6 +794,94 @@ public final class GitHubClient implements GitHub {
         delete(token, "user/ssh_signing_keys/" + positive(keyId));
     }
 
+    /** Lists one page of a repository's deploy keys. */
+    @Override
+    public Page<DeployKey> deployKeys(
+            String token, String owner, String repo, int page, int perPage) {
+        return page(
+                token, repo(owner, repo) + "/keys?" + pageQuery(page, perPage), DeployKey.class);
+    }
+
+    /**
+     * Adds a deploy key to a repository. GitHub lets it read and write unless the body sets {@code
+     * read_only} to true, and a key that writes acts with an administrator's rights: set it for a
+     * key that only reads.
+     */
+    @Override
+    public DeployKey addDeployKey(
+            String token, String owner, String repo, ReposCreateDeployKeyRequest body) {
+        Objects.requireNonNull(body, "body");
+        return call(
+                token,
+                "POST",
+                repo(owner, repo) + "/keys",
+                body,
+                json.constructType(DeployKey.class));
+    }
+
+    /** Deletes a repository's deploy key by its id. */
+    @Override
+    public void deleteDeployKey(String token, String owner, String repo, long id) {
+        delete(token, repo(owner, repo) + "/keys/" + positive(id));
+    }
+
+    /**
+     * Lists one page of a repository's commits on its default branch, newest first; one per page
+     * proves a token reaches the repository's code.
+     */
+    @Override
+    public Page<Commit> commits(String token, String owner, String repo, int page, int perPage) {
+        return page(
+                token, repo(owner, repo) + "/commits?" + pageQuery(page, perPage), Commit.class);
+    }
+
+    /**
+     * Forks a repository into the authenticated account, or into the organization the body names;
+     * within the repository's own organization the body must name the fork anew. GitHub answers 202
+     * with the fork at once and copies its content afterwards.
+     */
+    @Override
+    public FullRepository fork(
+            String token, String owner, String repo, ReposCreateForkRequest body) {
+        Objects.requireNonNull(body, "body");
+        return call(
+                token,
+                "POST",
+                repo(owner, repo) + "/forks",
+                body,
+                json.constructType(FullRepository.class));
+    }
+
+    /** Closes a pull request without merging it, and answers it as it then stands. */
+    @Override
+    public PullRequest closePull(String token, String owner, String repo, long number) {
+        return call(
+                token,
+                "PATCH",
+                pullPath(owner, repo, number),
+                // The state alone, so no field left null can reach GitHub as a change.
+                Map.of("state", "closed"),
+                json.constructType(PullRequest.class));
+    }
+
+    /**
+     * Lists one page of the repositories a GitHub App installation token reaches; one per page
+     * proves the installation reaches any.
+     */
+    @Override
+    public Page<AppsListReposAccessibleToInstallation200ResponseRepositoriesInner>
+            installationRepositories(String installationToken, int page, int perPage) {
+        Answered<AppsListReposAccessibleToInstallation200Response> answer =
+                exchange(
+                        Objects.requireNonNull(installationToken, "installationToken"),
+                        "GET",
+                        "installation/repositories?" + pageQuery(page, perPage),
+                        null,
+                        json.constructType(AppsListReposAccessibleToInstallation200Response.class));
+        return envelopePage(
+                answer.value().repositories(), answer.value().totalCount(), answer, page, perPage);
+    }
+
     /** Reads a repository. */
     public FullRepository repository(String token, String owner, String repo) {
         return call(
@@ -754,6 +889,7 @@ public final class GitHubClient implements GitHub {
     }
 
     /** Creates a repository in an organization. */
+    @Override
     public FullRepository createRepository(String token, String org, ReposCreateInOrgRequest body) {
         Objects.requireNonNull(body, "body");
         return call(

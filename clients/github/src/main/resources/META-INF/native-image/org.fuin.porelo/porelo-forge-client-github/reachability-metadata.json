@@ -272,6 +272,375 @@
       "parameterTypes" : [ ]
     } ]
   }, {
+    "type" : "org.fuin.porelo.forge.github.model.AppsListReposAccessibleToInstallation200Response",
+    "methods" : [ {
+      "name" : "<init>",
+      "parameterTypes" : [ "java.lang.Integer", "java.util.List", "java.lang.String" ]
+    }, {
+      "name" : "repositories",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "repositorySelection",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "totalCount",
+      "parameterTypes" : [ ]
+    } ]
+  }, {
+    "type" : "org.fuin.porelo.forge.github.model.AppsListReposAccessibleToInstallation200ResponseRepositoriesInner",
+    "methods" : [ {
+      "name" : "<init>",
+      "parameterTypes" : [ "java.lang.Long", "java.lang.String", "java.lang.String", "java.lang.String", "org.fuin.porelo.forge.github.model.LicenseSimple", "java.lang.Integer", "org.fuin.porelo.forge.github.model.RepositoryPermissions", "org.fuin.porelo.forge.github.model.SimpleUser", "java.lang.Boolean", "java.net.URI", "java.lang.String", "java.lang.Boolean", "java.net.URI", "java.lang.String", "java.lang.String", "java.lang.String", "java.lang.String", "java.lang.String", "java.lang.String", "java.lang.String", "java.lang.String", "java.lang.String", "java.net.URI", "java.net.URI", "java.net.URI", "java.net.URI", "java.net.URI", "java.lang.String", "java.lang.String", "java.lang.String", "java.lang.String", "java.lang.String", "java.lang.String", "java.lang.String", "java.lang.String", "java.lang.String", "java.net.URI", "java.net.URI", "java.lang.String", "java.lang.String", "java.lang.String", "java.lang.String", "java.lang.String", "java.net.URI", "java.lang.String", "java.net.URI", "java.net.URI", "java.net.URI", "java.net.URI", "java.lang.String", "java.lang.String", "java.net.URI", "java.net.URI", "java.net.URI", "java.net.URI", "java.lang.String", "java.lang.Integer", "java.lang.Integer", "java.lang.Integer", "java.lang.Integer", "java.lang.String", "java.lang.Integer", "java.lang.Boolean", "java.util.List", "java.lang.Boolean", "java.lang.Boolean", "java.lang.Boolean", "java.lang.Boolean", "java.lang.Boolean", "java.lang.Boolean", "org.fuin.porelo.forge.github.model.AppsListReposAccessibleToInstallation200ResponseRepositoriesInner$PullRequestCreationPolicyEnum", "java.lang.Boolean", "java.lang.Boolean", "java.lang.String", "java.time.OffsetDateTime", "java.time.OffsetDateTime", "java.time.OffsetDateTime", "java.lang.Boolean", "java.lang.String", "java.lang.Boolean", "java.lang.Boolean", "java.lang.Boolean", "java.lang.Boolean", "org.fuin.porelo.forge.github.model.AppsListReposAccessibleToInstallation200ResponseRepositoriesInner$SquashMergeCommitTitleEnum", "org.fuin.porelo.forge.github.model.AppsListReposAccessibleToInstallation200ResponseRepositoriesInner$SquashMergeCommitMessageEnum", "org.fuin.porelo.forge.github.model.AppsListReposAccessibleToInstallation200ResponseRepositoriesInner$MergeCommitTitleEnum", "org.fuin.porelo.forge.github.model.AppsListReposAccessibleToInstallation200ResponseRepositoriesInner$MergeCommitMessageEnum", "java.lang.Boolean", "java.lang.Boolean", "java.lang.Boolean", "java.lang.Integer", "java.lang.Integer", "java.lang.String", "java.lang.Boolean", "org.fuin.porelo.forge.github.model.RepositoryCodeSearchIndexStatus", "java.util.Map" ]
+    }, {
+      "name" : "_private",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "allowAutoMerge",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "allowForking",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "allowMergeCommit",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "allowRebaseMerge",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "allowSquashMerge",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "allowUpdateBranch",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "anonymousAccessEnabled",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "archiveUrl",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "archived",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "assigneesUrl",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "blobsUrl",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "branchesUrl",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "cloneUrl",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "codeSearchIndexStatus",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "collaboratorsUrl",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "commentsUrl",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "commitsUrl",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "compareUrl",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "contentsUrl",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "contributorsUrl",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "createdAt",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "customProperties",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "defaultBranch",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "deleteBranchOnMerge",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "deploymentsUrl",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "description",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "disabled",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "downloadsUrl",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "eventsUrl",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "fork",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "forks",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "forksCount",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "forksUrl",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "fullName",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "gitCommitsUrl",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "gitRefsUrl",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "gitTagsUrl",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "gitUrl",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "hasDiscussions",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "hasIssues",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "hasPages",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "hasProjects",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "hasPullRequests",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "hasWiki",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "homepage",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "hooksUrl",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "htmlUrl",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "id",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "isTemplate",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "issueCommentUrl",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "issueEventsUrl",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "issuesUrl",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "keysUrl",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "labelsUrl",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "language",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "languagesUrl",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "license",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "mergeCommitMessage",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "mergeCommitTitle",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "mergesUrl",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "milestonesUrl",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "mirrorUrl",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "name",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "nodeId",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "notificationsUrl",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "openIssues",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "openIssuesCount",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "owner",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "permissions",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "pullRequestCreationPolicy",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "pullsUrl",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "pushedAt",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "releasesUrl",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "size",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "squashMergeCommitMessage",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "squashMergeCommitTitle",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "sshUrl",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "stargazersCount",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "stargazersUrl",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "starredAt",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "statusesUrl",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "subscribersUrl",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "subscriptionUrl",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "svnUrl",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "tagsUrl",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "teamsUrl",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "tempCloneToken",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "topics",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "treesUrl",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "updatedAt",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "url",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "visibility",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "watchers",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "watchersCount",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "webCommitSignoffRequired",
+      "parameterTypes" : [ ]
+    } ]
+  }, {
+    "type" : "org.fuin.porelo.forge.github.model.AppsListReposAccessibleToInstallation200ResponseRepositoriesInner$MergeCommitMessageEnum",
+    "methods" : [ {
+      "name" : "fromValue",
+      "parameterTypes" : [ "java.lang.String" ]
+    }, {
+      "name" : "getValue",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "values",
+      "parameterTypes" : [ ]
+    } ]
+  }, {
+    "type" : "org.fuin.porelo.forge.github.model.AppsListReposAccessibleToInstallation200ResponseRepositoriesInner$MergeCommitTitleEnum",
+    "methods" : [ {
+      "name" : "fromValue",
+      "parameterTypes" : [ "java.lang.String" ]
+    }, {
+      "name" : "getValue",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "values",
+      "parameterTypes" : [ ]
+    } ]
+  }, {
+    "type" : "org.fuin.porelo.forge.github.model.AppsListReposAccessibleToInstallation200ResponseRepositoriesInner$PullRequestCreationPolicyEnum",
+    "methods" : [ {
+      "name" : "fromValue",
+      "parameterTypes" : [ "java.lang.String" ]
+    }, {
+      "name" : "getValue",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "values",
+      "parameterTypes" : [ ]
+    } ]
+  }, {
+    "type" : "org.fuin.porelo.forge.github.model.AppsListReposAccessibleToInstallation200ResponseRepositoriesInner$SquashMergeCommitMessageEnum",
+    "methods" : [ {
+      "name" : "fromValue",
+      "parameterTypes" : [ "java.lang.String" ]
+    }, {
+      "name" : "getValue",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "values",
+      "parameterTypes" : [ ]
+    } ]
+  }, {
+    "type" : "org.fuin.porelo.forge.github.model.AppsListReposAccessibleToInstallation200ResponseRepositoriesInner$SquashMergeCommitTitleEnum",
+    "methods" : [ {
+      "name" : "fromValue",
+      "parameterTypes" : [ "java.lang.String" ]
+    }, {
+      "name" : "getValue",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "values",
+      "parameterTypes" : [ ]
+    } ]
+  }, {
     "type" : "org.fuin.porelo.forge.github.model.AuthorAssociation",
     "methods" : [ {
       "name" : "fromValue",
@@ -994,6 +1363,42 @@
       "parameterTypes" : [ ]
     }, {
       "name" : "total",
+      "parameterTypes" : [ ]
+    } ]
+  }, {
+    "type" : "org.fuin.porelo.forge.github.model.DeployKey",
+    "methods" : [ {
+      "name" : "<init>",
+      "parameterTypes" : [ "java.lang.Long", "java.lang.String", "java.lang.String", "java.lang.String", "java.lang.Boolean", "java.lang.String", "java.lang.Boolean", "java.lang.String", "java.time.OffsetDateTime", "java.lang.Boolean" ]
+    }, {
+      "name" : "addedBy",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "createdAt",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "enabled",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "id",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "key",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "lastUsed",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "readOnly",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "title",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "url",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "verified",
       "parameterTypes" : [ ]
     } ]
   }, {
@@ -4832,6 +5237,39 @@
       "parameterTypes" : [ ]
     } ]
   }, {
+    "type" : "org.fuin.porelo.forge.github.model.PullsUpdateRequest",
+    "methods" : [ {
+      "name" : "<init>",
+      "parameterTypes" : [ "java.lang.String", "java.lang.String", "org.fuin.porelo.forge.github.model.PullsUpdateRequest$StateEnum", "java.lang.String", "java.lang.Boolean" ]
+    }, {
+      "name" : "base",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "body",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "maintainerCanModify",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "state",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "title",
+      "parameterTypes" : [ ]
+    } ]
+  }, {
+    "type" : "org.fuin.porelo.forge.github.model.PullsUpdateRequest$StateEnum",
+    "methods" : [ {
+      "name" : "fromValue",
+      "parameterTypes" : [ "java.lang.String" ]
+    }, {
+      "name" : "getValue",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "values",
+      "parameterTypes" : [ ]
+    } ]
+  }, {
     "type" : "org.fuin.porelo.forge.github.model.PullsUpdateReviewCommentRequest",
     "methods" : [ {
       "name" : "<init>",
@@ -4889,6 +5327,36 @@
       "parameterTypes" : [ ]
     }, {
       "name" : "sha",
+      "parameterTypes" : [ ]
+    } ]
+  }, {
+    "type" : "org.fuin.porelo.forge.github.model.ReposCreateDeployKeyRequest",
+    "methods" : [ {
+      "name" : "<init>",
+      "parameterTypes" : [ "java.lang.String", "java.lang.String", "java.lang.Boolean" ]
+    }, {
+      "name" : "key",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "readOnly",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "title",
+      "parameterTypes" : [ ]
+    } ]
+  }, {
+    "type" : "org.fuin.porelo.forge.github.model.ReposCreateForkRequest",
+    "methods" : [ {
+      "name" : "<init>",
+      "parameterTypes" : [ "java.lang.String", "java.lang.String", "java.lang.Boolean" ]
+    }, {
+      "name" : "defaultBranchOnly",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "name",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "organization",
       "parameterTypes" : [ ]
     } ]
   }, {

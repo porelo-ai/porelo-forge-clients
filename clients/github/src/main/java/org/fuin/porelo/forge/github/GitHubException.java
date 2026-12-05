@@ -9,6 +9,11 @@ import org.jspecify.annotations.Nullable;
  * A sanitized API, transport or payload failure, without request headers or raw response bodies.
  */
 public final class GitHubException extends RuntimeException {
+
+    /** How GitHub's message begins when an organization's SAML single sign-on refuses a token. */
+    private static final String SINGLE_SIGN_ON_REQUIRED =
+            "Resource protected by organization SAML enforcement";
+
     private final int status;
     private final Delivery delivery;
     private final @Nullable RateLimit rateLimit;
@@ -91,6 +96,23 @@ public final class GitHubException extends RuntimeException {
     GitHubException malformed() {
         this.malformed = true;
         return this;
+    }
+
+    /**
+     * Makes the failure a client throws when GitHub answers with that status and message, so a
+     * caller's test can answer as GitHub would; its {@link #kind()} is judged from them as the
+     * client judges a real answer. It carries no rate-limit headers: {@link #of} makes a rate
+     * limit.
+     *
+     * @param status an HTTP status between 400 and 599
+     * @param message GitHub's message, as its answer gives it
+     * @return the failure, delivered as an answer
+     */
+    public static GitHubException refused(int status, String message) {
+        if (status < 400 || status > 599) {
+            throw new IllegalArgumentException("A refusal's status lies between 400 and 599");
+        }
+        return new GitHubException(status, message);
     }
 
     /**
@@ -185,7 +207,17 @@ public final class GitHubException extends RuntimeException {
         String said = words.message() != null ? words.message() : getMessage();
         return said != null
                 && (said.startsWith("Resource not accessible by")
-                        || said.startsWith("Resource protected by organization SAML enforcement"));
+                        || said.startsWith(SINGLE_SIGN_ON_REQUIRED));
+    }
+
+    /**
+     * Returns whether GitHub refused because the organization enforces SAML single sign-on and the
+     * token is not authorized for it: the token may hold the permission, which cannot be told until
+     * it is authorized. Its kind stays {@link FailureKind#CREDENTIAL_REFUSED}.
+     */
+    public boolean singleSignOnRequired() {
+        String said = words.message() != null ? words.message() : getMessage();
+        return said != null && said.startsWith(SINGLE_SIGN_ON_REQUIRED);
     }
 
     /** Whether any GraphQL error is of that type, as {@link #forgeDetails()} words it. */

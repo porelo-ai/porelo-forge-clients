@@ -58,7 +58,8 @@ class GitHubKeysTest {
                                 JSON_TYPE,
                                 GitHubClientTest.extractExample("key-simple-items").toString());
 
-        var keys = new GitHubClient(BASE, http, Strictness.STRICT).keys("octocat", 2, 10).items();
+        var keys =
+                new GitHubClient(BASE, http, Strictness.STRICT).userKeys("octocat", 2, 10).items();
 
         assertThat(keys).extracting(key -> key.key()).containsExactly("ssh-rsa AAA...");
         HttpRequest request = http.requests().getFirst();

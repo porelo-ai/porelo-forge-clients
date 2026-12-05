@@ -28,7 +28,7 @@ public final class GitHubLiveCheck {
             throws Exception {
         if (reviewer == null) throw new IllegalStateException("The approving review names no one");
         String login = reviewer.login();
-        var keys = read("keys", () -> client.keys(login, 1, 100).items());
+        var keys = read("keys", () -> client.userKeys(login, 1, 100).items());
         assertThat(keys).as("the reviewer has a public key").isNotEmpty();
         var signing = read("signingKeys", () -> client.signingKeys(login, 1, 100).items());
         assertThat(signing).as("the reviewer has a public signing key").isNotEmpty();

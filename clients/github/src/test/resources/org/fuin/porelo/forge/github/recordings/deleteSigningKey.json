@@ -3,7 +3,7 @@
   "status" : 204,
   "headers" : {
     "x-accepted-github-permissions" : [ "git_signing_ssh_public_keys=write" ],
-    "x-github-request-id" : [ "F0B7:27FBD0:46F63B1:68743A0:6B07D8E1" ],
+    "x-github-request-id" : [ "f0b7:27fbd0:46f63b1:68743a0:6b07d8e1" ],
     "x-ratelimit-limit" : [ "5000" ],
     "x-ratelimit-remaining" : [ "4967" ],
     "x-ratelimit-reset" : [ "1795678641" ]
@@ -14,7 +14,7 @@
     "status" : 204,
     "headers" : {
       "x-accepted-github-permissions" : [ "git_signing_ssh_public_keys=write" ],
-      "x-github-request-id" : [ "F0B7:27FBD0:46F63B1:68743A0:6B07D8E1" ],
+      "x-github-request-id" : [ "f0b7:27fbd0:46f63b1:68743a0:6b07d8e1" ],
       "x-ratelimit-limit" : [ "5000" ],
       "x-ratelimit-remaining" : [ "4967" ],
       "x-ratelimit-reset" : [ "1795678641" ]

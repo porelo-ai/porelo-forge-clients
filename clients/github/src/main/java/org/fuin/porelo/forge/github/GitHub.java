@@ -2,10 +2,17 @@ package org.fuin.porelo.forge.github;
 
 import java.net.URI;
 import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import org.fuin.porelo.forge.github.model.AppsListReposAccessibleToInstallation200ResponseRepositoriesInner;
+import org.fuin.porelo.forge.github.model.Commit;
 import org.fuin.porelo.forge.github.model.CommitComparison;
+import org.fuin.porelo.forge.github.model.DeployKey;
 import org.fuin.porelo.forge.github.model.FullRepository;
 import org.fuin.porelo.forge.github.model.GitRef;
 import org.fuin.porelo.forge.github.model.Job;
+import org.fuin.porelo.forge.github.model.KeySimple;
+import org.fuin.porelo.forge.github.model.OrgMembership;
 import org.fuin.porelo.forge.github.model.PullRequest;
 import org.fuin.porelo.forge.github.model.PullRequestReview;
 import org.fuin.porelo.forge.github.model.PullRequestReviewComment;
@@ -13,6 +20,10 @@ import org.fuin.porelo.forge.github.model.PullRequestSimple;
 import org.fuin.porelo.forge.github.model.PullsCreateReplyForReviewCommentRequest;
 import org.fuin.porelo.forge.github.model.PullsCreateRequest;
 import org.fuin.porelo.forge.github.model.PullsCreateReviewCommentRequest;
+import org.fuin.porelo.forge.github.model.ReposCreateDeployKeyRequest;
+import org.fuin.porelo.forge.github.model.ReposCreateForkRequest;
+import org.fuin.porelo.forge.github.model.ReposCreateInOrgRequest;
+import org.fuin.porelo.forge.github.model.SshSigningKey;
 import org.fuin.porelo.forge.github.model.UsersGetAuthenticated200Response;
 import org.fuin.porelo.forge.github.model.WorkflowRun;
 
@@ -51,6 +62,10 @@ public interface GitHub {
 
     /** Reads a pull request. */
     PullRequest pull(String token, String owner, String repo, long number);
+
+    /** Lists one page of a repository's pull requests of every head, in the requested state. */
+    Page<PullRequestSimple> pulls(
+            String token, String owner, String repo, String state, int page, int perPage);
 
     /**
      * Reads the pull requests in a state whose head is a branch, named {@code owner:branch} as
@@ -122,4 +137,72 @@ public interface GitHub {
      * credential.
      */
     JobLog jobLogs(String token, String owner, String repo, long jobId, int tailBytes);
+
+    /** Creates a repository in an organization. */
+    FullRepository createRepository(String token, String org, ReposCreateInOrgRequest body);
+
+    /**
+     * Reads the scopes a classic token holds; empty when GitHub names none, as for a fine-grained
+     * token or an App's, which hold permissions instead.
+     */
+    Optional<List<String>> scopes(String token);
+
+    /** Reads an account's public profile, without a token. */
+    UsersGetAuthenticated200Response profile(String login);
+
+    /** Reads the authenticated account's membership in an organization. */
+    OrgMembership membership(String token, String org);
+
+    /** Reads an account's membership in an organization: an owner is an active {@code admin}. */
+    OrgMembership orgMembership(String token, String org, String login);
+
+    /** Lists one page of an account's public SSH authentication keys, without a token. */
+    Page<KeySimple> userKeys(String login, int page, int perPage);
+
+    /**
+     * Reads an account's public SSH authentication keys without a token, as the lines of the page
+     * {@code <login>.keys} on the web host, which no API rate limit counts; a missing login is
+     * {@link FailureKind#NOT_FOUND}.
+     */
+    List<String> plainKeys(String login);
+
+    /** Lists one page of an account's public SSH signing keys, without a token. */
+    Page<SshSigningKey> signingKeys(String login, int page, int perPage);
+
+    /** Lists one page of a repository's deploy keys. */
+    Page<DeployKey> deployKeys(String token, String owner, String repo, int page, int perPage);
+
+    /**
+     * Adds a deploy key to a repository. GitHub lets it read and write unless the body sets {@code
+     * read_only} to true, and a key that writes acts with an administrator's rights: set it for a
+     * key that only reads.
+     */
+    DeployKey addDeployKey(
+            String token, String owner, String repo, ReposCreateDeployKeyRequest body);
+
+    /** Deletes a repository's deploy key by its id. */
+    void deleteDeployKey(String token, String owner, String repo, long id);
+
+    /**
+     * Lists one page of a repository's commits on its default branch, newest first; one per page
+     * proves a token reaches the repository's code.
+     */
+    Page<Commit> commits(String token, String owner, String repo, int page, int perPage);
+
+    /**
+     * Forks a repository into the authenticated account, or into the organization the body names;
+     * within the repository's own organization the body must name the fork anew. GitHub answers 202
+     * with the fork at once and copies its content afterwards.
+     */
+    FullRepository fork(String token, String owner, String repo, ReposCreateForkRequest body);
+
+    /** Closes a pull request without merging it, and answers it as it then stands. */
+    PullRequest closePull(String token, String owner, String repo, long number);
+
+    /**
+     * Lists one page of the repositories a GitHub App installation token reaches; one per page
+     * proves the installation reaches any.
+     */
+    Page<AppsListReposAccessibleToInstallation200ResponseRepositoriesInner>
+            installationRepositories(String installationToken, int page, int perPage);
 }

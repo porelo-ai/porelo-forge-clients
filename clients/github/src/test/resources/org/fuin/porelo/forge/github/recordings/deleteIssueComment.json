@@ -3,7 +3,7 @@
   "status" : 204,
   "headers" : {
     "x-accepted-github-permissions" : [ "issues=write; pull_requests=write" ],
-    "x-github-request-id" : [ "F0B7:27FBD0:46F492A:6871D50:6B07D8DF" ],
+    "x-github-request-id" : [ "f0b7:27fbd0:46f492a:6871d50:6b07d8df" ],
     "x-ratelimit-limit" : [ "5000" ],
     "x-ratelimit-remaining" : [ "4124" ],
     "x-ratelimit-reset" : [ "1795677162" ]
@@ -14,7 +14,7 @@
     "status" : 204,
     "headers" : {
       "x-accepted-github-permissions" : [ "issues=write; pull_requests=write" ],
-      "x-github-request-id" : [ "F0B7:27FBD0:46F492A:6871D50:6B07D8DF" ],
+      "x-github-request-id" : [ "f0b7:27fbd0:46f492a:6871d50:6b07d8df" ],
       "x-ratelimit-limit" : [ "5000" ],
       "x-ratelimit-remaining" : [ "4124" ],
       "x-ratelimit-reset" : [ "1795677162" ]

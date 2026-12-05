@@ -12,6 +12,7 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -81,6 +82,10 @@ final class RecordingHttpClient extends HttpClient {
                         "x-ratelimit-remaining",
                         "x-ratelimit-reset")) {
             List<String> values = response.headers().allValues(name);
+            // GitHub's request id is hex; in lower case no part of it reads as an issue's citation.
+            if (name.equals("x-github-request-id")) {
+                values = values.stream().map(value -> value.toLowerCase(Locale.ROOT)).toList();
+            }
             if (!values.isEmpty()) {
                 headers.put(name, values);
             }

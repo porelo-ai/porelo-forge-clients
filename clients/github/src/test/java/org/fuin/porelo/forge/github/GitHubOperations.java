@@ -179,7 +179,7 @@ enum GitHubOperations {
             case user -> client.user(token);
             case membership -> client.membership(token, c.owner());
             case orgMembership -> client.orgMembership(token, c.owner(), c.username());
-            case keys -> client.keys(c.keyAccount(), 1, 50);
+            case keys -> client.userKeys(c.keyAccount(), 1, 50);
             case signingKeys -> client.signingKeys(c.keyAccount(), 1, 50);
             case plainKeys -> client.plainKeys(c.keyAccount());
             case ownKeys -> client.ownKeys(token, 1, 50);

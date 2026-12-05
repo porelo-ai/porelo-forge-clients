@@ -19,12 +19,17 @@ import org.fuin.porelo.forge.github.GitHubGraphQl.IssueBoard;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ItemValue;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ProjectField;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ProjectFields;
+import org.fuin.porelo.forge.github.model.DeployKey;
+import org.fuin.porelo.forge.github.model.FullRepository;
 import org.fuin.porelo.forge.github.model.Issue;
 import org.fuin.porelo.forge.github.model.IssueField;
 import org.fuin.porelo.forge.github.model.IssueLabelsInner;
 import org.fuin.porelo.forge.github.model.IssuesCreateRequest;
 import org.fuin.porelo.forge.github.model.IssuesUpdateRequest;
 import org.fuin.porelo.forge.github.model.Label;
+import org.fuin.porelo.forge.github.model.PublicUser;
+import org.fuin.porelo.forge.github.model.PullRequest;
+import org.fuin.porelo.forge.github.model.PullsCreateRequest;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -50,6 +55,7 @@ final class GitHubIssueScenario implements AutoCloseable {
     private final GitHubGraphQl graphql;
     private final GitHubClient setup;
     private final GitHubGraphQl setupGraphql;
+    private final HttpClient http;
     private final ObjectMapper json = GitHubJson.mapper(Strictness.STRICT);
     // The interrupt hook reads these from its own thread.
     private final List<String> madeIssues =
@@ -83,9 +89,16 @@ final class GitHubIssueScenario implements AutoCloseable {
     private String textFieldId = "pending";
     private String numberFieldId = "pending";
     private List<Long> fieldDatabaseIds = List.of();
+    private String login = "pending";
+    private long deployKey;
+    private long pull;
+    private @Nullable String pullBranch;
+    private @Nullable String fork;
+    private String deployPublicKey = "pending";
 
     GitHubIssueScenario(HttpClient http, String token, String runId, Consumer<String> report) {
         this.token = token;
+        this.http = http;
         this.prefix = "forge-client-issues-" + runId;
         this.labelName = label();
         this.report = report;
@@ -122,7 +135,10 @@ final class GitHubIssueScenario implements AutoCloseable {
                 textFieldId,
                 numberFieldId,
                 fieldDatabaseIds,
-                labelName);
+                labelName,
+                login,
+                deployKey,
+                pull);
     }
 
     /** The run's label, with a slash, a space and a dot, so its name must reach GitHub whole. */
@@ -202,6 +218,9 @@ final class GitHubIssueScenario implements AutoCloseable {
 
     private void before(GitHubIssueOperations operation) throws Exception {
         switch (operation) {
+            case profile -> login = login();
+            case closePull -> openPull();
+            case addDeployKey -> deployPublicKey = GitHubFixture.newPublicKey();
             case issue -> {
                 var b =
                         setup.createIssue(
@@ -332,6 +351,12 @@ final class GitHubIssueScenario implements AutoCloseable {
 
     private void after(GitHubIssueOperations operation, Object result) throws Exception {
         switch (operation) {
+            case addDeployKey -> deployKey = Objects.requireNonNull(((DeployKey) result).id());
+            case fork -> {
+                fork = ((FullRepository) result).name();
+                removeFork();
+            }
+            case closePull -> removePullBranch();
             case updateLabel -> {
                 labelName = renamedLabel();
                 var carried =
@@ -635,8 +660,109 @@ final class GitHubIssueScenario implements AutoCloseable {
                                     "b60205",
                                     "description",
                                     "Fixture label, changed");
+                    case addDeployKey ->
+                            Map.of("title", prefix, "key", deployPublicKey, "read_only", true);
+                    case fork ->
+                            Map.of(
+                                    "organization",
+                                    GitHubFixture.OWNER,
+                                    "name",
+                                    prefix + "-fork",
+                                    "default_branch_only",
+                                    true);
+                    // What the client sends of itself, so the replay checks it.
+                    case closePull -> Map.of("state", "closed");
                     default -> Map.of();
                 });
+    }
+
+    /**
+     * Opens the run's pull request from a branch of its own holding one new file, as the token's
+     * account; the close removes the branch again.
+     */
+    private void openPull() throws Exception {
+        String base =
+                Objects.requireNonNull(
+                        setup.repository(token, GitHubFixture.OWNER, GitHubFixture.REPO)
+                                .defaultBranch());
+        String sha =
+                setup.ref(token, GitHubFixture.OWNER, GitHubFixture.REPO, "heads/" + base)
+                        ._object()
+                        .sha();
+        pullBranch = prefix;
+        rest(
+                "POST",
+                GitHubFixture.ROOT + "/git/refs",
+                Map.of("ref", "refs/heads/" + prefix, "sha", sha));
+        rest(
+                "PUT",
+                GitHubFixture.ROOT + "/contents/" + prefix + ".txt",
+                Map.of(
+                        "message",
+                        "Fixture change of " + prefix,
+                        "content",
+                        java.util.Base64.getEncoder()
+                                .encodeToString(
+                                        "fixture\n"
+                                                .getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                        "branch",
+                        prefix));
+        pull =
+                Objects.requireNonNull(
+                        setup.createPull(
+                                        token,
+                                        GitHubFixture.OWNER,
+                                        GitHubFixture.REPO,
+                                        json.treeToValue(
+                                                json.valueToTree(
+                                                        Map.of(
+                                                                "title", prefix, "head", prefix,
+                                                                "base", base)),
+                                                PullsCreateRequest.class))
+                                .number());
+    }
+
+    private void removePullBranch() throws Exception {
+        if (pullBranch != null) {
+            rest("DELETE", GitHubFixture.ROOT + "/git/refs/heads/" + pullBranch, null);
+            pullBranch = null;
+        }
+    }
+
+    /** Deletes the fork, trying again while GitHub may still be copying into it. */
+    private void removeFork() throws Exception {
+        if (fork != null) {
+            for (int attempt = 1; ; attempt++) {
+                try {
+                    rest("DELETE", "repos/" + GitHubFixture.OWNER + "/" + fork, null);
+                    fork = null;
+                    return;
+                } catch (IllegalStateException refused) {
+                    if (attempt == 5) throw refused;
+                    Thread.sleep(2_000);
+                }
+            }
+        }
+    }
+
+    /** One REST call of the setup, outside what is recorded. */
+    private JsonNode rest(String method, String path, @Nullable Object body) throws Exception {
+        var request =
+                java.net.http.HttpRequest.newBuilder(GitHubFixture.BASE.resolve(path))
+                        .header("Authorization", "Bearer " + token)
+                        .header("Accept", "application/vnd.github+json")
+                        .method(
+                                method,
+                                body == null
+                                        ? java.net.http.HttpRequest.BodyPublishers.noBody()
+                                        : java.net.http.HttpRequest.BodyPublishers.ofString(
+                                                json.writeValueAsString(body)))
+                        .build();
+        var response = http.send(request, java.net.http.HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() >= 300)
+            throw new IllegalStateException(
+                    method + " " + path + " was refused with " + response.statusCode());
+        return response.body().isBlank() ? json.nullNode() : json.readTree(response.body());
     }
 
     /** Deletes this run's label and any an earlier run left behind. */
@@ -742,6 +868,16 @@ final class GitHubIssueScenario implements AutoCloseable {
             } catch (RuntimeException failed) {
                 failures.add("project");
             }
+        }
+        try {
+            removePullBranch();
+        } catch (Exception failed) {
+            failures.add("pull request branch " + pullBranch);
+        }
+        try {
+            removeFork();
+        } catch (Exception failed) {
+            failures.add("fork " + GitHubFixture.OWNER + "/" + fork);
         }
         // Always, so a label an earlier run left behind goes too.
         try {
@@ -910,6 +1046,44 @@ final class GitHubIssueScenario implements AutoCloseable {
                         .as("Priority's options carry their ids and names")
                         .isNotEmpty()
                         .allMatch(o -> o.id() > 0 && !o.name().isBlank());
+            }
+            case profile ->
+                    assertThat(result)
+                            .as("the profile is read without a token, as a public account")
+                            .isInstanceOfSatisfying(
+                                    PublicUser.class,
+                                    user -> assertThat(user.login()).isNotBlank());
+            case scopes ->
+                    assertThat((java.util.Optional<?>) result)
+                            .as("a fine-grained token's scopes are untold")
+                            .isEmpty();
+            case commits ->
+                    assertThat(((Page<?>) result).items())
+                            .as("one commit proves the token reaches the code")
+                            .hasSize(1);
+            case addDeployKey ->
+                    assertThat(((DeployKey) result).readOnly())
+                            .as("the deploy key is read-only")
+                            .isTrue();
+            case deployKeys ->
+                    assertThat(((Page<?>) result).items())
+                            .as("the repository lists the run's deploy key")
+                            .anyMatch(
+                                    k ->
+                                            ((DeployKey) k)
+                                                    .title()
+                                                    .startsWith("forge-client-issues-"));
+            case fork -> {
+                var forked = (FullRepository) result;
+                assertThat(forked.fork()).as("the answer is a fork").isTrue();
+                assertThat(forked.name()).as("under the run's own name").endsWith("-fork");
+            }
+            case closePull -> {
+                var closed = (PullRequest) result;
+                assertThat(closed.state())
+                        .as("the pull request is closed")
+                        .isEqualTo(PullRequest.StateEnum.CLOSED);
+                assertThat(closed.merged()).as("and not merged").isFalse();
             }
             case issues, subIssues, blockedBy, blocking ->
                     assertThat(((Page<?>) result).items())

@@ -47,9 +47,16 @@ class GitHubIssueRecordingTest {
                 .as("%s sends the captured target with its query", operation)
                 .isEqualTo(
                         GitHubRecordingTest.BASE.resolve(recording.path("request_uri").asText()));
-        assertThat(request.headers().firstValue("Authorization"))
-                .as("%s authenticates", operation)
-                .contains("Bearer " + GitHubRecordingTest.TOKEN);
+        // A public profile is read without a token, so no limit of the caller's is spent on it.
+        if (operation == GitHubIssueOperations.profile) {
+            assertThat(request.headers().firstValue("Authorization"))
+                    .as("%s sends no token", operation)
+                    .isEmpty();
+        } else {
+            assertThat(request.headers().firstValue("Authorization"))
+                    .as("%s authenticates", operation)
+                    .contains("Bearer " + GitHubRecordingTest.TOKEN);
+        }
         boolean sendsBody =
                 request.bodyPublisher().map(body -> body.contentLength()).orElse(0L) != 0;
         if (!sendsBody) {
@@ -62,6 +69,10 @@ class GitHubIssueRecordingTest {
         if (operation.path(context).equals("/graphql")) {
             assertThat(sent)
                     .as("%s sends the recorded query and variables", operation)
+                    .isEqualTo(recording.path("request_body"));
+        } else if (operation == GitHubIssueOperations.closePull) {
+            assertThat(sent)
+                    .as("closing a pull request sends its state and nothing else")
                     .isEqualTo(recording.path("request_body"));
         } else {
             for (var field : recording.path("request_body").properties())

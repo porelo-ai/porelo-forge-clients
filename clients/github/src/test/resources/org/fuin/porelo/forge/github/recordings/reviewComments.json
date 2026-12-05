@@ -5,7 +5,7 @@
     "content-type" : [ "application/json; charset=utf-8" ],
     "etag" : [ "\"304fe29883f496ce4fd9cf25270a29be572321028c2199775f587105f60f8cc6\"" ],
     "x-accepted-github-permissions" : [ "pull_requests=read" ],
-    "x-github-request-id" : [ "F0B7:27FBD0:46E39AC:6858722:6B07D8C3" ],
+    "x-github-request-id" : [ "f0b7:27fbd0:46e39ac:6858722:6b07d8c3" ],
     "x-ratelimit-limit" : [ "5000" ],
     "x-ratelimit-remaining" : [ "4142" ],
     "x-ratelimit-reset" : [ "1795677162" ]
@@ -18,7 +18,7 @@
       "content-type" : [ "application/json; charset=utf-8" ],
       "etag" : [ "\"304fe29883f496ce4fd9cf25270a29be572321028c2199775f587105f60f8cc6\"" ],
       "x-accepted-github-permissions" : [ "pull_requests=read" ],
-      "x-github-request-id" : [ "F0B7:27FBD0:46E39AC:6858722:6B07D8C3" ],
+      "x-github-request-id" : [ "f0b7:27fbd0:46e39ac:6858722:6b07d8c3" ],
       "x-ratelimit-limit" : [ "5000" ],
       "x-ratelimit-remaining" : [ "4142" ],
       "x-ratelimit-reset" : [ "1795677162" ]

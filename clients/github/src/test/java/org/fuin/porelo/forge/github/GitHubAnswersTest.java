@@ -341,16 +341,16 @@ class GitHubAnswersTest {
         String one = "[{\"id\":1,\"key\":\"k\",\"created_at\":\"2026-01-01T00:00:00Z\"}]";
         String next = "<https://example.org/user/keys?page=2>; rel=\"next\", <x>; rel=\"last\"";
         var linked = new ChunkedTransport(200, Map.of("link", List.of(next)), one);
-        assertThat(new GitHubClient(BASE, linked).keys("octocat", 1, 1).more())
+        assertThat(new GitHubClient(BASE, linked).userKeys("octocat", 1, 1).more())
                 .as("a next link continues")
                 .isTrue();
         String last = "<https://example.org/user/keys?page=1>; rel=\"first\"";
         var ended = new ChunkedTransport(200, Map.of("link", List.of(last)), one);
-        assertThat(new GitHubClient(BASE, ended).keys("octocat", 2, 1).more())
+        assertThat(new GitHubClient(BASE, ended).userKeys("octocat", 2, 1).more())
                 .as("a link without next ends")
                 .isFalse();
         var full = new ChunkedTransport(200, Map.of(), one);
-        assertThat(new GitHubClient(BASE, full).keys("octocat", 1, 1).more())
+        assertThat(new GitHubClient(BASE, full).userKeys("octocat", 1, 1).more())
                 .as("a full page without a next link is the last")
                 .isFalse();
     }

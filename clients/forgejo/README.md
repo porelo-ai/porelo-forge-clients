@@ -98,7 +98,8 @@ implements, and mocks it in its tests.
 - `ForgejoException.kind()` says what a failure means: `CREDENTIAL_REFUSED`, `NOT_FOUND`, `RATE_LIMITED`,
   `WRITE_OUTCOME_UNKNOWN` (a write sent without a refusal of 4xx: never repeated), `REFUSED`, `MALFORMED` or
   `UNAVAILABLE`. A malformed token is refused before anything is sent. `ForgejoException.of(kind, message, delay)`
-  makes the failure a fake throws.
+  makes the failure a fake throws for a chosen kind, and `ForgejoException.refused(status, message)` the one
+  Forgejo's answer with that status and message would give.
 - `within(Instant)` gives the same calls ending by that instant, so one budget covers several calls.
 - `runsUpTo` reads up to a most and says whether the list was read whole; `jobLogs(..., tailBytes)` keeps a log's
   last bytes from a whole character. A branch name's slash-separated parts are each one path segment, as Forgejo

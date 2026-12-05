@@ -1,0 +1,2 @@
+title: "`GitHubException.refused(status, message)` and `ForgejoException.refused(status, message)` make the failure a forge's answer with that status and message would give, for a caller's tests."
+type: added

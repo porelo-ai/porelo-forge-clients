@@ -15,6 +15,8 @@ import org.fuin.porelo.forge.github.model.IssuesCreateLabelRequest;
 import org.fuin.porelo.forge.github.model.IssuesCreateRequest;
 import org.fuin.porelo.forge.github.model.IssuesUpdateLabelRequest;
 import org.fuin.porelo.forge.github.model.IssuesUpdateRequest;
+import org.fuin.porelo.forge.github.model.ReposCreateDeployKeyRequest;
+import org.fuin.porelo.forge.github.model.ReposCreateForkRequest;
 
 /**
  * The issue and project calls recorded with the organization member's token alone, in the order the
@@ -65,7 +67,17 @@ enum GitHubIssueOperations {
     labels("GET", "/repos/{owner}/{repo}/labels"),
     updateLabel("PATCH", "/repos/{owner}/{repo}/labels/{label}"),
     deleteLabel("DELETE", "/repos/{owner}/{repo}/labels/{label}"),
-    issueFields("GET", "/orgs/{owner}/issue-fields");
+    issueFields("GET", "/orgs/{owner}/issue-fields"),
+    profile("GET", "/users/{account}"),
+    // The agents' token is fine-grained, so GitHub names no scopes for it.
+    scopes("GET", "/user"),
+    commits("GET", "/repos/{owner}/{repo}/commits"),
+    addDeployKey("POST", "/repos/{owner}/{repo}/keys"),
+    deployKeys("GET", "/repos/{owner}/{repo}/keys"),
+    deleteDeployKey("DELETE", "/repos/{owner}/{repo}/keys/{deployKey}"),
+    // Into the same organization under the run's own name, deleted again after.
+    fork("POST", "/repos/{owner}/{repo}/forks"),
+    closePull("PATCH", "/repos/{owner}/{repo}/pulls/{pull}");
 
     /** The options the recorder sets on its single-select field, in this order. */
     static final List<NewOption> OPTIONS =
@@ -247,6 +259,27 @@ enum GitHubIssueOperations {
                             c.label(),
                             JSON.treeToValue(body, IssuesUpdateLabelRequest.class));
             case issueFields -> client.issueFields(token, c.owner());
+            case profile -> client.profile(c.account());
+            case scopes -> client.scopes(token);
+            case commits -> client.commits(token, c.owner(), c.repo(), 1, 1);
+            case addDeployKey ->
+                    client.addDeployKey(
+                            token,
+                            c.owner(),
+                            c.repo(),
+                            JSON.treeToValue(body, ReposCreateDeployKeyRequest.class));
+            case deployKeys -> client.deployKeys(token, c.owner(), c.repo(), 1, 100);
+            case deleteDeployKey -> {
+                client.deleteDeployKey(token, c.owner(), c.repo(), c.deployKey());
+                yield c.deployKey();
+            }
+            case fork ->
+                    client.fork(
+                            token,
+                            c.owner(),
+                            c.repo(),
+                            JSON.treeToValue(body, ReposCreateForkRequest.class));
+            case closePull -> client.closePull(token, c.owner(), c.repo(), c.pull());
             case deleteLabel -> {
                 client.deleteLabel(token, c.owner(), c.repo(), c.label());
                 yield c.label();
@@ -273,7 +306,10 @@ enum GitHubIssueOperations {
                 .replace("{other}", Long.toString(c.other()))
                 .replace("{subIssueId}", Long.toString(c.subIssueId()))
                 .replace("{projectNumber}", Integer.toString(c.projectNumber()))
-                .replace("{label}", segment(c.label()));
+                .replace("{label}", segment(c.label()))
+                .replace("{account}", c.account())
+                .replace("{deployKey}", Long.toString(c.deployKey()))
+                .replace("{pull}", Long.toString(c.pull()));
     }
 
     /** A label's name as one path segment, as GitHub's documentation asks it encoded. */
@@ -310,7 +346,11 @@ enum GitHubIssueOperations {
             String textFieldId,
             String numberFieldId,
             List<Long> fieldDatabaseIds,
-            String label) {
+            String label,
+            // Not named login, which the recording's scrubber takes for an account object.
+            String account,
+            long deployKey,
+            long pull) {
         /** Keeps the lists from changing. */
         Context {
             issueIds = List.copyOf(issueIds);

@@ -1,0 +1,53 @@
+{
+  "request_uri" : "/repos/fixture-org/fixture-repo/keys/172213022",
+  "status" : 204,
+  "headers" : {
+    "x-accepted-github-permissions" : [ "administration=write" ],
+    "x-github-request-id" : [ "f085:1ece8f:75a187:c80383:6b144523" ],
+    "x-ratelimit-limit" : [ "5000" ],
+    "x-ratelimit-remaining" : [ "4779" ],
+    "x-ratelimit-reset" : [ "1796492628" ]
+  },
+  "body" : "",
+  "exchanges" : [ {
+    "request_uri" : "/repos/fixture-org/fixture-repo/keys/172213022",
+    "status" : 204,
+    "headers" : {
+      "x-accepted-github-permissions" : [ "administration=write" ],
+      "x-github-request-id" : [ "f085:1ece8f:75a187:c80383:6b144523" ],
+      "x-ratelimit-limit" : [ "5000" ],
+      "x-ratelimit-remaining" : [ "4779" ],
+      "x-ratelimit-reset" : [ "1796492628" ]
+    },
+    "body" : ""
+  } ],
+  "context" : {
+    "owner" : "fixture-org",
+    "repo" : "fixture-repo",
+    "prefix" : "forge-client-issues-89e85619",
+    "number" : 446,
+    "other" : 447,
+    "subIssueId" : 6814755134,
+    "thirdIssueId" : 6814755506,
+    "since" : "2026-12-05T16:57:21Z",
+    "etag" : "\"46778c7276c5f2c228757c90e10a8f6df7791f15c086b8fba2f18f273837fe4d\"",
+    "itemsEtag" : "\"a715dce1983b70067a76a50de4a4509584dcbb5802cd521f6585abc694998f9b\"",
+    "projectNumber" : 193,
+    "projectId" : "PVT_kwDOFN-d0c4Buv0T",
+    "repositoryId" : "R_kgDOVc0D8w",
+    "issueIds" : [ "I_kwDOVc0D888AAAABljDmtw", "I_kwDOVc0D888AAAABljDpPg" ],
+    "unknownIssueId" : "I_kwDOAAAAAM4AAAAB",
+    "itemIds" : [ "PVTI_lADOFN-d0c4Buv0TzhOu2e8", "PVTI_lADOFN-d0c4Buv0TzhOu2fs" ],
+    "fieldId" : "PVTSSF_lADOFN-d0c4Buv0TzhsyyLE",
+    "statusFieldId" : "PVTSSF_lADOFN-d0c4Buv0TzhsyyKQ",
+    "statusOptionId" : "f75ad846",
+    "textFieldId" : "PVTF_lADOFN-d0c4Buv0TzhsyyLI",
+    "numberFieldId" : "PVTF_lADOFN-d0c4Buv0TzhsyyMk",
+    "fieldDatabaseIds" : [ 456312996, 456313009, 456313010, 456313033 ],
+    "label" : "forge-client-issues-89e85619/renamed a.b",
+    "account" : "fixture-reviewer",
+    "deployKey" : 172213022,
+    "pull" : 0
+  },
+  "request_body" : { }
+}

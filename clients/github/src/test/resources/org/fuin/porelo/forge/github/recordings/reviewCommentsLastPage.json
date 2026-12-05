@@ -6,7 +6,7 @@
     "link" : [ "<https://example.org/repositories/1439499251/pulls/235/comments>; rel=\"prev\", <https://example.org/repositories/1439499251/pulls/235/comments>; rel=\"first\"" ],
     "etag" : [ "\"5dcf959d3ba728e270f2c37b6fa3a96d59913fda1856180f8c396735c03a8e64\"" ],
     "x-accepted-github-permissions" : [ "pull_requests=read" ],
-    "x-github-request-id" : [ "F0B7:27FBD0:46E4064:68590C6:6B07D8C4" ],
+    "x-github-request-id" : [ "f0b7:27fbd0:46e4064:68590c6:6b07d8c4" ],
     "x-ratelimit-limit" : [ "5000" ],
     "x-ratelimit-remaining" : [ "4140" ],
     "x-ratelimit-reset" : [ "1795677162" ]
@@ -20,7 +20,7 @@
       "link" : [ "<https://example.org/repositories/1439499251/pulls/235/comments>; rel=\"prev\", <https://example.org/repositories/1439499251/pulls/235/comments>; rel=\"first\"" ],
       "etag" : [ "\"5dcf959d3ba728e270f2c37b6fa3a96d59913fda1856180f8c396735c03a8e64\"" ],
       "x-accepted-github-permissions" : [ "pull_requests=read" ],
-      "x-github-request-id" : [ "F0B7:27FBD0:46E4064:68590C6:6B07D8C4" ],
+      "x-github-request-id" : [ "f0b7:27fbd0:46e4064:68590c6:6b07d8c4" ],
       "x-ratelimit-limit" : [ "5000" ],
       "x-ratelimit-remaining" : [ "4140" ],
       "x-ratelimit-reset" : [ "1795677162" ]
