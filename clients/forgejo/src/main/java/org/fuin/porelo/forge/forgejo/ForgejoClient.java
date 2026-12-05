@@ -28,7 +28,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * Synchronous Forgejo 17 API calls. The caller owns the transport and supplies a token per call.
  */
-public final class ForgejoClient {
+public final class ForgejoClient implements Forgejo {
     private static final int MAX_PLAIN_KEYS_BYTES = 256 * 1024;
     private static final Pattern NEXT_LINK =
             Pattern.compile("rel=\"?next\"?(\\s|;|,|$)", Pattern.CASE_INSENSITIVE);
@@ -46,6 +46,7 @@ public final class ForgejoClient {
     private final ObjectMapper json;
     private final Duration requestTimeout;
     private final Duration rateLimitDelay;
+    private final @Nullable Instant deadline;
 
     /** Creates a lenient reader with an API base such as {@code https://example.org/api/v1/}. */
     public ForgejoClient(URI base, HttpClient http) {
@@ -82,6 +83,98 @@ public final class ForgejoClient {
             throw new IllegalArgumentException("The HTTP client must use Redirect.NEVER");
         }
         json = ForgejoJson.mapper(strictness);
+        deadline = null;
+    }
+
+    private ForgejoClient(ForgejoClient from, Instant deadline) {
+        base = from.base;
+        http = from.http;
+        json = from.json;
+        requestTimeout = from.requestTimeout;
+        rateLimitDelay = from.rateLimitDelay;
+        this.deadline = deadline;
+    }
+
+    /**
+     * Returns a client whose every request ends by the deadline, or by this client's own when that
+     * is earlier: each request's timeout is cut to the time left, and a request once the deadline
+     * passed is not sent.
+     */
+    public ForgejoClient within(Instant deadline) {
+        Objects.requireNonNull(deadline, "deadline");
+        return new ForgejoClient(
+                this,
+                this.deadline != null && this.deadline.isBefore(deadline)
+                        ? this.deadline
+                        : deadline);
+    }
+
+    /** The timeout of the next request: the configured one, cut to the deadline's time left. */
+    private Duration timeout() {
+        if (deadline == null) {
+            return requestTimeout;
+        }
+        Duration left = Duration.between(Instant.now(), deadline);
+        if (left.isNegative() || left.isZero()) {
+            throw new ForgejoException(0, "Forgejo request not sent: the call's deadline passed");
+        }
+        return left.compareTo(requestTimeout) < 0 ? left : requestTimeout;
+    }
+
+    /**
+     * Creates a lenient client from the instance's web address, such as {@code
+     * https://example.org/forgejo/}, whose API base is {@code <root>api/v1/}. An address with
+     * credentials, a query or a fragment is refused; the transport must never follow redirects
+     * automatically.
+     */
+    public static ForgejoClient forWeb(URI web, HttpClient http) {
+        String scheme = web.getScheme();
+        if (!web.isAbsolute()
+                || !("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme))
+                || web.getHost() == null
+                || web.getRawUserInfo() != null
+                || web.getRawQuery() != null
+                || web.getRawFragment() != null) {
+            throw new IllegalArgumentException(
+                    "The web address must be http(s) with a host and no credentials, query or"
+                            + " fragment");
+        }
+        URI root = URI.create(web.toASCIIString().replaceAll("/+$", "") + "/");
+        return new ForgejoClient(root.resolve("api/v1/"), http);
+    }
+
+    /**
+     * Creates a lenient client from an API address, {@code <root>api/v1/}; any other address, or
+     * one with credentials, a query or a fragment, is refused.
+     */
+    public static ForgejoClient forApi(URI api, HttpClient http) {
+        if (!api.toASCIIString().replaceAll("/+$", "").endsWith("/api/v1")) {
+            throw new IllegalArgumentException("A Forgejo API address is <root>api/v1/");
+        }
+        return new ForgejoClient(api, http);
+    }
+
+    @Override
+    public URI webRoot() {
+        return base.resolve("../../");
+    }
+
+    @Override
+    public URI authorizeEndpoint() {
+        return webRoot().resolve("login/oauth/authorize");
+    }
+
+    @Override
+    public URI accessTokenEndpoint() {
+        return webRoot().resolve("login/oauth/access_token");
+    }
+
+    @Override
+    public JobLog jobLogs(String token, String owner, String repo, long jobId, int tailBytes) {
+        if (tailBytes < 0) {
+            throw new IllegalArgumentException("The tail must not be negative");
+        }
+        return jobLogs(token, owner, repo, jobId).last(tailBytes);
     }
 
     private static Duration requirePositive(Duration duration, String name) {
@@ -351,12 +444,15 @@ public final class ForgejoClient {
                 listType(ActionRunJob.class));
     }
 
-    /** Reads a branch, encoding its name as one path segment. */
+    /**
+     * Reads a branch, encoding each of its name's slash-separated parts as one path segment, as
+     * Forgejo routes a name such as {@code porelo/t}; an empty or dot part is refused.
+     */
     public Branch branch(String token, String owner, String repo, String branch) {
         return call(
                 token,
                 "GET",
-                repo(owner, repo) + "/branches/" + segment(branch),
+                repo(owner, repo) + "/branches/" + segments(branch),
                 null,
                 json.constructType(Branch.class));
     }
@@ -416,7 +512,7 @@ public final class ForgejoClient {
             bytes =
                     http.send(
                                     HttpRequest.newBuilder(uri)
-                                            .timeout(requestTimeout)
+                                            .timeout(timeout())
                                             .header("Accept", "text/plain")
                                             .GET()
                                             .build(),
@@ -672,7 +768,17 @@ public final class ForgejoClient {
         return total.matches("[0-9]{1,18}") ? Long.valueOf(total) : null;
     }
 
+    /** Calls the API; a failure says whether the call was a write. */
     private <T> Answered<T> exchange(
+            String token, String method, String path, @Nullable Object body, JavaType type) {
+        try {
+            return exchangeOnce(token, method, path, body, type);
+        } catch (ForgejoException failure) {
+            throw failure.onWrite(!method.equals("GET") && !method.equals("HEAD"));
+        }
+    }
+
+    private <T> Answered<T> exchangeOnce(
             String token, String method, String path, @Nullable Object body, JavaType type) {
         HttpResponse<String> response =
                 send(
@@ -694,10 +800,11 @@ public final class ForgejoClient {
             return new Answered<>(value, response.headers());
         } catch (ForgejoException undecodable) {
             throw new ForgejoException(
-                    undecodable.status(),
-                    Objects.requireNonNull(undecodable.getMessage()),
-                    Delivery.ANSWERED,
-                    null);
+                            undecodable.status(),
+                            Objects.requireNonNull(undecodable.getMessage()),
+                            Delivery.ANSWERED,
+                            null)
+                    .malformed();
         }
     }
 
@@ -709,13 +816,13 @@ public final class ForgejoClient {
             boolean authenticate,
             BoundedAnswer answer) {
         if (token.isBlank() || token.chars().anyMatch(c -> c < 33 || c > 126)) {
-            throw new IllegalArgumentException("Invalid access token");
+            throw ForgejoException.malformedToken();
         }
         HttpResponse<String> response;
         try {
             HttpRequest.Builder request =
                     HttpRequest.newBuilder(uri)
-                            .timeout(requestTimeout)
+                            .timeout(timeout())
                             .header("Accept", "application/json");
             if (authenticate && sameOrigin(base, uri)) {
                 request.header("Authorization", "token " + token);
@@ -737,11 +844,11 @@ public final class ForgejoClient {
         } catch (IOException | IllegalArgumentException ex) {
             // A transport may fail the exchange once the answer stops reading; its verdict stands.
             ForgejoException exceeded = answer.exceeded();
-            throw exceeded != null ? exceeded : failed(ex);
+            throw exceeded != null ? exceeded.malformed() : failed(ex);
         }
         ForgejoException exceeded = answer.exceeded();
         if (exceeded != null) {
-            throw exceeded;
+            throw exceeded.malformed();
         }
         return response;
     }
@@ -838,15 +945,19 @@ public final class ForgejoClient {
     }
 
     private void delete(String token, String path) {
-        HttpResponse<String> response =
-                send(
-                        token,
-                        "DELETE",
-                        base.resolve(path),
-                        null,
-                        true,
-                        BoundedAnswer.json(rateLimitDelay));
-        check(response, List.of(token));
+        try {
+            HttpResponse<String> response =
+                    send(
+                            token,
+                            "DELETE",
+                            base.resolve(path),
+                            null,
+                            true,
+                            BoundedAnswer.json(rateLimitDelay));
+            check(response, List.of(token));
+        } catch (ForgejoException failure) {
+            throw failure.onWrite(true);
+        }
     }
 
     private JavaType listType(Class<?> element) {
@@ -882,6 +993,15 @@ public final class ForgejoClient {
             throw new IllegalArgumentException("An identifier, page or limit must be positive");
         }
         return value;
+    }
+
+    /** Encodes each segment of a slash-separated name; empty and dot segments are refused. */
+    private static String segments(String value) {
+        List<String> encoded = new ArrayList<>();
+        for (String part : value.split("/", -1)) {
+            encoded.add(segment(part));
+        }
+        return String.join("/", encoded);
     }
 
     private static String segment(String value) {

@@ -16,6 +16,9 @@ public final class ForgejoException extends RuntimeException {
     private final @Nullable Duration rateLimitDelay;
     private final @Nullable String forgeMessage;
     private final List<String> forgeDetails;
+    private boolean credentialRefused;
+    private boolean write;
+    private boolean malformed;
 
     ForgejoException(int status, String message) {
         this(status, message, status == 0 ? Delivery.NOT_SENT : Delivery.ANSWERED, null);
@@ -53,6 +56,87 @@ public final class ForgejoException extends RuntimeException {
         this.rateLimit = rateLimit;
         this.forgeMessage = forgeMessage;
         this.forgeDetails = List.copyOf(forgeDetails);
+    }
+
+    /** A token that is blank or holds a character outside visible ASCII, refused before sending. */
+    static ForgejoException malformedToken() {
+        ForgejoException failure = new ForgejoException(0, "Invalid access token");
+        failure.credentialRefused = true;
+        return failure;
+    }
+
+    /**
+     * Records that Forgejo's answer could not be read: malformed, too large or of another shape.
+     */
+    ForgejoException malformed() {
+        this.malformed = true;
+        return this;
+    }
+
+    /**
+     * Makes the failure a client throws for that kind, with its status, delivery and wait, so a
+     * caller's test can answer as the client would.
+     *
+     * @param delay the wait of a rate limit; null takes the client's default, ignored otherwise
+     */
+    public static ForgejoException of(FailureKind kind, String message, @Nullable Duration delay) {
+        return switch (kind) {
+            case CREDENTIAL_REFUSED -> new ForgejoException(401, message);
+            case NOT_FOUND -> new ForgejoException(404, message);
+            case RATE_LIMITED ->
+                    new ForgejoException(
+                            TOO_MANY_REQUESTS,
+                            message,
+                            Delivery.ANSWERED,
+                            null,
+                            delay != null ? delay : ForgejoClient.DEFAULT_RATE_LIMIT_DELAY);
+            case WRITE_OUTCOME_UNKNOWN ->
+                    new ForgejoException(0, message, Delivery.SENT_UNANSWERED, null).onWrite(true);
+            case REFUSED -> new ForgejoException(422, message);
+            case MALFORMED -> new ForgejoException(200, message).malformed();
+            case UNAVAILABLE -> new ForgejoException(503, message);
+        };
+    }
+
+    /** Records whether the failed call was a write, which its kind depends on. */
+    ForgejoException onWrite(boolean write) {
+        this.write |= write;
+        return this;
+    }
+
+    /**
+     * Returns what the failure means for the caller. A write that may have been taken - no answer,
+     * or any answer but a refusal of 4xx - is {@link FailureKind#WRITE_OUTCOME_UNKNOWN}.
+     */
+    public FailureKind kind() {
+        if (credentialRefused || status == 401 || (status == 403 && scopeMissing())) {
+            return FailureKind.CREDENTIAL_REFUSED;
+        }
+        if (status == 404) {
+            return FailureKind.NOT_FOUND;
+        }
+        if (rateLimited()) {
+            return FailureKind.RATE_LIMITED;
+        }
+        if (write
+                && delivery != Delivery.NOT_SENT
+                && (delivery == Delivery.SENT_UNANSWERED || status / 100 != 4)) {
+            return FailureKind.WRITE_OUTCOME_UNKNOWN;
+        }
+        if (malformed) {
+            return FailureKind.MALFORMED;
+        }
+        if (status / 100 == 4) {
+            return FailureKind.REFUSED;
+        }
+        return FailureKind.UNAVAILABLE;
+    }
+
+    /** Whether a 403 refuses the token itself, as Forgejo words a missing scope. */
+    private boolean scopeMissing() {
+        String said = forgeMessage != null ? forgeMessage : getMessage();
+        return said != null
+                && said.startsWith("token does not have at least one of required scope");
     }
 
     /**

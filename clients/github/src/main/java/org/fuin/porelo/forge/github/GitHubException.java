@@ -17,6 +17,9 @@ public final class GitHubException extends RuntimeException {
     private final boolean resourceLimited;
     private final @Nullable Duration rateLimitDelay;
     private final GitHubWords words;
+    private boolean credentialRefused;
+    private boolean write;
+    private boolean malformed;
 
     GitHubException(int status, String message) {
         this(status, message, status == 0 ? Delivery.NOT_SENT : Delivery.ANSWERED, null, false);
@@ -75,6 +78,128 @@ public final class GitHubException extends RuntimeException {
         this.resourceLimited = resourceLimited;
         this.rateLimitDelay = rateLimitDelay;
         this.words = words;
+    }
+
+    /** A token that is blank or holds a character outside visible ASCII, refused before sending. */
+    static GitHubException malformedToken() {
+        GitHubException failure = new GitHubException(0, "Invalid access token");
+        failure.credentialRefused = true;
+        return failure;
+    }
+
+    /** Records that GitHub's answer could not be read: malformed, too large or of another shape. */
+    GitHubException malformed() {
+        this.malformed = true;
+        return this;
+    }
+
+    /**
+     * Makes the failure a client throws for that kind, with its status, delivery and wait, so a
+     * caller's test can answer as the client would.
+     *
+     * @param delay the wait of a rate limit; null takes the client's default, ignored otherwise
+     */
+    public static GitHubException of(FailureKind kind, String message, @Nullable Duration delay) {
+        GitHubException failure =
+                switch (kind) {
+                    case CREDENTIAL_REFUSED -> new GitHubException(401, message);
+                    case NOT_FOUND -> new GitHubException(404, message);
+                    case RATE_LIMITED ->
+                            new GitHubException(
+                                    429,
+                                    message,
+                                    Delivery.ANSWERED,
+                                    null,
+                                    true,
+                                    null,
+                                    false,
+                                    delay != null ? delay : GitHubClient.DEFAULT_RATE_LIMIT_DELAY);
+                    case WRITE_OUTCOME_UNKNOWN ->
+                            new GitHubException(0, message, Delivery.SENT_UNANSWERED, null, false)
+                                    .onWrite(true);
+                    case REFUSED -> new GitHubException(422, message);
+                    case MALFORMED -> new GitHubException(200, message).malformed();
+                    case UNAVAILABLE -> new GitHubException(503, message);
+                };
+        return failure;
+    }
+
+    /** Records whether the failed call was a write, which its kind depends on. */
+    GitHubException onWrite(boolean write) {
+        this.write |= write;
+        return this;
+    }
+
+    /**
+     * Returns what the failure means for the caller. A query or mutation GitHub refuses in an
+     * answer of 2xx is judged by its errors' words and types; a write that may have been taken - no
+     * answer, an unreadable 2xx or a server error - is {@link FailureKind#WRITE_OUTCOME_UNKNOWN}
+     * before anything else.
+     */
+    public FailureKind kind() {
+        if (credentialRefused) {
+            return FailureKind.CREDENTIAL_REFUSED;
+        }
+        boolean refusedInWords =
+                delivery == Delivery.ANSWERED && status / 100 == 2 && words.message() != null;
+        if (refusedInWords) {
+            if (rateLimited) {
+                return FailureKind.RATE_LIMITED;
+            }
+            if (permissionMissing() || typed("FORBIDDEN")) {
+                return FailureKind.CREDENTIAL_REFUSED;
+            }
+            return typed("NOT_FOUND") ? FailureKind.NOT_FOUND : FailureKind.REFUSED;
+        }
+        if (write
+                && (delivery == Delivery.SENT_UNANSWERED
+                        || (delivery == Delivery.ANSWERED
+                                && (status / 100 == 2 || status >= 500)))) {
+            return FailureKind.WRITE_OUTCOME_UNKNOWN;
+        }
+        if (rateLimited) {
+            return FailureKind.RATE_LIMITED;
+        }
+        if (status == 401 || (status == 403 && permissionMissing())) {
+            return FailureKind.CREDENTIAL_REFUSED;
+        }
+        if (status == 404) {
+            return FailureKind.NOT_FOUND;
+        }
+        if (malformed) {
+            return FailureKind.MALFORMED;
+        }
+        if (status == 0 || status / 100 == 2 || status >= 500) {
+            return FailureKind.UNAVAILABLE;
+        }
+        return FailureKind.REFUSED;
+    }
+
+    /**
+     * Whether GitHub says the token cannot reach the resource: it lacks a permission, or the
+     * organization wants it authorized for SAML. {@code X-Accepted-GitHub-Permissions} comes on
+     * every answer, so only the words tell; a locked conversation or a blocked account says
+     * neither.
+     */
+    private boolean permissionMissing() {
+        String said = words.message() != null ? words.message() : getMessage();
+        return said != null
+                && (said.startsWith("Resource not accessible by")
+                        || said.startsWith("Resource protected by organization SAML enforcement"));
+    }
+
+    /** Whether any GraphQL error is of that type, as {@link #forgeDetails()} words it. */
+    private boolean typed(String type) {
+        for (String detail : words.details()) {
+            int at = detail.lastIndexOf(" (type ");
+            if (at >= 0 && detail.endsWith(")")) {
+                String where = detail.substring(at + " (type ".length(), detail.length() - 1);
+                if (where.equals(type) || where.startsWith(type + ", path ")) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**

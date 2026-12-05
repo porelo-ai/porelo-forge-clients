@@ -18,7 +18,7 @@ import org.jspecify.annotations.Nullable;
  * Paging is by explicit cursor. Every caller value travels in the request's variables, never in its
  * text.
  */
-public final class GitHubGraphQl {
+public final class GitHubGraphQl implements GitHubThreads {
     /** Reads a page of threads and the first page of each thread's comments. */
     public static final String REVIEW_THREADS =
             """
@@ -140,9 +140,28 @@ public final class GitHubGraphQl {
             Strictness strictness,
             Duration requestTimeout,
             Duration rateLimitDelay) {
-        client =
+        this(
                 new GitHubClient(
-                        base, GitHubClient.WEB, http, strictness, requestTimeout, rateLimitDelay);
+                        base, GitHubClient.WEB, http, strictness, requestTimeout, rateLimitDelay));
+    }
+
+    private GitHubGraphQl(GitHubClient client) {
+        this.client = client;
+    }
+
+    /**
+     * Creates a lenient GraphQL client from the instance's web address, deriving its API base:
+     * {@code https://api.github.com/} for github.com, {@code <root>api/} otherwise.
+     */
+    public static GitHubGraphQl forWeb(URI web, HttpClient http) {
+        URI root = GitHubClient.webRoot(web);
+        return new GitHubGraphQl(
+                new GitHubClient(GitHubClient.apiOf(root, "api/"), root, http, Strictness.LENIENT));
+    }
+
+    /** Returns a GraphQL client whose every request ends by the deadline. */
+    public GitHubGraphQl within(java.time.Instant deadline) {
+        return new GitHubGraphQl(client.within(deadline));
     }
 
     /** Reads a page of threads; a null cursor requests the first page. */
@@ -804,18 +823,20 @@ public final class GitHubGraphQl {
                 | IllegalArgumentException
                 | ArithmeticException unreadable) {
             throw new GitHubException(
-                    answer.status(),
-                    "GitHub's GraphQL answer could not be read"
-                            + (unreadable instanceof UnreadableAnswer missing
-                                    ? ": " + missing.getMessage()
-                                    : ""),
-                    Delivery.ANSWERED,
-                    answer.rateLimit(),
-                    false,
-                    null,
-                    false,
-                    null,
-                    new GitHubWords(answer.requestId(), null, List.of()));
+                            answer.status(),
+                            "GitHub's GraphQL answer could not be read"
+                                    + (unreadable instanceof UnreadableAnswer missing
+                                            ? ": " + missing.getMessage()
+                                            : ""),
+                            Delivery.ANSWERED,
+                            answer.rateLimit(),
+                            false,
+                            null,
+                            false,
+                            null,
+                            new GitHubWords(answer.requestId(), null, List.of()))
+                    .malformed()
+                    .onWrite(answer.write());
         }
     }
 

@@ -80,6 +80,25 @@ Page<PullRequest> open = forgejo.pulls(token, "owner", "repo", "open", 1, 50);
   before parsing, and gives a `PullRequestEvent` for `pull_request`, a `ReviewEvent` for `pull_request_approved`,
   `_rejected` and `_comment`, and an `ActionsRunEvent` for `action_run_success` and `_failure`.
 
+## Through its interface
+
+A caller that must not know Forgejo's wire format depends on the interface `Forgejo`, which `ForgejoClient`
+implements, and mocks it in its tests.
+
+- `ForgejoClient.forWeb` takes an instance's web address and `forApi` its API address (`<root>api/v1/`); each
+  refuses credentials, a query or a fragment. `webRoot()`, `authorizeEndpoint()` and `accessTokenEndpoint()`
+  follow from it.
+- `ForgejoException.kind()` says what a failure means: `CREDENTIAL_REFUSED`, `NOT_FOUND`, `RATE_LIMITED`,
+  `WRITE_OUTCOME_UNKNOWN` (a write sent without a refusal of 4xx: never repeated), `REFUSED`, `MALFORMED` or
+  `UNAVAILABLE`. A malformed token is refused before anything is sent. `ForgejoException.of(kind, message, delay)`
+  makes the failure a fake throws.
+- `within(Instant)` gives the same calls ending by that instant, so one budget covers several calls.
+- `runsUpTo` reads up to a most and says whether the list was read whole; `jobLogs(..., tailBytes)` keeps a log's
+  last bytes from a whole character. A branch name's slash-separated parts are each one path segment, as Forgejo
+  routes `porelo/t`.
+- The tests replay the build and review cases recorded for Porelo's adapters, under
+  `src/test/resources/recordings/cases/`, through these calls.
+
 ## Native image
 
 The jar ships `META-INF/native-image/org.fuin.porelo/porelo-forge-client-forgejo/reachability-metadata.json`, the

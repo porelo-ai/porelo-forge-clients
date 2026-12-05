@@ -4,7 +4,7 @@
 and replies, check runs, Actions runs, jobs and logs, git refs, the authenticated account, organization
 membership and collaborator permissions, an account's SSH keys and signing keys, repositories, a repository's
 labels and a commit's combined status. GraphQL supplies paged review threads and their resolution;
-GitHub Enterprise Server and webhooks are outside this module. The library uses the caller's JDK
+GitHub Enterprise Server is reached only through `forWeb` and `forApi` and is not recorded; webhooks are outside this module. The library uses the caller's JDK
 `HttpClient`, Jackson and JSpecify, and never depends on Porelo contracts; its REST records are generated from
 the committed extract.
 
@@ -112,6 +112,25 @@ Page<PullRequestSimple> open = github.pulls(token, "owner", "repo", "open", 1, 5
   issue without a parent, as for a missing one; `parentIssueUrl` shows it beforehand. A sub-issue and a blocking
   issue may be in another repository of the same owner, as recorded; GraphQL's `subIssues` and `blockedBy` list such
   an issue too, as measured. GitHub's issue list shows a new issue some seconds after it is made.
+
+## Through its interfaces
+
+A caller that must not know GitHub's wire format depends on the interfaces `GitHub` (REST) and `GitHubThreads`
+(GraphQL review threads and merges), which `GitHubClient` and `GitHubGraphQl` implement, and mocks them in its
+tests.
+
+- `GitHubClient.forWeb` takes an instance's web address (`https://github.com/` or an Enterprise Server's root) and
+  `forApi` its API address (`https://api.github.com/` or `<root>api/v3/`); each refuses credentials, a query or a
+  fragment. `webRoot()`, `deviceCodeEndpoint()` and `accessTokenEndpoint()` follow from it.
+- `GitHubException.kind()` says what a failure means: `CREDENTIAL_REFUSED`, `NOT_FOUND`, `RATE_LIMITED`,
+  `WRITE_OUTCOME_UNKNOWN` (a write, a GraphQL mutation among them, sent without a usable answer: never repeated),
+  `REFUSED`, `MALFORMED` or `UNAVAILABLE`. A malformed token is refused before anything is sent.
+  `GitHubException.of(kind, message, delay)` makes the failure a fake throws.
+- `within(Instant)` gives the same calls ending by that instant, so one budget covers several calls.
+- `runsUpTo` and `jobsUpTo` read up to a most and say whether the list was read whole; `jobLogs(..., tailBytes)`
+  keeps a log's last bytes from a whole character.
+- The tests replay the build and review cases recorded for Porelo's adapters, under
+  `src/test/resources/org/fuin/porelo/forge/github/recordings/`, through these calls.
 
 ## An organization project's board over GraphQL
 

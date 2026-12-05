@@ -1,0 +1,17 @@
+{
+  "recorded": false,
+  "why": "Hand-shaped forge error echoes the per-call token; raw error fields and process output must not contain it.",
+  "exchanges": [
+    {
+      "method": "GET",
+      "request_uri": "/repos/fixture-org/fixture-repo/pulls/11",
+      "status": 422,
+      "headers": {
+        "content-type": [
+          "application/json"
+        ]
+      },
+      "body": "{\"message\":\"Forge refused synthetic-access-token\"}"
+    }
+  ]
+}

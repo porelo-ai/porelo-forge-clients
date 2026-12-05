@@ -47,8 +47,19 @@ final class ReplayHttpClient extends HttpClient {
     @Nullable Exception failure;
 
     ReplayHttpClient answer(int status, Map<String, List<String>> headers, String body) {
-        answers.add(new Answer(status, headers, body));
+        answers.add(new Answer(status, headers, body, null));
         return this;
+    }
+
+    /** Fails the next request with this instead of an answer, as a lost connection does. */
+    ReplayHttpClient lost(IOException failure) {
+        answers.add(new Answer(0, Map.of(), "", failure));
+        return this;
+    }
+
+    /** Returns how many arranged answers no request has taken yet. */
+    int unanswered() {
+        return answers.size();
     }
 
     ReplayHttpClient recording(String name) throws IOException {
@@ -104,6 +115,10 @@ final class ReplayHttpClient extends HttpClient {
             }
         }
         Answer answer = answers.remove();
+        IOException lost = answer.failure();
+        if (lost != null) {
+            throw lost;
+        }
         HttpHeaders headers = HttpHeaders.of(answer.headers(), (key, value) -> true);
         return deliver(request, answer.status(), headers, answer.body(), handler, delivered::add);
     }
@@ -338,5 +353,9 @@ final class ReplayHttpClient extends HttpClient {
         return Optional.empty();
     }
 
-    private record Answer(int status, Map<String, List<String>> headers, String body) {}
+    private record Answer(
+            int status,
+            Map<String, List<String>> headers,
+            String body,
+            @Nullable IOException failure) {}
 }

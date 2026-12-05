@@ -1,0 +1,2 @@
+title: "Add the interfaces GitHub, GitHubThreads and Forgejo, which the clients implement and a caller mocks: each failure's kind (credential refused, not found, rate limited, write outcome unknown, refused, malformed, unavailable), a deadline covering several calls, clients built from an instance's web or API address, the sign-in endpoints, a job log's last bytes, run and job lists read up to a most saying whether they were read whole, and failures a caller's test can build; a malformed token is now a refused credential instead of an IllegalArgumentException."
+type: added

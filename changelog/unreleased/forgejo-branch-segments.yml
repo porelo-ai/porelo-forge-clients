@@ -1,0 +1,2 @@
+title: Read a Forgejo branch whose name holds a slash, such as porelo/t, by the path Forgejo answers, each part of the name its own encoded segment, instead of one segment with an encoded slash.
+type: fixed

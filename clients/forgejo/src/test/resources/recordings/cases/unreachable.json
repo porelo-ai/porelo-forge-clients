@@ -1,0 +1,19 @@
+{
+  "case" : "unreachable",
+  "exchanges" : [
+    {
+      "recorded" : false,
+      "why" : "A closed transport has no HTTP response to capture.",
+      "method" : "GET",
+      "request_uri" : "/api/v1/repos/porelo-ai/porelo-frontend/actions/runs?head_sha=0123456789abcdef0123456789abcdef01234567&limit=50&page=1",
+      "status" : 0,
+      "failure" : "connect",
+      "headers" : {
+        "content-type" : [
+          "application/json"
+        ]
+      },
+      "body" : ""
+    }
+  ]
+}

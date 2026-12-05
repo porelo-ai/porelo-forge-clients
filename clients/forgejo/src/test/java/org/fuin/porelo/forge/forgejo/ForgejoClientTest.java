@@ -353,10 +353,16 @@ class ForgejoClientTest {
     @Test
     void branchNamesCannotChangeTheRequestOriginOrPathStructure() {
         var http = new ReplayHttpClient().answer(200, Map.of(), "{}");
-        new ForgejoClient(BASE, http).branch(TOKEN, "owner", "repo", "../feature/a?x=1");
+        new ForgejoClient(BASE, http).branch(TOKEN, "owner", "repo", "feature/a?x=1");
         assertThat(http.requests.getFirst().uri().getRawPath())
-                .as("a branch name is exactly one encoded path segment")
-                .isEqualTo("/api/v1/repos/owner/repo/branches/%2E%2E%2Ffeature%2Fa%3Fx%3D1");
+                .as("each part of a branch name is one encoded path segment")
+                .isEqualTo("/api/v1/repos/owner/repo/branches/feature/a%3Fx%3D1");
+        assertThatExceptionOfType(IllegalArgumentException.class)
+                .as("a dot part would climb out of the branches")
+                .isThrownBy(
+                        () ->
+                                new ForgejoClient(BASE, new ReplayHttpClient())
+                                        .branch(TOKEN, "owner", "repo", "../feature"));
     }
 
     // Prevents a token from reaching the public key page, and a page from being read as JSON.

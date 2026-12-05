@@ -1,0 +1,33 @@
+{
+  "exchanges": [
+    {
+      "recorded": true,
+      "source": "github.com, 2026-10-24",
+      "method": "GET",
+      "request_uri": "/repos/fixture-org/fixture-repo/git/ref/heads/main",
+      "status": 200,
+      "headers": {
+        "content-type": [
+          "application/json; charset=utf-8"
+        ],
+        "x-ratelimit-limit": [
+          "5000"
+        ],
+        "x-ratelimit-remaining": [
+          "4984"
+        ],
+        "x-ratelimit-reset": [
+          "1792866848"
+        ],
+        "x-ratelimit-used": [
+          "16"
+        ],
+        "x-ratelimit-resource": [
+          "core"
+        ]
+      },
+      "body": "{\"ref\":\"refs/heads/forge-client-4e3c81f9-b79d-4a83-8873-9f18040e7395\",\"node_id\":\"REF_kwDOVc0D89oAPHJlZnMvaGVhZHMvZm9yZ2UtY2xpZW50LTRlM2M4MWY5LWI3OWQtNGE4My04ODczLTlmMTgwNDBlNzM5NQ\",\"url\":\"https://example.org/repos/fixture-org/fixture-repo/git/refs/heads/forge-client-4e3c81f9-b79d-4a83-8873-9f18040e7395\",\"object\":{\"sha\":\"068ad307633718a7b9fdaf5381f9b8d53c3b87ec\",\"type\":\"commit\",\"url\":\"https://example.org/repos/fixture-org/fixture-repo/git/commits/7e1f36e2c1b55a368ea55e29476dab37814a4e10\"}}",
+      "why": "Recorded reduced to the commit; the reference is completed from ref.json."
+    }
+  ]
+}

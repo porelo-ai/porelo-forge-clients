@@ -1,0 +1,44 @@
+{
+  "case" : "log-tail",
+  "exchanges" : [
+    {
+      "recorded" : false,
+      "why" : "Generated boundary case in the measured Forgejo response shape.",
+      "method" : "GET",
+      "request_uri" : "/api/v1/repos/porelo-ai/porelo-frontend/actions/runs?head_sha=0123456789abcdef0123456789abcdef01234567&limit=50&page=1",
+      "status" : 200,
+      "headers" : {
+        "content-type" : [
+          "application/json"
+        ]
+      },
+      "body" : "{\"total_count\":1,\"workflow_runs\":[{\"id\":1,\"workflow_id\":\"tail.yml\",\"status\":\"failure\"}]}"
+    },
+    {
+      "recorded" : false,
+      "why" : "Generated boundary case in the measured Forgejo response shape.",
+      "method" : "GET",
+      "request_uri" : "/api/v1/repos/porelo-ai/porelo-frontend/actions/runs/1/jobs",
+      "status" : 200,
+      "headers" : {
+        "content-type" : [
+          "application/json"
+        ]
+      },
+      "body" : "[{\"id\":1,\"name\":\"unit\",\"status\":\"failure\"}]"
+    },
+    {
+      "recorded" : false,
+      "why" : "Generated boundary case in the measured Forgejo response shape.",
+      "method" : "GET",
+      "request_uri" : "/api/v1/repos/porelo-ai/porelo-frontend/actions/jobs/1/logs",
+      "status" : 200,
+      "headers" : {
+        "content-type" : [
+          "text/plain"
+        ]
+      },
+      "body_bytes" : 3145728
+    }
+  ]
+}

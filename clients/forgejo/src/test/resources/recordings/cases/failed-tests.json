@@ -1,0 +1,53 @@
+{
+  "case" : "failed-tests",
+  "exchanges" : [
+    {
+      "recorded" : true,
+      "source" : "Forgejo 17.0.0 in podman, 2026-11-09",
+      "capture" : "runs-failed-tests",
+      "method" : "GET",
+      "request_uri" : "/api/v1/repos/porelo-ai/porelo-adapters/actions/runs?head_sha=2665984cb97ee201e778d0bb91d5191ec0256be4&limit=50&page=1",
+      "status" : 200,
+      "headers" : {
+        "content-type" : [
+          "application/json;charset=utf-8"
+        ]
+      },
+      "body" : "{\"total_count\":1,\"workflow_runs\":[{\"id\":11,\"workflow_id\":\"test.yml\",\"status\":\"failure\",\"event\":\"push\",\"html_url\":\"https://example.org/core/maven-failure/actions/runs/1\"}]}"
+    },
+    {
+      "recorded" : true,
+      "source" : "Forgejo 17.0.0 in podman, 2026-11-09",
+      "capture" : "jobs-failed-tests-11",
+      "method" : "GET",
+      "request_uri" : "/api/v1/repos/porelo-ai/porelo-adapters/actions/runs/11/jobs",
+      "status" : 200,
+      "headers" : {
+        "content-type" : [
+          "application/json;charset=utf-8"
+        ]
+      },
+      "body" : "[{\"id\":17,\"name\":\"test\",\"status\":\"failure\"}]"
+    },
+    {
+      "recorded" : true,
+      "source" : "Forgejo 17.0.0 in podman, 2026-11-09",
+      "capture" : "log-failed-tests-17",
+      "method" : "GET",
+      "request_uri" : "/api/v1/repos/porelo-ai/porelo-adapters/actions/jobs/17/logs",
+      "status" : 200,
+      "headers" : {
+        "content-type" : [
+          "text/plain; charset=utf-8"
+        ]
+      },
+      "body" : "2026-11-09T23:09:49.4544785Z Runner a1acf4cc-438d-4728-bbf8-7d6ae9795e6d (version:v13.2.0) received task 13 of job test, triggered by event: push\n2026-11-09T23:09:49.4577413Z workflow prepared\n2026-11-09T23:09:49.4585642Z ⭐ Run Main echo '[INFO] Results:'\\necho '[INFO] '\\necho '[ERROR] Errors: '\\necho '[ERROR]   StandInReplayTest.aCommentSentToGitHubAndAReadAtOnceBothFinish:209->submission:138->push:110->call:87->call:96 » Varlink org.fuin.porelo.Tasks1.Failed {message=The fetched head of pull request 6 is not the one GitHub named}'\\necho '[ERROR]   StandInReplayTest.aCommentSentToGitHubIsOneResultThatGitHubsReplyJoins:281->submission:138->push:110->call:87->call:96 » Varlink org.fuin.porelo.Tasks1.Failed {message=The fetched head of pull request 6 is not the one GitHub named}'\\necho '[ERROR]   StandInReplayTest.aCommentWhoseLineDiffersFromItsThreadIsHeldAndTheRunPartial:161->forgeRun:115->run:120->push:110->call:87->call:96 » Varlink org.fuin.porelo.Tasks1.Failed {message=The fetched head of pull request 6 is not the one GitHub named}'\\necho '[ERROR]   StandInReplayTest.aForgedReplyToIsRefusedAndNothingIsWritten:180->submission:138->push:110->call:87->call:96 » Varlink org.fuin.porelo.Tasks1.Failed {message=The fetched head of pull request 6 is not the one GitHub named}'\\necho '[ERROR]   StandInReplayTest.aReplyToASentReplyGoesToItsRootOnGitHub:335->submission:138->push:110->call:87->call:96 » Varlink org.fuin.porelo.Tasks1.Failed {message=The fetched head of pull request 6 is not the one GitHub named}'\\necho '[ERROR]   StandInReplayTest.aSentCommentThatGitHubReadsBackOddlyIsNotHeld:377->submission:138->push:110->call:87->call:96 » Varlink org.fuin.porelo.Tasks1.Failed {message=The fetched head of pull request 6 is not the one GitHub named}'\\necho '[ERROR]   StandInReplayTest.pendingReadsGitHubAgainAfterItsPullRequestsWereStacked:268->call:87->call:96 » Varlink org.fuin.porelo.Tasks1.Failed {message=The fetched head of pull request 6 is not the one GitHub named}'\\necho '[INFO] '\\necho '[ERROR] Tests run: 52, Failures: 0, Errors: 7, Skipped: 0'\\nexit 1\n2026-11-09T23:09:49.4630971Z [INFO] Results:\n2026-11-09T23:09:49.4632067Z [INFO] \n2026-11-09T23:09:49.4632423Z [ERROR] Errors: \n2026-11-09T23:09:49.4632760Z [ERROR]   StandInReplayTest.aCommentSentToGitHubAndAReadAtOnceBothFinish:209->submission:138->push:110->call:87->call:96 » Varlink org.fuin.porelo.Tasks1.Failed {message=The fetched head of pull request 6 is not the one GitHub named}\n2026-11-09T23:09:49.4633123Z [ERROR]   StandInReplayTest.aCommentSentToGitHubIsOneResultThatGitHubsReplyJoins:281->submission:138->push:110->call:87->call:96 » Varlink org.fuin.porelo.Tasks1.Failed {message=The fetched head of pull request 6 is not the one GitHub named}\n2026-11-09T23:09:49.4633472Z [ERROR]   StandInReplayTest.aCommentWhoseLineDiffersFromItsThreadIsHeldAndTheRunPartial:161->forgeRun:115->run:120->push:110->call:87->call:96 » Varlink org.fuin.porelo.Tasks1.Failed {message=The fetched head of pull request 6 is not the one GitHub named}\n2026-11-09T23:09:49.4633791Z [ERROR]   StandInReplayTest.aForgedReplyToIsRefusedAndNothingIsWritten:180->submission:138->push:110->call:87->call:96 » Varlink org.fuin.porelo.Tasks1.Failed {message=The fetched head of pull request 6 is not the one GitHub named}\n2026-11-09T23:09:49.4634080Z [ERROR]   StandInReplayTest.aReplyToASentReplyGoesToItsRootOnGitHub:335->submission:138->push:110->call:87->call:96 » Varlink org.fuin.porelo.Tasks1.Failed {message=The fetched head of pull request 6 is not the one GitHub named}\n2026-11-09T23:09:49.4634380Z [ERROR]   StandInReplayTest.aSentCommentThatGitHubReadsBackOddlyIsNotHeld:377->submission:138->push:110->call:87->call:96 » Varlink org.fuin.porelo.Tasks1.Failed {message=The fetched head of pull request 6 is not the one GitHub named}\n2026-11-09T23:09:49.4634707Z [ERROR]   StandInReplayTest.pendingReadsGitHubAgainAfterItsPullRequestsWereStacked:268->call:87->call:96 » Varlink org.fuin.porelo.Tasks1.Failed {message=The fetched head of pull request 6 is not the one GitHub named}\n2026-11-09T23:09:49.4635004Z [INFO] \n2026-11-09T23:09:49.4635270Z [ERROR] Tests run: 52, Failures: 0, Errors: 7, Skipped: 0\n2026-11-09T23:09:49.4639311Z ⚙️ [runner]: RUN exit status 1\n2026-11-09T23:09:49.4640280Z 🏁  Job failed\n2026-11-09T23:09:49.4644085Z Job 'test' failed\n",
+      "reduction" : {
+        "originalBytes" : 4363,
+        "retainedBytes" : 4363,
+        "sha256" : "d8868fa6ee69f2ebccad5c6e2517b0d13cb4f2a0b92c0f6f712be60d71d5209c",
+        "tailSha256" : "d8868fa6ee69f2ebccad5c6e2517b0d13cb4f2a0b92c0f6f712be60d71d5209c"
+      }
+    }
+  ]
+}

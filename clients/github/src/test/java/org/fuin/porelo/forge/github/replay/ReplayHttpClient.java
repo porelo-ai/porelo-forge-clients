@@ -38,7 +38,9 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Answers are queued and given in order, one per request; after them the {@link #otherwise}
  * responder answers, if one is set. A recording is read from {@value #RECORDINGS}{@code
- * <name>.json}, as this repository's recorder wrote it. Only synchronous {@code send} is offered.
+ * <name>.json}, as this repository's recorder wrote it; an exchange may give {@code bodyBytes} for
+ * a generated log instead of its body, and a status of zero for a connection lost after the request
+ * was sent. Only synchronous {@code send} is offered.
  */
 public final class ReplayHttpClient extends HttpClient {
     /** The resource path of the recordings, each {@code <name>.json}. */
@@ -116,6 +118,9 @@ public final class ReplayHttpClient extends HttpClient {
                 Map<String, List<String>> headers =
                         JSON.convertValue(exchange.path("headers"), new TypeReference<>() {});
                 String body = exchange.path("body").textValue();
+                if (body == null && exchange.path("bodyBytes").canConvertToInt()) {
+                    body = generated(exchange.path("bodyBytes").intValue());
+                }
                 if (body == null) {
                     throw new IOException("Recording has an exchange without a body: " + name);
                 }
@@ -123,6 +128,15 @@ public final class ReplayHttpClient extends HttpClient {
             }
             return List.copyOf(recorded);
         }
+    }
+
+    /**
+     * A generated log of that many bytes, as a recording's {@code bodyBytes} names it: {@code x}
+     * throughout, ending in {@code END} and a line break.
+     */
+    static String generated(int bytes) {
+        if (bytes < 4) throw new IllegalArgumentException("A generated body has at least 4 bytes");
+        return "x".repeat(bytes - 4) + "END\n";
     }
 
     private Answer next(HttpRequest request) {
@@ -144,6 +158,10 @@ public final class ReplayHttpClient extends HttpClient {
         Objects.requireNonNull(request, "request");
         Objects.requireNonNull(handler, "handler");
         Answer answer = next(request);
+        if (answer.status() == 0) {
+            // A recorded status of zero is a connection lost after the request was sent.
+            throw new IOException("Connection lost before an answer");
+        }
         HttpHeaders headers = answer.httpHeaders();
         HttpResponse.ResponseInfo info =
                 new HttpResponse.ResponseInfo() {

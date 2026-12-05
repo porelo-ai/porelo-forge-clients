@@ -1,0 +1,1 @@
+clients/forgejo/src/test/resources/recordings/cases/account-refused-forgejo.json

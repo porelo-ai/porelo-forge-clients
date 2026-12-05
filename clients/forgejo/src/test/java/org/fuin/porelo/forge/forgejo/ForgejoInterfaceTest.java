@@ -1,0 +1,223 @@
+package org.fuin.porelo.forge.forgejo;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
+
+import java.net.URI;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+
+/** What a caller of the interface relies on without seeing Forgejo's wire format. */
+class ForgejoInterfaceTest {
+    private static final URI BASE = URI.create("https://example.org/forgejo/api/v1/");
+    private static final String TOKEN = "synthetic-access-token";
+    private static final Map<String, List<String>> JSON =
+            Map.of("content-type", List.of("application/json"));
+
+    private static ForgejoException readFailing(int status, String body) {
+        var http = new ReplayHttpClient().answer(status, JSON, body);
+        return catchThrowableOfType(
+                ForgejoException.class, () -> new ForgejoClient(BASE, http).user(TOKEN));
+    }
+
+    // Prevents a caller from having to read Forgejo's statuses and words to know what happened.
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "401|{\"message\":\"token is required\"}|CREDENTIAL_REFUSED",
+                "403|{\"message\":\"token does not have at least one of required scope(s): [read:user]\"}|CREDENTIAL_REFUSED",
+                "403|{\"message\":\"this pull request is locked\"}|REFUSED",
+                "404|{\"message\":\"The target couldn't be found.\"}|NOT_FOUND",
+                "422|{\"message\":\"Validation failed\"}|REFUSED",
+                "500|{\"message\":\"Internal Server Error\"}|UNAVAILABLE",
+                "200|not json|MALFORMED"
+            })
+    void aReadsFailureIsJudgedByItsAnswer(int status, String body, FailureKind kind) {
+        assertThat(readFailing(status, body).kind())
+                .as("a read answered %s means %s", status, kind)
+                .isEqualTo(kind);
+    }
+
+    // Prevents a caller from waiting without a time when Forgejo limits the rate.
+    @Test
+    void aRateLimitIsJudgedAsSuchAndNamesAWait() {
+        var failure = readFailing(429, "{\"message\":\"rate limited\"}");
+
+        assertThat(failure.kind()).as("a 429 limits the rate").isEqualTo(FailureKind.RATE_LIMITED);
+        assertThat(failure.delay()).as("a rate limit always names a wait").isNotNull();
+    }
+
+    // Prevents a write Forgejo may have taken from being repeated.
+    @Test
+    void aWriteWithoutARefusalHasAnUnknownOutcome() {
+        var http =
+                new ReplayHttpClient().answer(500, JSON, "{\"message\":\"Internal Server Error\"}");
+
+        var failure =
+                catchThrowableOfType(
+                        ForgejoException.class,
+                        () -> new ForgejoClient(BASE, http).deleteIssueComment(TOKEN, "o", "r", 1));
+
+        assertThat(failure.kind())
+                .as("a delete answered 500 may have been taken")
+                .isEqualTo(FailureKind.WRITE_OUTCOME_UNKNOWN);
+    }
+
+    // Prevents a broken token from leaving the machine or reading as a programming error.
+    @Test
+    void aMalformedTokenIsARefusedCredentialAndNothingIsSent() {
+        var http = new ReplayHttpClient();
+
+        var failure =
+                catchThrowableOfType(
+                        ForgejoException.class,
+                        () -> new ForgejoClient(BASE, http).user("bad token"));
+
+        assertThat(failure.kind())
+                .as("a token with a space is refused")
+                .isEqualTo(FailureKind.CREDENTIAL_REFUSED);
+        assertThat(http.requests).as("nothing reaches Forgejo").isEmpty();
+    }
+
+    // Prevents a caller's fake from throwing a failure the real client could not.
+    @ParameterizedTest
+    @EnumSource(FailureKind.class)
+    void aFailureMadeForAKindHasThatKind(FailureKind kind) {
+        var failure = ForgejoException.of(kind, "said", null);
+
+        assertThat(failure.kind()).as("of(%s) gives that kind back", kind).isEqualTo(kind);
+        assertThat(failure.delay() != null)
+                .as("only a rate limit names a wait")
+                .isEqualTo(kind == FailureKind.RATE_LIMITED);
+    }
+
+    // Prevents a log's tail from starting inside a character.
+    @Test
+    void aLogsLastBytesStartAtAWholeCharacter() {
+        var log = new JobLog("ab€cd", false);
+
+        assertThat(log.last(4))
+                .as("the euro sign does not fit in four bytes with two letters")
+                .isEqualTo(new JobLog("cd", true));
+        assertThat(log.last(100)).as("a short log stays whole").isSameAs(log);
+    }
+
+    // Prevents a run beyond the most from being taken as absent.
+    @Test
+    void aListingSaysWhetherItWasReadWhole() {
+        assertThat(Listing.read(2, (page, size) -> new Page<>(List.of(1, 2, 3), true)))
+                .as("more than the most is cut")
+                .isEqualTo(new Listing<>(List.of(1, 2), false));
+        assertThat(Listing.read(5, (page, size) -> new Page<>(List.of(1), false)))
+                .as("a last page ends the list")
+                .isEqualTo(new Listing<>(List.of(1), true));
+    }
+
+    // Prevents one call from outliving the budget its caller keeps across several.
+    @Test
+    void aDeadlineCutsEachRequestsTimeoutAndSendsNothingOnceItPassed() {
+        var http = new ReplayHttpClient().answer(200, JSON, "{\"login\":\"x\",\"id\":1}");
+        var client = new ForgejoClient(BASE, http);
+
+        var late =
+                catchThrowableOfType(
+                        ForgejoException.class,
+                        () -> client.within(Instant.now().minusSeconds(1)).user(TOKEN));
+        assertThat(late.kind())
+                .as("a passed deadline sends nothing")
+                .isEqualTo(FailureKind.UNAVAILABLE);
+        assertThat(http.requests).as("nothing went out after the deadline").isEmpty();
+
+        client.within(Instant.now().plusSeconds(5)).user(TOKEN);
+        assertThat(http.requests.getFirst().timeout().orElseThrow())
+                .as("the request's timeout is cut to the time left")
+                .isLessThanOrEqualTo(Duration.ofSeconds(5));
+    }
+
+    // Prevents a caller from doing URL arithmetic on what Porelo hands it.
+    @Test
+    void aClientIsBuiltFromAWebOrAnApiAddress() {
+        var http = new ReplayHttpClient();
+        var web = URI.create("https://example.org/forgejo/");
+
+        assertThat(ForgejoClient.forWeb(URI.create("https://example.org/forgejo"), http).webRoot())
+                .as("the web root keeps its path")
+                .isEqualTo(web);
+        assertThat(ForgejoClient.forApi(BASE, http).webRoot())
+                .as("the API lies at api/v1 below the web root")
+                .isEqualTo(web);
+        assertThat(ForgejoClient.forWeb(web, http).authorizeEndpoint())
+                .as("sign-in lies below the web root")
+                .isEqualTo(URI.create("https://example.org/forgejo/login/oauth/authorize"));
+        assertThat(ForgejoClient.forWeb(web, http).accessTokenEndpoint())
+                .as("the token endpoint lies below the web root")
+                .isEqualTo(URI.create("https://example.org/forgejo/login/oauth/access_token"));
+    }
+
+    // Prevents credentials or extra parts of an address from reaching a request.
+    @ParameterizedTest
+    @CsvSource({
+        "https://user:secret@example.org/api/v1/",
+        "https://example.org/api/v1/?a=b",
+        "https://example.org/api/v1/#part",
+        "ftp://example.org/api/v1/"
+    })
+    void anAddressWithMoreThanAHostAndPathIsRefused(String address) {
+        var http = new ReplayHttpClient();
+
+        assertThatExceptionOfType(IllegalArgumentException.class)
+                .as("%s is no API address", address)
+                .isThrownBy(() -> ForgejoClient.forApi(URI.create(address), http));
+        assertThatExceptionOfType(IllegalArgumentException.class)
+                .as("%s is no web address", address)
+                .isThrownBy(
+                        () ->
+                                ForgejoClient.forWeb(
+                                        URI.create(address.replace("api/v1/", "")), http));
+    }
+
+    // Prevents an empty page that says more follows from being taken for the list's end.
+    @Test
+    void anEmptyPageThatSaysMoreFollowsLeavesTheListUnread() {
+        assertThat(Listing.read(5, (page, size) -> new Page<>(List.<Integer>of(), true)).whole())
+                .as("Forgejo said more follows")
+                .isFalse();
+    }
+
+    // Prevents a later deadline from lengthening the budget an earlier one set.
+    @Test
+    void aSecondDeadlineNeverExtendsTheFirst() {
+        var http = new ReplayHttpClient();
+
+        var late =
+                catchThrowableOfType(
+                        ForgejoException.class,
+                        () ->
+                                new ForgejoClient(BASE, http)
+                                        .within(Instant.now().minusSeconds(1))
+                                        .within(Instant.now().plusSeconds(60))
+                                        .user(TOKEN));
+
+        assertThat(late.kind()).as("the earlier deadline holds").isEqualTo(FailureKind.UNAVAILABLE);
+        assertThat(http.requests).as("nothing went out").isEmpty();
+    }
+
+    // Prevents a negative tail from being found only after the whole log was read.
+    @Test
+    void aNegativeTailIsRefusedBeforeAnythingIsSent() {
+        var http = new ReplayHttpClient();
+
+        assertThatExceptionOfType(IllegalArgumentException.class)
+                .as("a tail cannot be negative")
+                .isThrownBy(() -> new ForgejoClient(BASE, http).jobLogs(TOKEN, "o", "r", 1, -1));
+        assertThat(http.requests).as("nothing reaches Forgejo").isEmpty();
+    }
+}

@@ -32,8 +32,13 @@ import org.fuin.porelo.forge.github.model.*;
 import org.jspecify.annotations.Nullable;
 
 /** Synchronous GitHub API calls. The caller owns the transport and supplies a token per call. */
-public final class GitHubClient {
+public final class GitHubClient implements GitHub {
     static final URI WEB = URI.create("https://github.com/");
+
+    /** The keyword anywhere in a GraphQL document, which makes the whole document a write. */
+    private static final Pattern MUTATION =
+            Pattern.compile("(?<![A-Za-z0-9_])mutation(?![A-Za-z0-9_])");
+
     private static final Pattern NEXT_LINK =
             Pattern.compile("rel=\"?next\"?(\\s|;|,|$)", Pattern.CASE_INSENSITIVE);
     private static final Pattern LINK = Pattern.compile("<([^>]*)>([^,<]*)");
@@ -59,6 +64,7 @@ public final class GitHubClient {
     private final ObjectMapper json;
     private final Duration requestTimeout;
     private final Duration rateLimitDelay;
+    private final @Nullable Instant deadline;
 
     /** Creates a lenient reader with an API base such as {@code https://api.github.com/}. */
     public GitHubClient(URI base, HttpClient http) {
@@ -104,6 +110,119 @@ public final class GitHubClient {
             throw new IllegalArgumentException("The HTTP client must use Redirect.NEVER");
         }
         json = GitHubJson.mapper(strictness);
+        deadline = null;
+    }
+
+    private GitHubClient(GitHubClient from, Instant deadline) {
+        base = from.base;
+        web = from.web;
+        http = from.http;
+        json = from.json;
+        requestTimeout = from.requestTimeout;
+        rateLimitDelay = from.rateLimitDelay;
+        this.deadline = deadline;
+    }
+
+    /**
+     * Returns a client whose every request ends by the deadline, or by this client's own when that
+     * is earlier: each request's timeout is cut to the time left, and a request once the deadline
+     * passed is not sent.
+     */
+    public GitHubClient within(Instant deadline) {
+        Objects.requireNonNull(deadline, "deadline");
+        return new GitHubClient(
+                this,
+                this.deadline != null && this.deadline.isBefore(deadline)
+                        ? this.deadline
+                        : deadline);
+    }
+
+    /** The timeout of the next request: the configured one, cut to the deadline's time left. */
+    private Duration timeout() {
+        if (deadline == null) {
+            return requestTimeout;
+        }
+        Duration left = Duration.between(Instant.now(), deadline);
+        if (left.isNegative() || left.isZero()) {
+            throw new GitHubException(0, "GitHub request not sent: the call's deadline passed");
+        }
+        return left.compareTo(requestTimeout) < 0 ? left : requestTimeout;
+    }
+
+    /**
+     * Creates a lenient client from the instance's web address, such as {@code https://github.com/}
+     * or a GitHub Enterprise Server's root, deriving the API base: {@code https://api.github.com/}
+     * for github.com, {@code <root>api/v3/} otherwise. An address with credentials, a query or a
+     * fragment is refused; the transport must never follow redirects automatically.
+     */
+    public static GitHubClient forWeb(URI web, HttpClient http) {
+        URI root = webRoot(web);
+        return new GitHubClient(apiOf(root, "api/v3/"), root, http, Strictness.LENIENT);
+    }
+
+    /** The API base of a web root: github.com's own host, or a path below an Enterprise root. */
+    static URI apiOf(URI root, String enterprisePath) {
+        return "github.com".equalsIgnoreCase(root.getHost()) && root.getRawPath().equals("/")
+                ? URI.create("https://api.github.com/")
+                : root.resolve(enterprisePath);
+    }
+
+    /** Checks a web address and gives it with one trailing slash. */
+    static URI webRoot(URI web) {
+        String scheme = web.getScheme();
+        if (!web.isAbsolute()
+                || !("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme))
+                || web.getHost() == null
+                || web.getRawUserInfo() != null
+                || web.getRawQuery() != null
+                || web.getRawFragment() != null) {
+            throw new IllegalArgumentException(
+                    "The web address must be http(s) with a host and no credentials, query or"
+                            + " fragment");
+        }
+        return URI.create(web.toASCIIString().replaceAll("/+$", "") + "/");
+    }
+
+    /**
+     * Creates a lenient client from an API address, {@code https://api.github.com/} or an
+     * Enterprise Server's {@code <root>api/v3/}, deriving the web root from it; any other address,
+     * or one with credentials, a query or a fragment, is refused.
+     */
+    public static GitHubClient forApi(URI api, HttpClient http) {
+        URI base = webRoot(api);
+        URI web;
+        if ("api.github.com".equalsIgnoreCase(base.getHost()) && base.getRawPath().equals("/")) {
+            web = WEB;
+        } else if (base.getRawPath().endsWith("/api/v3/")) {
+            web = base.resolve("../../");
+        } else {
+            throw new IllegalArgumentException(
+                    "A GitHub API address is https://api.github.com/ or <root>api/v3/");
+        }
+        return new GitHubClient(base, web, http, Strictness.LENIENT);
+    }
+
+    @Override
+    public URI webRoot() {
+        return web;
+    }
+
+    @Override
+    public URI deviceCodeEndpoint() {
+        return web.resolve("login/device/code");
+    }
+
+    @Override
+    public URI accessTokenEndpoint() {
+        return web.resolve("login/oauth/access_token");
+    }
+
+    @Override
+    public JobLog jobLogs(String token, String owner, String repo, long jobId, int tailBytes) {
+        if (tailBytes < 0) {
+            throw new IllegalArgumentException("The tail must not be negative");
+        }
+        return jobLogs(token, owner, repo, jobId).last(tailBytes);
     }
 
     private static Duration requirePositive(Duration duration, String name) {
@@ -501,7 +620,7 @@ public final class GitHubClient {
             bytes =
                     http.send(
                                     HttpRequest.newBuilder(uri)
-                                            .timeout(requestTimeout)
+                                            .timeout(timeout())
                                             .header("Accept", "text/plain")
                                             .GET()
                                             .build(),
@@ -1179,7 +1298,9 @@ public final class GitHubClient {
             return GitHubJson.convert(
                     json, envelope, json.constructType(type), answer.credentials());
         } catch (GitHubException undecodable) {
-            throw answered(answer.status(), undecodable, answer.rateLimit(), answer.requestId());
+            throw answered(answer.status(), undecodable, answer.rateLimit(), answer.requestId())
+                    .malformed()
+                    .onWrite(answer.write());
         }
     }
 
@@ -1210,7 +1331,8 @@ public final class GitHubClient {
                 RateLimit.read(answer.headers(), Instant.now()),
                 GitHubWords.requestId(answer.headers(), credentials),
                 credentials,
-                rateLimitDelay);
+                rateLimitDelay,
+                writes("POST", body));
     }
 
     /**
@@ -1223,7 +1345,8 @@ public final class GitHubClient {
             @Nullable RateLimit rateLimit,
             @Nullable String requestId,
             List<String> credentials,
-            Duration rateLimitDelay) {
+            Duration rateLimitDelay,
+            boolean write) {
         /** Keeps the credentials from changing. */
         GraphQlAnswer {
             credentials = List.copyOf(credentials);
@@ -1410,8 +1533,34 @@ public final class GitHubClient {
         return false;
     }
 
-    /** Calls the API; a null token sends none. */
+    /** Calls the API; a null token sends none. A failure says whether the call was a write. */
     private <T> Answered<T> exchange(
+            @Nullable String token,
+            String method,
+            String path,
+            @Nullable Object body,
+            JavaType type) {
+        try {
+            return exchangeOnce(token, method, path, body, type);
+        } catch (GitHubException failure) {
+            throw failure.onWrite(writes(method, body));
+        }
+    }
+
+    /**
+     * Whether a call may change something at GitHub: every method but GET and HEAD, except a
+     * GraphQL query, which only reads.
+     */
+    static boolean writes(String method, @Nullable Object body) {
+        if (method.equals("GET") || method.equals("HEAD")) {
+            return false;
+        }
+        return !(body instanceof java.util.Map<?, ?> map
+                && map.get("query") instanceof String query
+                && !MUTATION.matcher(query).find());
+    }
+
+    private <T> Answered<T> exchangeOnce(
             @Nullable String token,
             String method,
             String path,
@@ -1433,10 +1582,11 @@ public final class GitHubClient {
             return new Answered<>(value, response.statusCode(), response.headers());
         } catch (GitHubException undecodable) {
             throw answered(
-                    response.statusCode(),
-                    undecodable,
-                    RateLimit.read(response.headers(), Instant.now()),
-                    GitHubWords.requestId(response.headers(), credentials));
+                            response.statusCode(),
+                            undecodable,
+                            RateLimit.read(response.headers(), Instant.now()),
+                            GitHubWords.requestId(response.headers(), credentials))
+                    .malformed();
         }
     }
 
@@ -1476,16 +1626,20 @@ public final class GitHubClient {
 
     private void delete(String token, String path) {
         Objects.requireNonNull(token, "token");
-        HttpResponse<String> response =
-                send(
-                        token,
-                        "DELETE",
-                        base.resolve(path),
-                        null,
-                        true,
-                        BoundedAnswer.json(rateLimitDelay),
-                        null);
-        check(response, List.of(token));
+        try {
+            HttpResponse<String> response =
+                    send(
+                            token,
+                            "DELETE",
+                            base.resolve(path),
+                            null,
+                            true,
+                            BoundedAnswer.json(rateLimitDelay),
+                            null);
+            check(response, List.of(token));
+        } catch (GitHubException failure) {
+            throw failure.onWrite(true);
+        }
     }
 
     private HttpResponse<String> send(
@@ -1497,7 +1651,7 @@ public final class GitHubClient {
             BoundedAnswer answer,
             @Nullable String ifNoneMatch) {
         if (token != null && (token.isBlank() || token.chars().anyMatch(c -> c < 33 || c > 126))) {
-            throw new IllegalArgumentException("Invalid access token");
+            throw GitHubException.malformedToken();
         }
         // A tag holding a line break would add a header of its own to the request.
         if (ifNoneMatch != null && !ENTITY_TAG.matcher(ifNoneMatch).matches()) {
@@ -1507,7 +1661,7 @@ public final class GitHubClient {
         try {
             HttpRequest.Builder request =
                     HttpRequest.newBuilder(uri)
-                            .timeout(requestTimeout)
+                            .timeout(timeout())
                             .header("Accept", "application/vnd.github+json")
                             .header("X-GitHub-Api-Version", "2026-03-10");
             if (token != null && authenticate && sameOrigin(base, uri)) {
@@ -1533,11 +1687,11 @@ public final class GitHubClient {
         } catch (IOException | IllegalArgumentException ex) {
             // A transport may fail the exchange once the answer stops reading; its verdict stands.
             GitHubException exceeded = answer.exceeded();
-            throw exceeded != null ? exceeded : failed(ex);
+            throw exceeded != null ? exceeded.malformed() : failed(ex);
         }
         GitHubException exceeded = answer.exceeded();
         if (exceeded != null) {
-            throw exceeded;
+            throw exceeded.malformed();
         }
         return response;
     }
