@@ -153,7 +153,8 @@ tests.
   `forApi` its API address (`https://api.github.com/` or `<root>api/v3/`); each refuses credentials, a query or a
   fragment. `webRoot()`, `deviceCodeEndpoint()` and `accessTokenEndpoint()` follow from it.
 - `GitHubException.kind()` says what a failure means: `CREDENTIAL_REFUSED`, `NOT_FOUND`, `RATE_LIMITED`,
-  `WRITE_OUTCOME_UNKNOWN` (a write, a GraphQL mutation among them, sent without a usable answer: never repeated),
+  `WRITE_OUTCOME_UNKNOWN` (a write, a GraphQL mutation among them, sent without a usable answer, or a mutation
+  answered with data beside its errors, which may have been applied in part: never repeated),
   `REFUSED`, `MALFORMED` or `UNAVAILABLE`. A malformed token is refused before anything is sent.
   `GitHubException.of(kind, message, delay)` makes the failure a fake throws for a chosen kind, and
   `GitHubException.refused(status, message)` the one GitHub's answer with that status and message would give.

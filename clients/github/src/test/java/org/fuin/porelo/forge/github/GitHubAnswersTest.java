@@ -798,6 +798,66 @@ class GitHubAnswersTest {
         assertThat(refused.forgeErrorTypes()).containsExactly("FORBIDDEN", "NOT_FOUND");
     }
 
+    private static final String RESOLVE_MUTATION =
+            "mutation { resolveReviewThread(input: {threadId: \"t\"}) { thread { id } } }";
+
+    private static GitHubException graphQlRefused(String query, String body) {
+        var http = new ChunkedTransport(200, Map.of(), body);
+        var thrown =
+                catchThrowableOfType(
+                        GitHubException.class,
+                        () ->
+                                new GitHubClient(BASE, http)
+                                        .graphQl(TOKEN, Map.of("query", query), Object.class));
+        assertThat(thrown).as("GraphQL errors are a failure").isNotNull();
+        return thrown;
+    }
+
+    // Prevents a mutation GitHub may have applied beside its errors from being taken as refused.
+    @Test
+    void aMutationAnsweredWithDataBesideErrorsMayHaveBeenApplied() {
+        var refused =
+                graphQlRefused(
+                        RESOLVE_MUTATION,
+                        "{\"data\":{\"resolveReviewThread\":{\"thread\":{\"id\":\"t\"}}},"
+                                + "\"errors\":[{\"type\":\"FORBIDDEN\","
+                                + "\"path\":[\"resolveReviewThread\"],\"message\":\"refused\"}]}");
+
+        assertThat(refused.kind()).isEqualTo(FailureKind.WRITE_OUTCOME_UNKNOWN);
+        assertThat(refused.forgeErrorTypes()).containsExactly("FORBIDDEN");
+    }
+
+    // Prevents a mutation that answered nothing beside its errors from losing its refusal.
+    @Test
+    void aMutationAnsweredWithoutDataKeepsItsErrorsKind() {
+        for (String data :
+                List.of("", "\"data\":null,", "\"data\":{\"resolveReviewThread\":null},")) {
+            var refused =
+                    graphQlRefused(
+                            RESOLVE_MUTATION,
+                            "{"
+                                    + data
+                                    + "\"errors\":[{\"type\":\"FORBIDDEN\","
+                                    + "\"message\":\"refused\"}]}");
+
+            assertThat(refused.kind())
+                    .as("data %s", data)
+                    .isEqualTo(FailureKind.CREDENTIAL_REFUSED);
+        }
+    }
+
+    // Prevents a read answered with data beside its errors from being taken as a write.
+    @Test
+    void aQueryAnsweredWithDataBesideErrorsKeepsItsErrorsKind() {
+        var refused =
+                graphQlRefused(
+                        "query { viewer { login } }",
+                        "{\"data\":{\"viewer\":{\"login\":\"someone\"}},"
+                                + "\"errors\":[{\"type\":\"FORBIDDEN\",\"message\":\"refused\"}]}");
+
+        assertThat(refused.kind()).isEqualTo(FailureKind.CREDENTIAL_REFUSED);
+    }
+
     // Prevents a caller's mapping of a refused resolve from resting on a guess of GitHub's answer.
     @Test
     void aRefusedResolveIsAnsweredAsRecorded() throws Exception {

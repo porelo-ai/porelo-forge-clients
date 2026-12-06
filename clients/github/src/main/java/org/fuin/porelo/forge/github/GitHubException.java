@@ -24,6 +24,7 @@ public final class GitHubException extends RuntimeException {
     private final GitHubWords words;
     private boolean credentialRefused;
     private boolean write;
+    private boolean mayHaveApplied;
     private boolean malformed;
 
     GitHubException(int status, String message) {
@@ -174,6 +175,15 @@ public final class GitHubException extends RuntimeException {
         return failure;
     }
 
+    /**
+     * Records that a GraphQL mutation answered data beside its errors, so it may have been applied
+     * in part.
+     */
+    GitHubException mayHaveApplied() {
+        this.mayHaveApplied = true;
+        return this;
+    }
+
     /** Records whether the failed call was a write, which its kind depends on. */
     GitHubException onWrite(boolean write) {
         this.write |= write;
@@ -184,11 +194,14 @@ public final class GitHubException extends RuntimeException {
      * Returns what the failure means for the caller. A query or mutation GitHub refuses in an
      * answer of 2xx is judged by its errors' words and types; a write that may have been taken - no
      * answer, an unreadable 2xx or a server error - is {@link FailureKind#WRITE_OUTCOME_UNKNOWN}
-     * before anything else.
+     * before anything else, as is a GraphQL mutation answered with data beside its errors.
      */
     public FailureKind kind() {
         if (credentialRefused) {
             return FailureKind.CREDENTIAL_REFUSED;
+        }
+        if (mayHaveApplied) {
+            return FailureKind.WRITE_OUTCOME_UNKNOWN;
         }
         boolean refusedInWords =
                 delivery == Delivery.ANSWERED && status / 100 == 2 && words.message() != null;

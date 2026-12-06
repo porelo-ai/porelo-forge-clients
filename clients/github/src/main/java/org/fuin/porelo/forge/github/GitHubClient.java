@@ -1602,6 +1602,19 @@ public final class GitHubClient implements GitHub {
         }
 
         private GitHubException failure(String message, GitHubWords words) {
+            var failure = failureOnly(message, words);
+            return write && answeredData() ? failure.mayHaveApplied() : failure;
+        }
+
+        /** Whether the answer's data holds any field that is not null. */
+        private boolean answeredData() {
+            for (JsonNode field : envelope.path("data")) {
+                if (!field.isNull() && !field.isMissingNode()) return true;
+            }
+            return false;
+        }
+
+        private GitHubException failureOnly(String message, GitHubWords words) {
             return new GitHubException(
                     status,
                     message,

@@ -1,0 +1,2 @@
+title: A GraphQL mutation GitHub answers with data beside its errors is WRITE_OUTCOME_UNKNOWN, since it may have been applied in part; one answered with no data keeps the kind its errors give.
+type: changed
