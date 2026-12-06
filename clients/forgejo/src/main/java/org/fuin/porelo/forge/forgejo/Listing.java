@@ -12,8 +12,11 @@ import java.util.function.BiFunction;
  * @param whole whether no entry was left unread
  */
 public record Listing<T>(List<T> items, boolean whole) {
-    /** The most entries one page asks for. */
-    public static final int PAGE = 100;
+    /**
+     * The most entries one page asks for: Forgejo's default maximum, so no page is cut short at the
+     * forge's own limit.
+     */
+    public static final int PAGE = 50;
 
     /** Keeps the entries from changing. */
     public Listing {

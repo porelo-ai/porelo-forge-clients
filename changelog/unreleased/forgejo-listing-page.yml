@@ -1,0 +1,2 @@
+title: Forgejo's Listing, and with it runsUpTo, asks pages of at most 50, Forgejo's default maximum, in place of 100.
+type: changed

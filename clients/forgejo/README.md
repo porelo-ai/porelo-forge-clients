@@ -114,9 +114,9 @@ implements, and mocks it in its tests.
   Forgejo's answer with that status and message would give.
 - `within(Instant)` gives the same calls ending by that instant, so one budget covers several calls, and
   `withMostAnswerBytes(int)` the same calls with a smaller bound on a successful answer.
-- `runsUpTo` reads up to a most and says whether the list was read whole; `jobLogs(..., tailBytes)` keeps a log's
-  last bytes from a whole character. A branch name's slash-separated parts are each one path segment, as Forgejo
-  routes `porelo/t`.
+- `runsUpTo` reads up to a most, in pages of 50, and says whether the list was read whole; `jobLogs(...,
+  tailBytes)` keeps a log's last bytes from a whole character. A branch name's slash-separated parts are each one path
+  segment, as Forgejo routes `porelo/t`.
 - The tests replay the build and review cases recorded for Porelo's adapters, under
   `src/test/resources/recordings/cases/`, through these calls.
 

@@ -113,6 +113,28 @@ class ForgejoInterfaceTest {
         assertThat(log.last(100)).as("a short log stays whole").isSameAs(log);
     }
 
+    // Prevents a page larger than Forgejo answers from ending a list at Forgejo's own maximum.
+    @Test
+    void aListingAsksPagesForgejoAnswersWhole() {
+        var asked = new java.util.ArrayList<List<Integer>>();
+
+        var listing =
+                Listing.read(
+                        120,
+                        (page, size) -> {
+                            asked.add(List.of(page, size));
+                            return new Page<>(
+                                    java.util.Collections.nCopies(page < 3 ? size : 20, page),
+                                    page < 3);
+                        });
+
+        assertThat(asked)
+                .as("pages of at most 50, Forgejo's default maximum")
+                .containsExactly(List.of(1, 50), List.of(2, 50), List.of(3, 50));
+        assertThat(listing.whole()).isTrue();
+        assertThat(listing.items()).hasSize(120);
+    }
+
     // Prevents a run beyond the most from being taken as absent.
     @Test
     void aListingSaysWhetherItWasReadWhole() {
