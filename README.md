@@ -10,7 +10,9 @@ without writing the web requests itself.
 - **One library per forge**: GitHub and Forgejo.
 - **Pull requests, reviews and checks**: read a pull request, write a review with its comments, report a check's
   result, read who an account is.
-- **Only what a code review and a build need**, never a forge's whole interface.
+- **Issues and boards on GitHub**: issues with their comments, labels, fields, sub-issues and blockers, and an
+  organization's project board.
+- **Only what Porelo's code review, build and planning need**, never a forge's whole interface.
 - **For any Java program**: Porelo's adapters use them; any other program may too.
 
 Listing a repository's open pull requests on GitHub:
