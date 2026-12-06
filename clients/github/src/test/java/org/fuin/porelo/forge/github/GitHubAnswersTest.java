@@ -779,6 +779,84 @@ class GitHubAnswersTest {
                 .isEqualTo("A".repeat(64));
     }
 
+    // Prevents a caller from parsing worded details to learn what kind of refusal GitHub answered.
+    @Test
+    void aGraphQlFailureNamesEachErrorsType() {
+        var refused =
+                graphQlRefused(
+                        Map.of(),
+                        "{\"data\":{\"resolveReviewThread\":null},\"errors\":["
+                                + "{\"type\":\"FORBIDDEN\",\"path\":[\"resolveReviewThread\"],"
+                                + "\"message\":\"Resource not accessible by integration\"},"
+                                + "{\"type\":\"NOT_FOUND\",\"path\":[\"node\"],"
+                                + "\"message\":\"Could not resolve to a node\"}"
+                                + "]}");
+
+        assertThat(refused.forgeErrorTypes()).containsExactly("FORBIDDEN", "NOT_FOUND");
+    }
+
+    // Prevents a caller's mapping of a refused resolve from resting on a guess of GitHub's answer.
+    @Test
+    void aRefusedResolveIsAnsweredAsRecorded() throws Exception {
+        var name = GitHubOperations.resolveReviewThreadRefused.name();
+        var recording = GitHubRecordingTest.recording(name);
+        var thread = recording.path("context").path("thread").asText();
+        var answer =
+                new com.fasterxml.jackson.databind.ObjectMapper()
+                        .readTree(recording.path("body").asText());
+        var types = new java.util.ArrayList<String>();
+        answer.path("errors").forEach(error -> types.add(error.path("type").asText()));
+        var http = new ReplayHttpClient().recording(name);
+
+        var refused =
+                org.assertj.core.api.Assertions.catchThrowableOfType(
+                        GitHubException.class,
+                        () ->
+                                new GitHubGraphQl(GitHubRecordingTest.BASE, http, Strictness.STRICT)
+                                        .resolveReviewThread(GitHubRecordingTest.TOKEN, thread));
+
+        assertThat(refused).as("GitHub refused the resolve").isNotNull();
+        assertThat(refused.status()).isEqualTo(recording.path("status").asInt());
+        assertThat(refused.delivery()).isEqualTo(Delivery.ANSWERED);
+        assertThat(refused.forgeErrorTypes()).isNotEmpty().isEqualTo(types);
+        assertThat(refused.forgeMessage())
+                .as("GitHub's own words")
+                .isEqualTo(answer.path("errors").path(0).path("message").asText());
+    }
+
+    // Prevents a type that is not a plain word, a credential among them, from reaching a caller.
+    @Test
+    void aGraphQlErrorTypeThatIsNotAPlainWordIsLeftOut() {
+        var refused =
+                graphQlRefused(
+                        Map.of(),
+                        "{\"errors\":["
+                                + "{\"type\":\""
+                                + TOKEN
+                                + "\",\"message\":\"odd\"},"
+                                + "{\"type\":\"FORBIDDEN or worse\",\"message\":\"odd\"},"
+                                + "{\"message\":\"untyped\"},"
+                                + "{\"type\":\"FORBIDDEN\",\"message\":\"refused\"}"
+                                + "]}");
+
+        assertThat(refused.forgeErrorTypes()).containsExactly("FORBIDDEN");
+    }
+
+    // Prevents a REST refusal or the client's own failure from claiming GraphQL error types.
+    @Test
+    void aRestFailureNamesNoErrorTypes() {
+        var refused =
+                refused(
+                        403,
+                        Map.of("content-type", List.of("application/json")),
+                        "{\"message\":\"Resource not accessible by integration\",\"errors\":"
+                                + "[{\"code\":\"FORBIDDEN\"}]}");
+
+        assertThat(refused.forgeErrorTypes()).isEmpty();
+        assertThat(GitHubException.of(FailureKind.UNAVAILABLE, "own", null).forgeErrorTypes())
+                .isEmpty();
+    }
+
     // Prevents every GraphQL error but the first from being lost, and the call's request id with
     // them.
     @Test

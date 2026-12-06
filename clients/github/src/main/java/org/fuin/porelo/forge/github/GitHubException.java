@@ -276,6 +276,16 @@ public final class GitHubException extends RuntimeException {
     }
 
     /**
+     * Returns each GraphQL error's {@code type} in GitHub's order, such as {@code FORBIDDEN} or
+     * {@code NOT_FOUND}, keeping only a type that is a plain word of capitals and underscores. It
+     * is GraphQL's alone: empty for a REST failure, for the client's own and for a GraphQL error
+     * without a type.
+     */
+    public List<String> forgeErrorTypes() {
+        return words.errorTypes();
+    }
+
+    /**
      * Returns the answer's {@code X-GitHub-Request-Id}, which GitHub's support can trace, or null
      * when no answer came or it named none that is a plain token.
      */

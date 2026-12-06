@@ -1,0 +1,2 @@
+title: GitHubException.forgeErrorTypes names each GraphQL error's type in GitHub's order, kept only when it is a plain word, and is empty for a REST failure and the client's own.
+type: added

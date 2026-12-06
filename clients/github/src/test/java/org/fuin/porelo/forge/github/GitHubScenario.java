@@ -117,7 +117,8 @@ final class GitHubScenario {
                                 deleteKey,
                                 ownSigningKeys,
                                 addSigningKey,
-                                deleteSigningKey ->
+                                deleteSigningKey,
+                                resolveReviewThreadRefused ->
                                 fixture.keysToken();
                         default -> fixture.userToken();
                     };
@@ -341,6 +342,19 @@ final class GitHubScenario {
                     .as("a full last page says nothing follows")
                     .isFalse();
         switch (result) {
+            case GitHubException refused
+                    when operation == GitHubOperations.resolveReviewThreadRefused -> {
+                assertThat(refused.delivery())
+                        .as("GitHub answered the refused resolve")
+                        .isEqualTo(Delivery.ANSWERED);
+                assertThat(refused.forgeErrorTypes())
+                        .as("the refusal names its error's type")
+                        .isNotEmpty();
+            }
+            case GitHubGraphQl.ResolveResponse resolved
+                    when operation == GitHubOperations.resolveReviewThreadRefused ->
+                    throw new AssertionError(
+                            "GitHub resolved the thread for a token without rights");
             case Page<?> page ->
                     assertThat(page.items())
                             .as("%s must return a seeded item", operation)

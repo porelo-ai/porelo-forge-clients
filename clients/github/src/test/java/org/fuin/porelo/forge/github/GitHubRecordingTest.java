@@ -79,7 +79,8 @@ class GitHubRecordingTest {
                             case reviewThreads -> GitHubGraphQl.REVIEW_THREADS;
                             case reviewThread -> GitHubGraphQl.REVIEW_THREAD;
                             case threadComments -> GitHubGraphQl.THREAD_COMMENTS;
-                            case resolveReviewThread -> GitHubGraphQl.RESOLVE_REVIEW_THREAD;
+                            case resolveReviewThread, resolveReviewThreadRefused ->
+                                    GitHubGraphQl.RESOLVE_REVIEW_THREAD;
                             case unresolveReviewThread -> GitHubGraphQl.UNRESOLVE_REVIEW_THREAD;
                             case mergeCommit, mergeCommitOpen -> GitHubGraphQl.MERGE_COMMIT;
                             default -> throw new AssertionError("Unexpected GraphQL operation");

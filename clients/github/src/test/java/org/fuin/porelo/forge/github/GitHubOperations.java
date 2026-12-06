@@ -52,6 +52,8 @@ enum GitHubOperations {
     permission("GET", "/repos/{owner}/{repo}/collaborators/{username}/permission"),
     reviewThreads("POST", "/graphql"),
     threadComments("POST", "/graphql"),
+    // Resolving the run's thread with a token that holds no right on the repository.
+    resolveReviewThreadRefused("POST", "/graphql"),
     resolveReviewThread("POST", "/graphql"),
     // Between resolving and reopening, so the thread is read with its resolver.
     reviewThread("POST", "/graphql"),
@@ -219,6 +221,13 @@ enum GitHubOperations {
                             token, c.owner(), c.repo(), Math.toIntExact(c.number()), null);
             case threadComments -> graphql.threadComments(token, c.thread(), null);
             case resolveReviewThread -> graphql.resolveReviewThread(token, c.thread());
+            case resolveReviewThreadRefused -> {
+                try {
+                    yield graphql.resolveReviewThread(token, c.thread());
+                } catch (GitHubException refused) {
+                    yield refused;
+                }
+            }
             case unresolveReviewThread -> graphql.unresolveReviewThread(token, c.thread());
             case mergeCommit ->
                     new MergeRead(

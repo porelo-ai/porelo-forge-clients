@@ -10,25 +10,29 @@ import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 /**
- * What GitHub itself said in a failed answer: its request id, its message, each error detail and
- * the page its {@code X-GitHub-SSO} header names, every text scrubbed of the request's credentials.
+ * What GitHub itself said in a failed answer: its request id, its message, each error detail, the
+ * page its {@code X-GitHub-SSO} header names and each GraphQL error's type, every text scrubbed of
+ * the request's credentials.
  */
 record GitHubWords(
         @Nullable String requestId,
         @Nullable String message,
         List<String> details,
-        @Nullable String singleSignOnUrl) {
+        @Nullable String singleSignOnUrl,
+        List<String> errorTypes) {
     /** No answer, or one that said nothing of its own. */
     static final GitHubWords NONE = new GitHubWords(null, null, List.of());
 
     private static final Pattern REQUEST_ID = Pattern.compile("[A-Za-z0-9:-]{1,64}");
     private static final Pattern VISIBLE_ASCII = Pattern.compile("[\\x21-\\x7E]+");
+    private static final Pattern ERROR_TYPE = Pattern.compile("[A-Z_]{1,64}");
     private static final Pattern SSO_PATH =
             Pattern.compile("/(orgs|enterprises)/[A-Za-z0-9._-]+/sso");
 
-    /** Keeps the details from changing. */
+    /** Keeps the details and types from changing. */
     GitHubWords {
         details = List.copyOf(details);
+        errorTypes = List.copyOf(errorTypes);
     }
 
     /** Names whether a single sign-on page came, never the page, which is a one-time request. */
@@ -42,12 +46,23 @@ record GitHubWords(
                 + details
                 + ", singleSignOnUrl="
                 + (singleSignOnUrl == null ? "none" : "given")
+                + ", errorTypes="
+                + errorTypes
                 + "]";
     }
 
     /** Words without a single sign-on page, as a GraphQL answer or the client's own give them. */
     GitHubWords(@Nullable String requestId, @Nullable String message, List<String> details) {
         this(requestId, message, details, null);
+    }
+
+    /** Words without GraphQL error types, as a REST answer gives them. */
+    GitHubWords(
+            @Nullable String requestId,
+            @Nullable String message,
+            List<String> details,
+            @Nullable String singleSignOnUrl) {
+        this(requestId, message, details, singleSignOnUrl, List.of());
     }
 
     /**
@@ -78,19 +93,29 @@ record GitHubWords(
                 singleSignOn);
     }
 
-    /** A GraphQL answer's request id, the named error's message and every error. */
+    /**
+     * A GraphQL answer's request id, the named error's message, every error and each error's type
+     * that is a plain word of capitals, which holds no credential and no free text.
+     */
     static GitHubWords graphQl(
             @Nullable String requestId, JsonNode named, JsonNode errors, List<String> credentials) {
         JsonNode message = named.path("message");
         List<String> details = new ArrayList<>();
+        List<String> types = new ArrayList<>();
         for (JsonNode error : errors) {
             String detail = graphQlDetail(error);
             if (detail != null) details.add(GitHubJson.safe(detail, credentials));
+            JsonNode type = error.path("type");
+            if (type.isTextual() && ERROR_TYPE.matcher(type.asText()).matches()) {
+                types.add(type.asText());
+            }
         }
         return new GitHubWords(
                 requestId,
                 said(message) ? GitHubJson.safe(message.asText(), credentials) : null,
-                details);
+                details,
+                null,
+                types);
     }
 
     /**
