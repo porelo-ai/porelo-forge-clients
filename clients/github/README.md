@@ -354,9 +354,10 @@ read and write and may create projects. It makes two issues in `porelo-ai-test/f
 `porelo-ai-test/forge-clients-live-2`, a second repository kept for links across repositories, and a project of its
 own, records each call, and deletes the project at the end and on interrupt. Deleting an issue takes the repository's
 administrator, so the run closes its five issues as `not_planned`, and they stay. A setup step is tried up to four
-times while GitHub answers it unavailable or rate-limited, a write that looks before it writes also after a lost
-answer, and the batch's issues are waited for until GitHub resolves them; a recorded request is never tried again, so
-each recording stays one exchange. `exec:java@kept-github-issues` makes
+times while GitHub answers it unavailable or rate-limited, a write whose repeat changes nothing, or that reads first,
+also after a lost answer; a lost answer to a write that makes an issue or the project fails the run. The batch's issues
+are waited for until GitHub resolves them; a recorded request is never tried again, so each recording stays one
+exchange. `exec:java@kept-github-issues` makes
 the kept issue, its sub-issue, which also blocks it, and the kept project with their values, unless they are there,
 and `exec:java@live-github-issues` reads them strictly, both with the same token.
 

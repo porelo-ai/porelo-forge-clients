@@ -1022,11 +1022,16 @@ final class GitHubIssueScenario implements AutoCloseable {
 
     /** The names of the project's fields. */
     private java.util.Set<String> fieldNames() {
-        var names = new java.util.HashSet<String>();
-        data(
+        return fieldNames(
+                data(
                         "query($p: ID!) { node(id: $p) { ... on ProjectV2 { fields(first: 50) { nodes { ... on ProjectV2FieldCommon { name } } } } } }",
-                        Map.of("p", projectId))
-                .path("node")
+                        Map.of("p", projectId)));
+    }
+
+    /** The field names a project's field read answered. */
+    static java.util.Set<String> fieldNames(JsonNode data) {
+        var names = new java.util.HashSet<String>();
+        data.path("node")
                 .path("fields")
                 .path("nodes")
                 .forEach(field -> names.add(field.path("name").asText()));
@@ -1051,9 +1056,12 @@ final class GitHubIssueScenario implements AutoCloseable {
         for (int attempt = 0; attempt < 15; attempt++) {
             try {
                 JsonNode nodes =
-                        data(
-                                        "query($ids: [ID!]!) { nodes(ids: $ids) { id } }",
-                                        Map.of("ids", List.of(issueA, issueB)))
+                        setupStep(
+                                        "resolve the batch's issues",
+                                        () ->
+                                                data(
+                                                        "query($ids: [ID!]!) { nodes(ids: $ids) { id } }",
+                                                        Map.of("ids", List.of(issueA, issueB))))
                                 .path("nodes");
                 boolean all = nodes.size() == 2;
                 for (JsonNode node : nodes) all &= node.path("id").isTextual();
@@ -1062,8 +1070,7 @@ final class GitHubIssueScenario implements AutoCloseable {
                     return;
                 }
             } catch (GitHubException unresolved) {
-                if (unresolved.kind() != FailureKind.NOT_FOUND
-                        && unresolved.kind() != FailureKind.UNAVAILABLE) throw unresolved;
+                if (unresolved.kind() != FailureKind.NOT_FOUND) throw unresolved;
             }
             Thread.sleep(2000);
         }

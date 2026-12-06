@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -151,6 +152,43 @@ class SetupRetryTest {
         assertThat(reports.getFirst())
                 .contains("make the field", "try 1", "UNAVAILABLE")
                 .doesNotContain(TOKEN);
+    }
+
+    // Prevents a field whose making answered nothing from being made a second time on the next try.
+    @Test
+    void aFieldMadeUnderALostAnswerIsNotMadeAgain() throws Exception {
+        var fields = new java.util.HashSet<String>(Set.of("Title"));
+        var creates = new AtomicInteger();
+        var lost = GitHubException.of(FailureKind.WRITE_OUTCOME_UNKNOWN, "Bad Gateway", null);
+
+        SetupRetry.runChecked(
+                "make the field Kind",
+                () ->
+                        SetupRetry.createUnlessPresent(
+                                "Kind",
+                                () -> Set.copyOf(fields),
+                                () -> {
+                                    fields.add("Kind");
+                                    if (creates.incrementAndGet() == 1) throw lost;
+                                }),
+                waits::add,
+                reports::add);
+
+        assertThat(creates).as("GitHub made the field on the first try").hasValue(1);
+        assertThat(waits).hasSize(1);
+    }
+
+    // Prevents the by-name read from missing a field the project's answer names.
+    @Test
+    void theFieldReadNamesEveryFieldOfTheAnswer() throws Exception {
+        var answer =
+                new ObjectMapper()
+                        .readTree(
+                                """
+                                {"node": {"fields": {"nodes": [{"name": "Title"}, {"name": "Kind"}, {}]}}}
+                                """);
+
+        assertThat(GitHubIssueScenario.fieldNames(answer)).contains("Title", "Kind");
     }
 
     // Prevents a field made under a lost answer from being made twice.
