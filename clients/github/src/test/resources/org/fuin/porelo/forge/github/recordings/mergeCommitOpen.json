@@ -3,10 +3,10 @@
   "status" : 200,
   "headers" : {
     "content-type" : [ "application/json; charset=utf-8" ],
-    "x-github-request-id" : [ "f0b7:27fbd0:46f3ea5:6870e85:6b07d8dd" ],
+    "x-github-request-id" : [ "f185:3ce970:18a4dc5c:237778cf:6b1554fc" ],
     "x-ratelimit-limit" : [ "5000" ],
-    "x-ratelimit-remaining" : [ "4744" ],
-    "x-ratelimit-reset" : [ "1795677188" ]
+    "x-ratelimit-remaining" : [ "4842" ],
+    "x-ratelimit-reset" : [ "1796560715" ]
   },
   "body" : "{\"data\":{\"repository\":{\"pullRequest\":{\"merged\":false,\"mergeCommit\":null}}}}",
   "exchanges" : [ {
@@ -14,41 +14,41 @@
     "status" : 200,
     "headers" : {
       "content-type" : [ "application/json; charset=utf-8" ],
-      "x-github-request-id" : [ "f0b7:27fbd0:46f3ea5:6870e85:6b07d8dd" ],
+      "x-github-request-id" : [ "f185:3ce970:18a4dc5c:237778cf:6b1554fc" ],
       "x-ratelimit-limit" : [ "5000" ],
-      "x-ratelimit-remaining" : [ "4744" ],
-      "x-ratelimit-reset" : [ "1795677188" ]
+      "x-ratelimit-remaining" : [ "4842" ],
+      "x-ratelimit-reset" : [ "1796560715" ]
     },
     "body" : "{\"data\":{\"repository\":{\"pullRequest\":{\"merged\":false,\"mergeCommit\":null}}}}"
   } ],
   "context" : {
     "owner" : "fixture-org",
     "repo" : "fixture-repo",
-    "sha" : "7e1f36e2c1b55a368ea55e29476dab37814a4e10",
-    "number" : 235,
-    "comment" : 4704865305,
-    "check" : 139746562807,
-    "run" : 45772001203,
-    "job" : 139746624477,
+    "sha" : "be194dea531ecd822ed1b205fc4a2ba2aeb2d558",
+    "number" : 513,
+    "comment" : 4816746415,
+    "check" : 146081822045,
+    "run" : 47649435798,
+    "job" : 146081868778,
     "username" : "fixture-user",
-    "ref" : "heads/forge-client-4e3c81f9-b79d-4a83-8873-9f18040e7395",
-    "thread" : "PRRT_kwDOVc0D8868QJCh",
-    "reply" : 4704865476,
-    "issueComment" : 7184977908,
-    "review" : 6069766584,
-    "since" : "2026-11-26T06:59:09Z",
+    "ref" : "heads/forge-client-02fa98bc-c2eb-4c71-9745-b74fece4a8bb",
+    "thread" : "PRRT_kwDOVc0D887ATsiF",
+    "reply" : 4816746479,
+    "issueComment" : 7457392251,
+    "review" : 6210625192,
+    "since" : "2026-12-06T12:28:12Z",
     "base" : "main",
     "keyAccount" : "fixture-reviewer",
-    "key" : 171174170,
-    "signingKey" : 1368289,
-    "merged" : 234
+    "key" : 172278165,
+    "signingKey" : 1399873,
+    "merged" : 512
   },
   "request_body" : {
     "query" : "query MergeCommit($owner: String!, $repo: String!, $number: Int!) {\n  repository(owner: $owner, name: $repo) {\n    pullRequest(number: $number) { merged mergeCommit { oid } }\n  }\n}\n",
     "variables" : {
       "owner" : "fixture-org",
       "repo" : "fixture-repo",
-      "number" : 235
+      "number" : 513
     }
   }
 }

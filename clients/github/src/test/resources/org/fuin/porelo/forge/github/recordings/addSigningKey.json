@@ -3,52 +3,52 @@
   "status" : 201,
   "headers" : {
     "content-type" : [ "application/json; charset=utf-8" ],
-    "etag" : [ "\"2b791d91693c7045d969b5192f69d9cffd3508633b6784e434691ff006fa6271\"" ],
+    "etag" : [ "\"b7f108b418f42285c98992081941ad4a3e4f27d0fa02b7a474ad3c4bee30d79e\"" ],
     "x-accepted-github-permissions" : [ "git_signing_ssh_public_keys=write" ],
-    "x-github-request-id" : [ "f0b7:27fbd0:46ef654:686a093:6b07d8d6" ],
+    "x-github-request-id" : [ "f185:3ce970:18a48d31:23770823:6b1554f5" ],
     "x-ratelimit-limit" : [ "5000" ],
-    "x-ratelimit-remaining" : [ "4969" ],
-    "x-ratelimit-reset" : [ "1795678641" ]
+    "x-ratelimit-remaining" : [ "4165" ],
+    "x-ratelimit-reset" : [ "1796561010" ]
   },
-  "body" : "{\"id\":1368289,\"key\":\"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINLgNtfrfV8tp4vIDiVnpwGrSHCV+rLxyDGvX/frGrF+\",\"title\":\"forge-client-4e3c81f9-b79d-4a83-8873-9f18040e7395\",\"created_at\":\"2026-11-26T07:59:35.194+01:00\"}",
+  "body" : "{\"id\":1399873,\"key\":\"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICKzLWhH0gSZy00XpgL0yxJTGRCJtnIkILM6Z6R3lPA0\",\"title\":\"forge-client-02fa98bc-c2eb-4c71-9745-b74fece4a8bb\",\"created_at\":\"2026-12-06T13:28:37.509+01:00\"}",
   "exchanges" : [ {
     "request_uri" : "/user/ssh_signing_keys",
     "status" : 201,
     "headers" : {
       "content-type" : [ "application/json; charset=utf-8" ],
-      "etag" : [ "\"2b791d91693c7045d969b5192f69d9cffd3508633b6784e434691ff006fa6271\"" ],
+      "etag" : [ "\"b7f108b418f42285c98992081941ad4a3e4f27d0fa02b7a474ad3c4bee30d79e\"" ],
       "x-accepted-github-permissions" : [ "git_signing_ssh_public_keys=write" ],
-      "x-github-request-id" : [ "f0b7:27fbd0:46ef654:686a093:6b07d8d6" ],
+      "x-github-request-id" : [ "f185:3ce970:18a48d31:23770823:6b1554f5" ],
       "x-ratelimit-limit" : [ "5000" ],
-      "x-ratelimit-remaining" : [ "4969" ],
-      "x-ratelimit-reset" : [ "1795678641" ]
+      "x-ratelimit-remaining" : [ "4165" ],
+      "x-ratelimit-reset" : [ "1796561010" ]
     },
-    "body" : "{\"id\":1368289,\"key\":\"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINLgNtfrfV8tp4vIDiVnpwGrSHCV+rLxyDGvX/frGrF+\",\"title\":\"forge-client-4e3c81f9-b79d-4a83-8873-9f18040e7395\",\"created_at\":\"2026-11-26T07:59:35.194+01:00\"}"
+    "body" : "{\"id\":1399873,\"key\":\"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICKzLWhH0gSZy00XpgL0yxJTGRCJtnIkILM6Z6R3lPA0\",\"title\":\"forge-client-02fa98bc-c2eb-4c71-9745-b74fece4a8bb\",\"created_at\":\"2026-12-06T13:28:37.509+01:00\"}"
   } ],
   "context" : {
     "owner" : "fixture-org",
     "repo" : "fixture-repo",
-    "sha" : "7e1f36e2c1b55a368ea55e29476dab37814a4e10",
-    "number" : 235,
-    "comment" : 4704865305,
-    "check" : 139746562807,
-    "run" : 45772001203,
-    "job" : 139746624477,
+    "sha" : "be194dea531ecd822ed1b205fc4a2ba2aeb2d558",
+    "number" : 513,
+    "comment" : 4816746415,
+    "check" : 146081822045,
+    "run" : 47649435798,
+    "job" : 146081868778,
     "username" : "fixture-user",
-    "ref" : "heads/forge-client-4e3c81f9-b79d-4a83-8873-9f18040e7395",
+    "ref" : "heads/forge-client-02fa98bc-c2eb-4c71-9745-b74fece4a8bb",
     "thread" : "pending",
-    "reply" : 4704865476,
-    "issueComment" : 7184977908,
-    "review" : 6069766584,
-    "since" : "2026-11-26T06:59:09Z",
+    "reply" : 4816746479,
+    "issueComment" : 7457392251,
+    "review" : 6210625192,
+    "since" : "2026-12-06T12:28:12Z",
     "base" : "main",
     "keyAccount" : "fixture-reviewer",
-    "key" : 171174170,
+    "key" : 172278165,
     "signingKey" : 0,
-    "merged" : 234
+    "merged" : 512
   },
   "request_body" : {
-    "title" : "forge-client-4e3c81f9-b79d-4a83-8873-9f18040e7395",
-    "key" : "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINLgNtfrfV8tp4vIDiVnpwGrSHCV+rLxyDGvX/frGrF+"
+    "title" : "forge-client-02fa98bc-c2eb-4c71-9745-b74fece4a8bb",
+    "key" : "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICKzLWhH0gSZy00XpgL0yxJTGRCJtnIkILM6Z6R3lPA0"
   }
 }

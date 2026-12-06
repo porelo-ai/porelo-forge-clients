@@ -1,51 +1,51 @@
 {
-  "request_uri" : "/repos/fixture-org/fixture-repo/issues/comments/7184977908",
+  "request_uri" : "/repos/fixture-org/fixture-repo/issues/comments/7457392251",
   "status" : 200,
   "headers" : {
     "content-type" : [ "application/json; charset=utf-8" ],
-    "etag" : [ "\"0ab1f1aff70bc3dd9fd0112cc24a3bb9248544037ecb9af5c06d3f1833229c87\"" ],
+    "etag" : [ "\"502337a69e6466162d562a93be7326fbbc13fac7e93479e61245ae862e160552\"" ],
     "x-accepted-github-permissions" : [ "issues=write; pull_requests=write" ],
-    "x-github-request-id" : [ "f0b7:27fbd0:46e052f:6853bc0:6b07d8bd" ],
+    "x-github-request-id" : [ "f185:3ce970:18a381e8:23758450:6b1554dc" ],
     "x-ratelimit-limit" : [ "5000" ],
-    "x-ratelimit-remaining" : [ "4146" ],
-    "x-ratelimit-reset" : [ "1795677162" ]
+    "x-ratelimit-remaining" : [ "3122" ],
+    "x-ratelimit-reset" : [ "1796560630" ]
   },
-  "body" : "{\"url\":\"https://example.org/repos/fixture-org/fixture-repo/issues/comments/7184977908\",\"html_url\":\"https://host-1.example.org/fixture-org/fixture-repo/pull/235\",\"issue_url\":\"https://example.org/repos/fixture-org/fixture-repo/issues/235\",\"id\":7184977908,\"node_id\":\"IC_kwDOVc0D888AAAABrEIP9A\",\"user\":{\"login\":\"fixture-user\",\"id\":1,\"node_id\":\"FIXTURE_NODE_1\",\"avatar_url\":\"https://host-2.example.org/u/1\",\"gravatar_id\":\"\",\"url\":\"https://example.org/users/fixture-user\",\"html_url\":\"https://host-1.example.org/fixture-user\",\"followers_url\":\"https://example.org/users/fixture-user/followers\",\"following_url\":\"https://example.org/users/fixture-user/following{/other_user}\",\"gists_url\":\"https://example.org/users/fixture-user/gists{/gist_id}\",\"starred_url\":\"https://example.org/users/fixture-user/starred{/owner}{/repo}\",\"subscriptions_url\":\"https://example.org/users/fixture-user/subscriptions\",\"organizations_url\":\"https://example.org/users/fixture-user/orgs\",\"repos_url\":\"https://example.org/users/fixture-user/repos\",\"events_url\":\"https://example.org/users/fixture-user/events{/privacy}\",\"received_events_url\":\"https://example.org/users/fixture-user/received_events\",\"type\":\"User\",\"user_view_type\":\"public\",\"site_admin\":false},\"created_at\":\"2026-11-26T06:59:09Z\",\"updated_at\":\"2026-11-26T06:59:10Z\",\"body\":\"Fixture comment, edited\",\"author_association\":\"MEMBER\",\"reactions\":{\"url\":\"https://example.org/repos/fixture-org/fixture-repo/issues/comments/7184977908/reactions\",\"total_count\":0,\"+1\":0,\"-1\":0,\"laugh\":0,\"hooray\":0,\"confused\":0,\"heart\":0,\"rocket\":0,\"eyes\":0},\"performed_via_github_app\":null,\"minimized\":null}",
+  "body" : "{\"url\":\"https://example.org/repos/fixture-org/fixture-repo/issues/comments/7457392251\",\"html_url\":\"https://host-1.example.org/fixture-org/fixture-repo/pull/513\",\"issue_url\":\"https://example.org/repos/fixture-org/fixture-repo/issues/513\",\"id\":7457392251,\"node_id\":\"IC_kwDOVc0D888AAAABvH7Gew\",\"user\":{\"login\":\"fixture-user\",\"id\":1,\"node_id\":\"FIXTURE_NODE_1\",\"avatar_url\":\"https://host-2.example.org/u/1\",\"gravatar_id\":\"\",\"url\":\"https://example.org/users/fixture-user\",\"html_url\":\"https://host-1.example.org/fixture-user\",\"followers_url\":\"https://example.org/users/fixture-user/followers\",\"following_url\":\"https://example.org/users/fixture-user/following{/other_user}\",\"gists_url\":\"https://example.org/users/fixture-user/gists{/gist_id}\",\"starred_url\":\"https://example.org/users/fixture-user/starred{/owner}{/repo}\",\"subscriptions_url\":\"https://example.org/users/fixture-user/subscriptions\",\"organizations_url\":\"https://example.org/users/fixture-user/orgs\",\"repos_url\":\"https://example.org/users/fixture-user/repos\",\"events_url\":\"https://example.org/users/fixture-user/events{/privacy}\",\"received_events_url\":\"https://example.org/users/fixture-user/received_events\",\"type\":\"User\",\"user_view_type\":\"public\",\"site_admin\":false},\"created_at\":\"2026-12-06T12:28:12Z\",\"updated_at\":\"2026-12-06T12:28:13Z\",\"body\":\"Fixture comment, edited\",\"author_association\":\"MEMBER\",\"reactions\":{\"url\":\"https://example.org/repos/fixture-org/fixture-repo/issues/comments/7457392251/reactions\",\"total_count\":0,\"+1\":0,\"-1\":0,\"laugh\":0,\"hooray\":0,\"confused\":0,\"heart\":0,\"rocket\":0,\"eyes\":0},\"performed_via_github_app\":null,\"minimized\":null}",
   "exchanges" : [ {
-    "request_uri" : "/repos/fixture-org/fixture-repo/issues/comments/7184977908",
+    "request_uri" : "/repos/fixture-org/fixture-repo/issues/comments/7457392251",
     "status" : 200,
     "headers" : {
       "content-type" : [ "application/json; charset=utf-8" ],
-      "etag" : [ "\"0ab1f1aff70bc3dd9fd0112cc24a3bb9248544037ecb9af5c06d3f1833229c87\"" ],
+      "etag" : [ "\"502337a69e6466162d562a93be7326fbbc13fac7e93479e61245ae862e160552\"" ],
       "x-accepted-github-permissions" : [ "issues=write; pull_requests=write" ],
-      "x-github-request-id" : [ "f0b7:27fbd0:46e052f:6853bc0:6b07d8bd" ],
+      "x-github-request-id" : [ "f185:3ce970:18a381e8:23758450:6b1554dc" ],
       "x-ratelimit-limit" : [ "5000" ],
-      "x-ratelimit-remaining" : [ "4146" ],
-      "x-ratelimit-reset" : [ "1795677162" ]
+      "x-ratelimit-remaining" : [ "3122" ],
+      "x-ratelimit-reset" : [ "1796560630" ]
     },
-    "body" : "{\"url\":\"https://example.org/repos/fixture-org/fixture-repo/issues/comments/7184977908\",\"html_url\":\"https://host-1.example.org/fixture-org/fixture-repo/pull/235\",\"issue_url\":\"https://example.org/repos/fixture-org/fixture-repo/issues/235\",\"id\":7184977908,\"node_id\":\"IC_kwDOVc0D888AAAABrEIP9A\",\"user\":{\"login\":\"fixture-user\",\"id\":1,\"node_id\":\"FIXTURE_NODE_1\",\"avatar_url\":\"https://host-2.example.org/u/1\",\"gravatar_id\":\"\",\"url\":\"https://example.org/users/fixture-user\",\"html_url\":\"https://host-1.example.org/fixture-user\",\"followers_url\":\"https://example.org/users/fixture-user/followers\",\"following_url\":\"https://example.org/users/fixture-user/following{/other_user}\",\"gists_url\":\"https://example.org/users/fixture-user/gists{/gist_id}\",\"starred_url\":\"https://example.org/users/fixture-user/starred{/owner}{/repo}\",\"subscriptions_url\":\"https://example.org/users/fixture-user/subscriptions\",\"organizations_url\":\"https://example.org/users/fixture-user/orgs\",\"repos_url\":\"https://example.org/users/fixture-user/repos\",\"events_url\":\"https://example.org/users/fixture-user/events{/privacy}\",\"received_events_url\":\"https://example.org/users/fixture-user/received_events\",\"type\":\"User\",\"user_view_type\":\"public\",\"site_admin\":false},\"created_at\":\"2026-11-26T06:59:09Z\",\"updated_at\":\"2026-11-26T06:59:10Z\",\"body\":\"Fixture comment, edited\",\"author_association\":\"MEMBER\",\"reactions\":{\"url\":\"https://example.org/repos/fixture-org/fixture-repo/issues/comments/7184977908/reactions\",\"total_count\":0,\"+1\":0,\"-1\":0,\"laugh\":0,\"hooray\":0,\"confused\":0,\"heart\":0,\"rocket\":0,\"eyes\":0},\"performed_via_github_app\":null,\"minimized\":null}"
+    "body" : "{\"url\":\"https://example.org/repos/fixture-org/fixture-repo/issues/comments/7457392251\",\"html_url\":\"https://host-1.example.org/fixture-org/fixture-repo/pull/513\",\"issue_url\":\"https://example.org/repos/fixture-org/fixture-repo/issues/513\",\"id\":7457392251,\"node_id\":\"IC_kwDOVc0D888AAAABvH7Gew\",\"user\":{\"login\":\"fixture-user\",\"id\":1,\"node_id\":\"FIXTURE_NODE_1\",\"avatar_url\":\"https://host-2.example.org/u/1\",\"gravatar_id\":\"\",\"url\":\"https://example.org/users/fixture-user\",\"html_url\":\"https://host-1.example.org/fixture-user\",\"followers_url\":\"https://example.org/users/fixture-user/followers\",\"following_url\":\"https://example.org/users/fixture-user/following{/other_user}\",\"gists_url\":\"https://example.org/users/fixture-user/gists{/gist_id}\",\"starred_url\":\"https://example.org/users/fixture-user/starred{/owner}{/repo}\",\"subscriptions_url\":\"https://example.org/users/fixture-user/subscriptions\",\"organizations_url\":\"https://example.org/users/fixture-user/orgs\",\"repos_url\":\"https://example.org/users/fixture-user/repos\",\"events_url\":\"https://example.org/users/fixture-user/events{/privacy}\",\"received_events_url\":\"https://example.org/users/fixture-user/received_events\",\"type\":\"User\",\"user_view_type\":\"public\",\"site_admin\":false},\"created_at\":\"2026-12-06T12:28:12Z\",\"updated_at\":\"2026-12-06T12:28:13Z\",\"body\":\"Fixture comment, edited\",\"author_association\":\"MEMBER\",\"reactions\":{\"url\":\"https://example.org/repos/fixture-org/fixture-repo/issues/comments/7457392251/reactions\",\"total_count\":0,\"+1\":0,\"-1\":0,\"laugh\":0,\"hooray\":0,\"confused\":0,\"heart\":0,\"rocket\":0,\"eyes\":0},\"performed_via_github_app\":null,\"minimized\":null}"
   } ],
   "context" : {
     "owner" : "fixture-org",
     "repo" : "fixture-repo",
-    "sha" : "7e1f36e2c1b55a368ea55e29476dab37814a4e10",
-    "number" : 235,
-    "comment" : 4704865305,
+    "sha" : "be194dea531ecd822ed1b205fc4a2ba2aeb2d558",
+    "number" : 513,
+    "comment" : 4816746415,
     "check" : 0,
     "run" : 0,
     "job" : 0,
     "username" : "fixture-user",
-    "ref" : "heads/forge-client-4e3c81f9-b79d-4a83-8873-9f18040e7395",
+    "ref" : "heads/forge-client-02fa98bc-c2eb-4c71-9745-b74fece4a8bb",
     "thread" : "pending",
-    "reply" : 4704865476,
-    "issueComment" : 7184977908,
-    "review" : 6069766584,
-    "since" : "2026-11-26T06:59:09Z",
+    "reply" : 4816746479,
+    "issueComment" : 7457392251,
+    "review" : 6210625192,
+    "since" : "2026-12-06T12:28:12Z",
     "base" : "main",
     "keyAccount" : "fixture-reviewer",
     "key" : 0,
     "signingKey" : 0,
-    "merged" : 234
+    "merged" : 512
   },
   "request_body" : {
     "body" : "Fixture comment, edited"
