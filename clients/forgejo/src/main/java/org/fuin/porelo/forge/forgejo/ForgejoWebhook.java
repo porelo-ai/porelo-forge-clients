@@ -17,7 +17,12 @@ import org.fuin.porelo.forge.forgejo.model.Repository;
 import org.fuin.porelo.forge.forgejo.model.User;
 import org.jspecify.annotations.Nullable;
 
-/** Authenticates bounded raw webhook bodies before interpreting their event or JSON. */
+/**
+ * Authenticates bounded raw webhook bodies before interpreting their event or JSON.
+ *
+ * <p>An instance is immutable and may serve several threads at once. {@link #read} copies neither
+ * the stream nor the secret it is given, so a caller does not change them while the call runs.
+ */
 public final class ForgejoWebhook {
     private final int maximumBytes;
     private final ObjectMapper json;

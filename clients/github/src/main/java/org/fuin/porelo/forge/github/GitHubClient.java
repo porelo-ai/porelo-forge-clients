@@ -34,7 +34,12 @@ import java.util.regex.Pattern;
 import org.fuin.porelo.forge.github.model.*;
 import org.jspecify.annotations.Nullable;
 
-/** Synchronous GitHub API calls. The caller owns the transport and supplies a token per call. */
+/**
+ * Synchronous GitHub API calls. The caller owns the transport and supplies a token per call.
+ *
+ * <p>An instance is immutable: one may serve several threads at once, as long as the {@code
+ * HttpClient} it was given can, which the JDK's can.
+ */
 public final class GitHubClient implements GitHub {
     static final URI WEB = URI.create("https://github.com/");
 

@@ -17,6 +17,8 @@ GitHubClient github = new GitHubClient(URI.create("https://api.github.com/"), ht
 Page<PullRequestSimple> open = github.pulls(token, "owner", "repo", "open", 1, 50);
 ```
 
+- One `GitHubClient` or `GitHubGraphQl` may serve several threads at once: an instance is immutable, and the JDK's
+  `HttpClient` may be shared too.
 - The base is required. The caller supplies a token per call; requests use Bearer authentication,
   `Accept: application/vnd.github+json` and API version `2026-03-10`.
 - A paged list call takes `page` and `perPage` and returns a `Page` with its `items` and `more`, whether a further

@@ -28,6 +28,9 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Synchronous Forgejo 17 API calls. The caller owns the transport and supplies a token per call.
+ *
+ * <p>An instance is immutable: one may serve several threads at once, as long as the {@code
+ * HttpClient} it was given can, which the JDK's can.
  */
 public final class ForgejoClient implements Forgejo {
     private static final int MAX_PLAIN_KEYS_BYTES = 256 * 1024;

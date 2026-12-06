@@ -18,6 +18,9 @@ ForgejoClient forgejo = new ForgejoClient(URI.create("https://forgejo.example.or
 Page<PullRequest> open = forgejo.pulls(token, "owner", "repo", "open", "newest", 1, 50);
 ```
 
+- One `ForgejoClient` or `ForgejoWebhook` may serve several threads at once: an instance is immutable, and the JDK's
+  `HttpClient` may be shared too; `ForgejoWebhook.read` copies neither the stream nor the secret it is given, so they
+  stay unchanged while it runs.
 - The base is the API's, such as `https://forgejo.example.org/api/v1/`; `plainKeys` refuses one that does not end
   in `/api/v1/`, since it finds the web root from there. The caller owns the `HttpClient` and its certificate
   trust; one that follows redirects itself is refused, since the client sends the token only to the base's own

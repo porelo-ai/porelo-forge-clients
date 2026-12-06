@@ -17,6 +17,9 @@ import org.jspecify.annotations.Nullable;
  * fields, its items with their issues, and aliased mutations that save several parts at once.
  * Paging is by explicit cursor. Every caller value travels in the request's variables, never in its
  * text.
+ *
+ * <p>An instance is immutable: one may serve several threads at once, as long as the {@code
+ * HttpClient} it was given can, which the JDK's can.
  */
 public final class GitHubGraphQl implements GitHubThreads {
     /** Reads a page of threads and the first page of each thread's comments. */
