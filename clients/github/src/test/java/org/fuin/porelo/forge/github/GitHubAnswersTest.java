@@ -879,6 +879,9 @@ class GitHubAnswersTest {
         assertThat(refused).as("GitHub refused the resolve").isNotNull();
         assertThat(refused.status()).isEqualTo(recording.path("status").asInt());
         assertThat(refused.delivery()).isEqualTo(Delivery.ANSWERED);
+        assertThat(refused.kind())
+                .as("a resolve answered with no data keeps its error's kind")
+                .isEqualTo(FailureKind.NOT_FOUND);
         assertThat(refused.forgeErrorTypes()).isNotEmpty().isEqualTo(types);
         assertThat(refused.forgeMessage())
                 .as("GitHub's own words")

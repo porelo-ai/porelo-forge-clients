@@ -1606,8 +1606,9 @@ public final class GitHubClient implements GitHub {
             return write && answeredData() ? failure.mayHaveApplied() : failure;
         }
 
-        /** Whether the answer's data holds any field that is not null. */
+        /** Whether the answer's data is an object holding any field that is not null. */
         private boolean answeredData() {
+            if (!envelope.path("data").isObject()) return false;
             for (JsonNode field : envelope.path("data")) {
                 if (!field.isNull() && !field.isMissingNode()) return true;
             }

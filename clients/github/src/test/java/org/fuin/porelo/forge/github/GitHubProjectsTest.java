@@ -271,7 +271,27 @@ class GitHubProjectsTest {
                         "{\"data\":{\"a0\":{\"item\":{\"id\":\"PVTI_1\"}}},\"errors\":[{\"message\":\"broken\"}]}");
         assertThatExceptionOfType(GitHubException.class)
                 .as("an error naming no part fails the call")
-                .isThrownBy(() -> graphQl(unnamed).addProjectItems(TOKEN, "P_1", List.of("I_1")));
+                .isThrownBy(() -> graphQl(unnamed).addProjectItems(TOKEN, "P_1", List.of("I_1")))
+                .satisfies(
+                        ex ->
+                                assertThat(ex.kind())
+                                        .as("a part was saved, so the batch may stand in part")
+                                        .isEqualTo(FailureKind.WRITE_OUTCOME_UNKNOWN));
+        var limitedAfterSaving =
+                answering(
+                        "{\"data\":{\"a0\":{\"item\":{\"id\":\"PVTI_1\"}}},"
+                                + "\"errors\":[{\"type\":\"RATE_LIMITED\",\"message\":\"limit\"}]}");
+        assertThatExceptionOfType(GitHubException.class)
+                .as("a rate limit naming no part after a part was saved")
+                .isThrownBy(
+                        () ->
+                                graphQl(limitedAfterSaving)
+                                        .addProjectItems(TOKEN, "P_1", List.of("I_1", "I_2")))
+                .satisfies(
+                        ex -> {
+                            assertThat(ex.kind()).isEqualTo(FailureKind.WRITE_OUTCOME_UNKNOWN);
+                            assertThat(ex.rateLimited()).as("still says when to try").isTrue();
+                        });
         var silent = answering("{\"data\":{}}");
         assertThatExceptionOfType(GitHubException.class)
                 .as("a part with neither value nor error fails the call")

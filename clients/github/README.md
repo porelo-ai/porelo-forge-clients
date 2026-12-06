@@ -220,7 +220,8 @@ variables; the document holds only fixed text and, in a batch, each part's index
   tries only the refused parts again; `Batch.rateLimited()` says whether any part was, and `delay()` how long to wait,
   as for a `GitHubException`. A part with several errors keeps its first, unless a later one is `RATE_LIMITED`, which
   then stands. A `RATE_LIMITED` error naming no part, any other error naming no part sent, or a part with neither
-  value nor error fails the whole call. An empty list, a blank or repeated id, more parts than the bound, or two
+  value nor error fails the whole call; once any part was saved, that failure is `WRITE_OUTCOME_UNKNOWN`, a rate
+  limit still saying when to try, and the caller reads what stands before trying again. An empty list, a blank or repeated id, more parts than the bound, or two
   values for one item and field are refused before sending. A mutation cannot ask its cost, so a `Batch` carries the
   rate limit of the answer's headers. As measured, GitHub saves the parts before and after a refused one; and it
   answers about one request in ten, of any size, with an internal error naming no part, which fails the call, as
