@@ -1,51 +1,51 @@
 {
-  "request_uri" : "/repos/fixture-org/fixture-repo/git/ref/heads/forge-client-02fa98bc-c2eb-4c71-9745-b74fece4a8bb",
+  "request_uri" : "/repos/fixture-org/fixture-repo/git/ref/heads/forge-client-9e049c12-d64a-45e1-9f0e-90542fa617b7",
   "status" : 200,
   "headers" : {
     "content-type" : [ "application/json; charset=utf-8" ],
-    "etag" : [ "\"a47bf50d4b640e7f9eab636b3d0d87ce945ac958e69c9d53616480502f16a76c\"" ],
+    "etag" : [ "\"e2de3f1473db13c6d1137bb9878abf32487d9848314cb9f099766e773dbeb30f\"" ],
     "x-accepted-github-permissions" : [ "contents=read" ],
-    "x-github-request-id" : [ "f185:3ce970:18a46bef:2376d8ba:6b1554f1" ],
+    "x-github-request-id" : [ "e82d:2bda49:1961ffd1:24960515:6b1560b9" ],
     "x-ratelimit-limit" : [ "5000" ],
-    "x-ratelimit-remaining" : [ "3098" ],
-    "x-ratelimit-reset" : [ "1796560630" ]
+    "x-ratelimit-remaining" : [ "3596" ],
+    "x-ratelimit-reset" : [ "1796564231" ]
   },
-  "body" : "{\"ref\":\"refs/heads/forge-client-02fa98bc-c2eb-4c71-9745-b74fece4a8bb\",\"node_id\":\"REF_kwDOVc0D89oAPHJlZnMvaGVhZHMvZm9yZ2UtY2xpZW50LTAyZmE5OGJjLWMyZWItNGM3MS05NzQ1LWI3NGZlY2U0YThiYg\",\"url\":\"https://example.org/repos/fixture-org/fixture-repo/git/refs/heads/forge-client-02fa98bc-c2eb-4c71-9745-b74fece4a8bb\",\"object\":{\"sha\":\"be194dea531ecd822ed1b205fc4a2ba2aeb2d558\",\"type\":\"commit\",\"url\":\"https://example.org/repos/fixture-org/fixture-repo/git/commits/be194dea531ecd822ed1b205fc4a2ba2aeb2d558\"}}",
+  "body" : "{\"ref\":\"refs/heads/forge-client-9e049c12-d64a-45e1-9f0e-90542fa617b7\",\"node_id\":\"REF_kwDOVc0D89oAPHJlZnMvaGVhZHMvZm9yZ2UtY2xpZW50LTllMDQ5YzEyLWQ2NGEtNDVlMS05ZjBlLTkwNTQyZmE2MTdiNw\",\"url\":\"https://example.org/repos/fixture-org/fixture-repo/git/refs/heads/forge-client-9e049c12-d64a-45e1-9f0e-90542fa617b7\",\"object\":{\"sha\":\"7b8891e09746acc7aa98423b9838329c8788b107\",\"type\":\"commit\",\"url\":\"https://example.org/repos/fixture-org/fixture-repo/git/commits/7b8891e09746acc7aa98423b9838329c8788b107\"}}",
   "exchanges" : [ {
-    "request_uri" : "/repos/fixture-org/fixture-repo/git/ref/heads/forge-client-02fa98bc-c2eb-4c71-9745-b74fece4a8bb",
+    "request_uri" : "/repos/fixture-org/fixture-repo/git/ref/heads/forge-client-9e049c12-d64a-45e1-9f0e-90542fa617b7",
     "status" : 200,
     "headers" : {
       "content-type" : [ "application/json; charset=utf-8" ],
-      "etag" : [ "\"a47bf50d4b640e7f9eab636b3d0d87ce945ac958e69c9d53616480502f16a76c\"" ],
+      "etag" : [ "\"e2de3f1473db13c6d1137bb9878abf32487d9848314cb9f099766e773dbeb30f\"" ],
       "x-accepted-github-permissions" : [ "contents=read" ],
-      "x-github-request-id" : [ "f185:3ce970:18a46bef:2376d8ba:6b1554f1" ],
+      "x-github-request-id" : [ "e82d:2bda49:1961ffd1:24960515:6b1560b9" ],
       "x-ratelimit-limit" : [ "5000" ],
-      "x-ratelimit-remaining" : [ "3098" ],
-      "x-ratelimit-reset" : [ "1796560630" ]
+      "x-ratelimit-remaining" : [ "3596" ],
+      "x-ratelimit-reset" : [ "1796564231" ]
     },
-    "body" : "{\"ref\":\"refs/heads/forge-client-02fa98bc-c2eb-4c71-9745-b74fece4a8bb\",\"node_id\":\"REF_kwDOVc0D89oAPHJlZnMvaGVhZHMvZm9yZ2UtY2xpZW50LTAyZmE5OGJjLWMyZWItNGM3MS05NzQ1LWI3NGZlY2U0YThiYg\",\"url\":\"https://example.org/repos/fixture-org/fixture-repo/git/refs/heads/forge-client-02fa98bc-c2eb-4c71-9745-b74fece4a8bb\",\"object\":{\"sha\":\"be194dea531ecd822ed1b205fc4a2ba2aeb2d558\",\"type\":\"commit\",\"url\":\"https://example.org/repos/fixture-org/fixture-repo/git/commits/be194dea531ecd822ed1b205fc4a2ba2aeb2d558\"}}"
+    "body" : "{\"ref\":\"refs/heads/forge-client-9e049c12-d64a-45e1-9f0e-90542fa617b7\",\"node_id\":\"REF_kwDOVc0D89oAPHJlZnMvaGVhZHMvZm9yZ2UtY2xpZW50LTllMDQ5YzEyLWQ2NGEtNDVlMS05ZjBlLTkwNTQyZmE2MTdiNw\",\"url\":\"https://example.org/repos/fixture-org/fixture-repo/git/refs/heads/forge-client-9e049c12-d64a-45e1-9f0e-90542fa617b7\",\"object\":{\"sha\":\"7b8891e09746acc7aa98423b9838329c8788b107\",\"type\":\"commit\",\"url\":\"https://example.org/repos/fixture-org/fixture-repo/git/commits/7b8891e09746acc7aa98423b9838329c8788b107\"}}"
   } ],
   "context" : {
     "owner" : "fixture-org",
     "repo" : "fixture-repo",
-    "sha" : "be194dea531ecd822ed1b205fc4a2ba2aeb2d558",
-    "number" : 513,
-    "comment" : 4816746415,
-    "check" : 146081822045,
-    "run" : 47649435798,
-    "job" : 146081868778,
+    "sha" : "7b8891e09746acc7aa98423b9838329c8788b107",
+    "number" : 515,
+    "comment" : 4816931227,
+    "check" : 146096789064,
+    "run" : 47654218020,
+    "job" : 146096838679,
     "username" : "fixture-user",
-    "ref" : "heads/forge-client-02fa98bc-c2eb-4c71-9745-b74fece4a8bb",
+    "ref" : "heads/forge-client-9e049c12-d64a-45e1-9f0e-90542fa617b7",
     "thread" : "pending",
-    "reply" : 4816746479,
-    "issueComment" : 7457392251,
-    "review" : 6210625192,
-    "since" : "2026-12-06T12:28:12Z",
+    "reply" : 4816931305,
+    "issueComment" : 7458054142,
+    "review" : 6210830280,
+    "since" : "2026-12-06T13:18:27Z",
     "base" : "main",
     "keyAccount" : "fixture-reviewer",
     "key" : 0,
     "signingKey" : 0,
-    "merged" : 512
+    "merged" : 514
   },
   "request_body" : null
 }

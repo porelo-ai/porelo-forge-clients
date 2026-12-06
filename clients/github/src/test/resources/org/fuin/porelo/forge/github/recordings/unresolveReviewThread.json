@@ -3,50 +3,50 @@
   "status" : 200,
   "headers" : {
     "content-type" : [ "application/json; charset=utf-8" ],
-    "x-github-request-id" : [ "f185:3ce970:18a4d41d:23776ce3:6b1554fc" ],
+    "x-github-request-id" : [ "e82d:2bda49:1962744d:2496af55:6b1560c4" ],
     "x-ratelimit-limit" : [ "5000" ],
-    "x-ratelimit-remaining" : [ "4844" ],
-    "x-ratelimit-reset" : [ "1796560715" ]
+    "x-ratelimit-remaining" : [ "4777" ],
+    "x-ratelimit-reset" : [ "1796564316" ]
   },
-  "body" : "{\"data\":{\"unresolveReviewThread\":{\"thread\":{\"id\":\"PRRT_kwDOVc0D887ATsiF\",\"isResolved\":false}}}}",
+  "body" : "{\"data\":{\"unresolveReviewThread\":{\"thread\":{\"id\":\"PRRT_kwDOVc0D887AUIH4\",\"isResolved\":false}}}}",
   "exchanges" : [ {
     "request_uri" : "/graphql",
     "status" : 200,
     "headers" : {
       "content-type" : [ "application/json; charset=utf-8" ],
-      "x-github-request-id" : [ "f185:3ce970:18a4d41d:23776ce3:6b1554fc" ],
+      "x-github-request-id" : [ "e82d:2bda49:1962744d:2496af55:6b1560c4" ],
       "x-ratelimit-limit" : [ "5000" ],
-      "x-ratelimit-remaining" : [ "4844" ],
-      "x-ratelimit-reset" : [ "1796560715" ]
+      "x-ratelimit-remaining" : [ "4777" ],
+      "x-ratelimit-reset" : [ "1796564316" ]
     },
-    "body" : "{\"data\":{\"unresolveReviewThread\":{\"thread\":{\"id\":\"PRRT_kwDOVc0D887ATsiF\",\"isResolved\":false}}}}"
+    "body" : "{\"data\":{\"unresolveReviewThread\":{\"thread\":{\"id\":\"PRRT_kwDOVc0D887AUIH4\",\"isResolved\":false}}}}"
   } ],
   "context" : {
     "owner" : "fixture-org",
     "repo" : "fixture-repo",
-    "sha" : "be194dea531ecd822ed1b205fc4a2ba2aeb2d558",
-    "number" : 513,
-    "comment" : 4816746415,
-    "check" : 146081822045,
-    "run" : 47649435798,
-    "job" : 146081868778,
+    "sha" : "7b8891e09746acc7aa98423b9838329c8788b107",
+    "number" : 515,
+    "comment" : 4816931227,
+    "check" : 146096789064,
+    "run" : 47654218020,
+    "job" : 146096838679,
     "username" : "fixture-user",
-    "ref" : "heads/forge-client-02fa98bc-c2eb-4c71-9745-b74fece4a8bb",
-    "thread" : "PRRT_kwDOVc0D887ATsiF",
-    "reply" : 4816746479,
-    "issueComment" : 7457392251,
-    "review" : 6210625192,
-    "since" : "2026-12-06T12:28:12Z",
+    "ref" : "heads/forge-client-9e049c12-d64a-45e1-9f0e-90542fa617b7",
+    "thread" : "PRRT_kwDOVc0D887AUIH4",
+    "reply" : 4816931305,
+    "issueComment" : 7458054142,
+    "review" : 6210830280,
+    "since" : "2026-12-06T13:18:27Z",
     "base" : "main",
     "keyAccount" : "fixture-reviewer",
-    "key" : 172278165,
-    "signingKey" : 1399873,
-    "merged" : 512
+    "key" : 172281547,
+    "signingKey" : 1399956,
+    "merged" : 514
   },
   "request_body" : {
-    "query" : "mutation UnresolveReviewThread($id: ID!) {\n  unresolveReviewThread(input: {threadId: $id}) { thread { id isResolved } }\n}\n",
     "variables" : {
-      "id" : "PRRT_kwDOVc0D887ATsiF"
-    }
+      "id" : "PRRT_kwDOVc0D887AUIH4"
+    },
+    "query" : "mutation UnresolveReviewThread($id: ID!) {\n  unresolveReviewThread(input: {threadId: $id}) { thread { id isResolved } }\n}\n"
   }
 }
