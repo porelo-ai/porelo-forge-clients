@@ -4,12 +4,14 @@
 and replies, check runs, Actions runs, jobs and logs, git refs, the authenticated account, organization
 membership and collaborator permissions, an account's profile, SSH keys and signing keys, repositories, forks, a
 repository's deploy keys, commits and labels, closing a pull request, the repositories an App installation reaches
-and a commit's combined status; and issues with their comments, issue fields, sub-issues and blockers. GraphQL
-supplies paged review threads and their resolution, issue writes in batches (create, close, reopen, comment, label)
-and an organization project's board: its fields and their options, its items with their issues and values, and
-status changes. GitHub Enterprise Server is reached only through `forWeb` and `forApi` and is not recorded; webhooks
-are outside this module. The library uses the caller's JDK `HttpClient`, Jackson and JSpecify, and never depends on
-Porelo contracts; its REST records are generated from the committed extract.
+and a commit's combined status; and issues, read, created and updated, with their comments, an organization's issue
+fields, and sub-issues and blockers, read, added and removed, issues and board items also read only when changed.
+GraphQL supplies paged review threads and their resolution, issue writes in batches (create with labels, close,
+reopen, comment), an issue's labels, sub-issues and blockers, and an organization project's board: its fields and
+their options, read and added, its items with their issues and values, adding items, setting field values and links,
+and status changes. GitHub Enterprise Server is reached only through `forWeb` and `forApi` and is not recorded;
+webhooks are outside this module. The library uses the caller's JDK `HttpClient`, Jackson and JSpecify, and never
+depends on Porelo contracts; its REST records are generated from the committed extract.
 
 ## Use
 

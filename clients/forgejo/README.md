@@ -6,9 +6,9 @@ review dismissal and undismissal, commit statuses, Actions runs, jobs and logs, 
 the authenticated account, organizations and collaborator permissions, an account's public SSH keys, the
 authenticated account's own SSH keys, an account's profile, an account's permissions in an organization, an
 organization and its repositories, repositories, forks, a repository's deploy keys, commits and labels, and closing a
-pull request; issues and project boards are not covered. Only Forgejo 17 is served; another major release is not promised to work. It uses the
-caller's JDK `HttpClient`, Jackson and JSpecify, and knows nothing of Porelo contracts; its models are generated
-from the committed extract.
+pull request; issues and project boards, apart from a pull request's general comments, are not covered. Only Forgejo
+17 is served; another major release is not promised to work. It uses the caller's JDK `HttpClient`, Jackson and
+JSpecify, and knows nothing of Porelo contracts; its models are generated from the committed extract.
 
 ## Use
 
