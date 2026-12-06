@@ -126,8 +126,7 @@ class ForgejoInterfaceTest {
                         (page, size) -> {
                             asked.add(List.of(page, size));
                             return new Page<>(
-                                    Collections.nCopies(page < 3 ? size : 20, page),
-                                    page < 3);
+                                    Collections.nCopies(page < 3 ? size : 20, page), page < 3);
                         });
 
         assertThat(asked)
