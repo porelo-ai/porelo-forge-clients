@@ -31,8 +31,9 @@ Page<PullRequest> open = forgejo.pulls(token, "owner", "repo", "open", "newest",
   `organizationPermissions` reads an account's permissions in an organization; Forgejo 17 leaves out `is_owner`
   for anyone but an owner, so it reads as null then. `repository` reads a repository, and `createRepository`
   creates one in an organization; `organization` reads an organization and `orgRepositories` lists its
-  repositories, each with its `original_url`. `forks` lists a repository's direct forks a page at a time, each with its owner, name and
-  `parent`, as recorded against Forgejo 17. `fork` forks a repository into the authenticated account or the
+  repositories, each with its `original_url`. `forks` lists a repository's forks a page at a time, its direct ones
+  as Forgejo documents, each with its owner, name and `parent`, as recorded against Forgejo 17 with one fork owned by
+  an account. `fork` forks a repository into the authenticated account or the
   organization its option names, and Forgejo answers the fork at once. `deployKeys`, `addDeployKey` and
   `deleteDeployKey` list, add (read-only when the option says so) and delete a repository's deploy keys. `commits`
   lists a repository's commits on its default branch without their files and verdicts; a limit of one proves a
