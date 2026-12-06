@@ -99,9 +99,10 @@ Page<PullRequestSimple> open = github.pulls(token, "owner", "repo", "open", 1, 5
   and `forgeDetails()` each REST `errors[]` entry or GraphQL error, all scrubbed of the request's credentials; null and
   empty where GitHub said nothing, so the client's own words in `getMessage()` never pass as GitHub's.
 - `forgeErrorTypes()` names each GraphQL error's `type` in GitHub's order, such as `FORBIDDEN` or `NOT_FOUND`, kept
-  only when it is a plain word of capitals; empty for a REST failure and the client's own. As recorded, resolving a
-  review thread with a token that holds no right on its repository answers 200 with `resolveReviewThread` null and one
-  `NOT_FOUND` error, since the thread is not visible to it, which reads as `NOT_FOUND`.
+  only when it is a plain word of capitals and underscores; empty for a REST failure and the client's own. As recorded,
+  resolving a review thread with a token that holds no right on its repository answers 200 with `resolveReviewThread`
+  null and one `NOT_FOUND` error, since the thread is not visible to it: `kind()` is `NOT_FOUND` and
+  `forgeErrorTypes()` is `[NOT_FOUND]`.
 - The conditional reads `issuesIfChanged`, a repository's issues newest change first, and `projectItemsIfChanged`, an
   organization project's items, send the entity tag the caller last got as `If-None-Match`, none when it gives none; a
   tag that is blank or holds anything but visible ASCII and inner spaces is refused before sending. Each returns a

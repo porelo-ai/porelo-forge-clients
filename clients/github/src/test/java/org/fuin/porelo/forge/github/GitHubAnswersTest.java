@@ -2,7 +2,9 @@ package org.fuin.porelo.forge.github;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.net.ConnectException;
 import java.net.URI;
@@ -13,6 +15,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.fuin.porelo.forge.github.replay.ReplayHttpClient;
@@ -801,15 +804,13 @@ class GitHubAnswersTest {
         var name = GitHubOperations.resolveReviewThreadRefused.name();
         var recording = GitHubRecordingTest.recording(name);
         var thread = recording.path("context").path("thread").asText();
-        var answer =
-                new com.fasterxml.jackson.databind.ObjectMapper()
-                        .readTree(recording.path("body").asText());
-        var types = new java.util.ArrayList<String>();
+        var answer = new ObjectMapper().readTree(recording.path("body").asText());
+        var types = new ArrayList<String>();
         answer.path("errors").forEach(error -> types.add(error.path("type").asText()));
         var http = new ReplayHttpClient().recording(name);
 
         var refused =
-                org.assertj.core.api.Assertions.catchThrowableOfType(
+                catchThrowableOfType(
                         GitHubException.class,
                         () ->
                                 new GitHubGraphQl(GitHubRecordingTest.BASE, http, Strictness.STRICT)

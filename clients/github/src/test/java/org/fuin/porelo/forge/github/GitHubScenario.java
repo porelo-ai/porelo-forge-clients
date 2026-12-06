@@ -118,6 +118,8 @@ final class GitHubScenario {
                                 ownSigningKeys,
                                 addSigningKey,
                                 deleteSigningKey,
+                                // The reviewer's account token: no right on the repository, so
+                                // GitHub does not show it the run's thread.
                                 resolveReviewThreadRefused ->
                                 fixture.keysToken();
                         default -> fixture.userToken();
