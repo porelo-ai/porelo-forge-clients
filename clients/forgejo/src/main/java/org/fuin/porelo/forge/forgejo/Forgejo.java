@@ -158,6 +158,9 @@ public interface Forgejo {
      */
     Page<Commit> commits(String token, String owner, String repo, int page, int limit);
 
+    /** Lists one page of a repository's direct forks, each with its owner, name and parent. */
+    Page<Repository> forks(String token, String owner, String repo, int page, int limit);
+
     /**
      * Forks a repository into the authenticated account, or into the organization the body names.
      */

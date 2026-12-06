@@ -6,7 +6,7 @@
       "text/plain; charset=utf-8"
     ]
   },
-  "body" : "2026-12-06T11:42:01.2278849Z Runner [redacted] (version:v13.2.0) received task 1 of job build, triggered by event: push\n2026-12-06T11:42:01.2326190Z workflow prepared\n2026-12-06T11:42:01.2363349Z ⭐ Run Main echo fixture-complete\n2026-12-06T11:42:01.2566803Z fixture-complete\n2026-12-06T11:42:01.2574931Z 🏁  Job succeeded\n",
+  "body" : "2026-12-06T12:12:23.4100544Z Runner [redacted] (version:v13.2.0) received task 1 of job build, triggered by event: push\n2026-12-06T12:12:23.4150337Z workflow prepared\n2026-12-06T12:12:23.4170450Z ⭐ Run Main echo fixture-complete\n2026-12-06T12:12:23.4235624Z fixture-complete\n2026-12-06T12:12:23.4240193Z 🏁  Job succeeded\n",
   "exchanges" : [
     {
       "request_uri" : "/api/v1/repos/review-org/review-fixture/actions/jobs/1/logs",
@@ -16,14 +16,14 @@
           "text/plain; charset=utf-8"
         ]
       },
-      "body" : "2026-12-06T11:42:01.2278849Z Runner [redacted] (version:v13.2.0) received task 1 of job build, triggered by event: push\n2026-12-06T11:42:01.2326190Z workflow prepared\n2026-12-06T11:42:01.2363349Z ⭐ Run Main echo fixture-complete\n2026-12-06T11:42:01.2566803Z fixture-complete\n2026-12-06T11:42:01.2574931Z 🏁  Job succeeded\n"
+      "body" : "2026-12-06T12:12:23.4100544Z Runner [redacted] (version:v13.2.0) received task 1 of job build, triggered by event: push\n2026-12-06T12:12:23.4150337Z workflow prepared\n2026-12-06T12:12:23.4170450Z ⭐ Run Main echo fixture-complete\n2026-12-06T12:12:23.4235624Z fixture-complete\n2026-12-06T12:12:23.4240193Z 🏁  Job succeeded\n"
     }
   ],
   "context" : {
     "owner" : "review-org",
     "repo" : "review-fixture",
-    "sha" : "df77456b351355be03794e4adc26e1f3d53a5c6d",
-    "actionsSha" : "b11b6d3ebf102e02ef28c8c51fbc99f65ad1e51e",
+    "sha" : "d3b808615468635859e0bb642bc5358116e6be26",
+    "actionsSha" : "5372c0cf765fb744e1a576196798396f6aff70e9",
     "index" : 1,
     "review" : 1,
     "run" : 1,
@@ -31,7 +31,7 @@
     "key" : 1,
     "comment" : 4,
     "issueComment" : 10,
-    "since" : "2026-12-06T11:41:58Z",
+    "since" : "2026-12-06T12:12:22Z",
     "longIndex" : 4,
     "label" : 1,
     "deployKey" : 1

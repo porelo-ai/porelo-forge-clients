@@ -84,6 +84,8 @@ enum GitHubIssueOperations {
     forkContentsWhileCopying("GET", "/repos/{owner}/{fork}/commits"),
     // The same repository forked again into the organization under another name.
     forkAgain("POST", "/repos/{owner}/{repo}/forks"),
+    // The repository's forks, newest first, a page of the two the run made.
+    forks("GET", "/repos/{owner}/{repo}/forks"),
     // The same repository forked again under the first fork's name.
     forkAgainSameName("POST", "/repos/{owner}/{repo}/forks"),
     closePull("PATCH", "/repos/{owner}/{repo}/pulls/{pull}");
@@ -291,6 +293,7 @@ enum GitHubIssueOperations {
                     yield refused;
                 }
             }
+            case forks -> client.forks(token, c.owner(), c.repo(), 1, 2);
             case forkAgain, forkAgainSameName -> {
                 // A refusal is the observation as much as a fork is.
                 try {

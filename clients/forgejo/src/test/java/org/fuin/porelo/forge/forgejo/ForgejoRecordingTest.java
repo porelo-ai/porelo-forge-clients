@@ -72,7 +72,8 @@ class ForgejoRecordingTest {
                                 ownKeys,
                                 labels,
                                 orgRepositories,
-                                deployKeys ->
+                                deployKeys,
+                                forks ->
                                 "page=1&limit=50";
                         case commits -> "stat=false&verification=false&files=false&page=1&limit=50";
                         case pullCommits -> "verification=true&files=false&page=1&limit=50";

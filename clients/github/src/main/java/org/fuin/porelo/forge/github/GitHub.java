@@ -14,6 +14,7 @@ import org.fuin.porelo.forge.github.model.IssueComment;
 import org.fuin.porelo.forge.github.model.IssuesUpdateCommentRequest;
 import org.fuin.porelo.forge.github.model.Job;
 import org.fuin.porelo.forge.github.model.KeySimple;
+import org.fuin.porelo.forge.github.model.MinimalRepository;
 import org.fuin.porelo.forge.github.model.OrgMembership;
 import org.fuin.porelo.forge.github.model.PullRequest;
 import org.fuin.porelo.forge.github.model.PullRequestReview;
@@ -208,6 +209,12 @@ public interface GitHub {
      * with the fork at once and copies its content afterwards.
      */
     FullRepository fork(String token, String owner, String repo, ReposCreateForkRequest body);
+
+    /**
+     * Lists one page of a repository's direct forks, newest first as GitHub orders them, each with
+     * its owner and name; the asked repository is their parent.
+     */
+    Page<MinimalRepository> forks(String token, String owner, String repo, int page, int perPage);
 
     /**
      * Lists one page of a pull request's general comments, those GitHub keeps on its issue; with a

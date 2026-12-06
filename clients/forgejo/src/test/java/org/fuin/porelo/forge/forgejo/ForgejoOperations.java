@@ -61,6 +61,8 @@ enum ForgejoOperations {
     deployKeys("GET"),
     deleteDeployKey("DELETE"),
     fork("POST"),
+    // The repository's forks, the one just made among them.
+    forks("GET"),
     // Last, as every operation before reads or reviews the open pull request.
     closePull("PATCH");
 
@@ -225,6 +227,7 @@ enum ForgejoOperations {
                             c.owner(),
                             c.repo(),
                             JSON.treeToValue(body, CreateForkOption.class));
+            case forks -> client.forks(token, c.owner(), c.repo(), 1, 50);
             case closePull -> client.closePull(token, c.owner(), c.repo(), c.index());
         };
     }
@@ -279,7 +282,7 @@ enum ForgejoOperations {
             case commits -> repo + "/commits";
             case addDeployKey, deployKeys -> repo + "/keys";
             case deleteDeployKey -> repo + "/keys/" + c.deployKey();
-            case fork -> repo + "/forks";
+            case fork, forks -> repo + "/forks";
             case closePull -> pull;
         };
     }

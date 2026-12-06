@@ -232,6 +232,7 @@ final class GitHubIssueScenario implements AutoCloseable {
             // Named before the request, so a fork made under a lost answer is deleted too.
             case fork -> forks.add(prefix + "-fork");
             case forkAgain -> forks.add(prefix + "-fork-2");
+            case GitHubIssueOperations.forks -> awaitForksListed();
             case pullsDefaultOrder -> {
                 orderPulls.add(branchPull(prefix + "-order-1"));
                 // GitHub keeps its times to the second, so the second opens in a later one.
@@ -343,6 +344,25 @@ final class GitHubIssueScenario implements AutoCloseable {
             Thread.sleep(2000);
         }
         throw new IllegalStateException("GitHub's board did not list the added items in a minute");
+    }
+
+    /** Waits until GitHub's fork list shows the run's two forks, which it may do a little later. */
+    private void awaitForksListed() throws Exception {
+        for (int attempt = 0; attempt < 15; attempt++) {
+            var listed =
+                    setup
+                            .forks(token, GitHubFixture.OWNER, GitHubFixture.REPO, 1, 2)
+                            .items()
+                            .stream()
+                            .map(org.fuin.porelo.forge.github.model.MinimalRepository::name)
+                            .toList();
+            if (listed.containsAll(List.of(prefix + "-fork", prefix + "-fork-2"))) {
+                report("fork list showed the run's forks after about " + 2 * attempt + " s");
+                return;
+            }
+            Thread.sleep(2000);
+        }
+        throw new IllegalStateException("GitHub's fork list did not show the run's forks");
     }
 
     /** Waits until GitHub's issue list shows the run's issues, which it may do a little later. */
@@ -1220,6 +1240,25 @@ final class GitHubIssueScenario implements AutoCloseable {
                     assertThat(result)
                             .as("a fork's contents are otherwise a list, empty or copied")
                             .isInstanceOf(Page.class);
+            }
+            case forks -> {
+                var listed =
+                        ((Page<?>) result)
+                                .items().stream()
+                                        .map(
+                                                org.fuin.porelo.forge.github.model.MinimalRepository
+                                                                .class
+                                                        ::cast)
+                                        .toList();
+                assertThat(listed)
+                        .as("the fork list's page holds the run's two forks, newest first")
+                        .extracting(org.fuin.porelo.forge.github.model.MinimalRepository::name)
+                        .satisfiesExactly(
+                                newest -> assertThat(newest).endsWith("-fork-2"),
+                                first -> assertThat(first).endsWith("-fork"));
+                assertThat(listed)
+                        .as("each is a fork with its owner")
+                        .allMatch(r -> Boolean.TRUE.equals(r.fork()) && r.owner() != null);
             }
             case pullsDefaultOrder -> {
                 var listed =

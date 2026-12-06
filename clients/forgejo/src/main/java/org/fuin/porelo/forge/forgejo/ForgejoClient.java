@@ -782,6 +782,17 @@ public final class ForgejoClient implements Forgejo {
                 limit);
     }
 
+    /** Lists one page of a repository's direct forks, each with its owner, name and parent. */
+    @Override
+    public Page<Repository> forks(String token, String owner, String repo, int page, int limit) {
+        return page(
+                token,
+                repo(owner, repo) + "/forks?" + pageQuery(page, limit),
+                Repository.class,
+                page,
+                limit);
+    }
+
     /**
      * Forks a repository into the authenticated account, or into the organization the body names;
      * Forgejo answers the fork at once.

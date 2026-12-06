@@ -479,6 +479,20 @@ final class ForgejoScenario {
             assertThat(closed.state()).as("the pull request is closed").isEqualTo("closed");
             assertThat(closed.merged()).as("and not merged").isNotEqualTo(Boolean.TRUE);
         }
+        if (operation == ForgejoOperations.forks) {
+            assertThat(((Page<?>) result).items())
+                    .as("the repository lists the fork just made, with its owner and parent")
+                    .anyMatch(
+                            r -> {
+                                var fork = (Repository) r;
+                                return FORKED_REPO.equals(fork.name())
+                                        && Boolean.TRUE.equals(fork.fork())
+                                        && fork.owner() != null
+                                        && fork.parent() != null
+                                        && ForgejoContainer.REPO.equals(fork.parent().name());
+                            });
+            return;
+        }
         if (operation == ForgejoOperations.fork) {
             var forked = (Repository) result;
             assertThat(forked.name()).as("the fork takes the asked name").isEqualTo(FORKED_REPO);

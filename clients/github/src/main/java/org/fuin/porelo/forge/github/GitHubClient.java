@@ -862,6 +862,19 @@ public final class GitHubClient implements GitHub {
     }
 
     /**
+     * Lists one page of a repository's direct forks, newest first as GitHub orders them, each with
+     * its owner and name; the asked repository is their parent.
+     */
+    @Override
+    public Page<MinimalRepository> forks(
+            String token, String owner, String repo, int page, int perPage) {
+        return page(
+                token,
+                repo(owner, repo) + "/forks?" + pageQuery(page, perPage),
+                MinimalRepository.class);
+    }
+
+    /**
      * Forks a repository into the authenticated account, or into the organization the body names;
      * within the repository's own organization the body must name the fork anew. GitHub answers 202
      * with the fork at once and copies its content afterwards.

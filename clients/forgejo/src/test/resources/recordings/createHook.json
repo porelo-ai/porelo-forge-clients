@@ -6,7 +6,7 @@
       "application/json;charset=utf-8"
     ]
   },
-  "body" : "{\"id\":1,\"type\":\"forgejo\",\"branch_filter\":\"\",\"url\":\"http://example.org/delivery\",\"config\":{\"content_type\":\"json\",\"url\":\"http://example.org/delivery\"},\"events\":[\"pull_request\",\"pull_request_assign\",\"pull_request_label\",\"pull_request_milestone\",\"pull_request_comment\",\"pull_request_review_approved\",\"pull_request_review_rejected\",\"pull_request_review_comment\",\"pull_request_sync\",\"pull_request_review_request\",\"action_run_failure\",\"action_run_success\"],\"authorization_header\":\"[redacted]\",\"content_type\":\"json\",\"metadata\":null,\"active\":true,\"updated_at\":\"2026-12-06T11:41:23Z\",\"created_at\":\"2026-12-06T11:41:23Z\"}",
+  "body" : "{\"id\":1,\"type\":\"forgejo\",\"branch_filter\":\"\",\"url\":\"http://example.org/delivery\",\"config\":{\"content_type\":\"json\",\"url\":\"http://example.org/delivery\"},\"events\":[\"pull_request\",\"pull_request_assign\",\"pull_request_label\",\"pull_request_milestone\",\"pull_request_comment\",\"pull_request_review_approved\",\"pull_request_review_rejected\",\"pull_request_review_comment\",\"pull_request_sync\",\"pull_request_review_request\",\"action_run_failure\",\"action_run_success\"],\"authorization_header\":\"[redacted]\",\"content_type\":\"json\",\"metadata\":null,\"active\":true,\"updated_at\":\"2026-12-06T12:12:05Z\",\"created_at\":\"2026-12-06T12:12:05Z\"}",
   "exchanges" : [
     {
       "request_uri" : "/api/v1/repos/review-org/review-fixture/hooks",
@@ -16,13 +16,13 @@
           "application/json;charset=utf-8"
         ]
       },
-      "body" : "{\"id\":1,\"type\":\"forgejo\",\"branch_filter\":\"\",\"url\":\"http://example.org/delivery\",\"config\":{\"content_type\":\"json\",\"url\":\"http://example.org/delivery\"},\"events\":[\"pull_request\",\"pull_request_assign\",\"pull_request_label\",\"pull_request_milestone\",\"pull_request_comment\",\"pull_request_review_approved\",\"pull_request_review_rejected\",\"pull_request_review_comment\",\"pull_request_sync\",\"pull_request_review_request\",\"action_run_failure\",\"action_run_success\"],\"authorization_header\":\"[redacted]\",\"content_type\":\"json\",\"metadata\":null,\"active\":true,\"updated_at\":\"2026-12-06T11:41:23Z\",\"created_at\":\"2026-12-06T11:41:23Z\"}"
+      "body" : "{\"id\":1,\"type\":\"forgejo\",\"branch_filter\":\"\",\"url\":\"http://example.org/delivery\",\"config\":{\"content_type\":\"json\",\"url\":\"http://example.org/delivery\"},\"events\":[\"pull_request\",\"pull_request_assign\",\"pull_request_label\",\"pull_request_milestone\",\"pull_request_comment\",\"pull_request_review_approved\",\"pull_request_review_rejected\",\"pull_request_review_comment\",\"pull_request_sync\",\"pull_request_review_request\",\"action_run_failure\",\"action_run_success\"],\"authorization_header\":\"[redacted]\",\"content_type\":\"json\",\"metadata\":null,\"active\":true,\"updated_at\":\"2026-12-06T12:12:05Z\",\"created_at\":\"2026-12-06T12:12:05Z\"}"
     }
   ],
   "context" : {
     "owner" : "review-org",
     "repo" : "review-fixture",
-    "sha" : "df77456b351355be03794e4adc26e1f3d53a5c6d",
+    "sha" : "d3b808615468635859e0bb642bc5358116e6be26",
     "actionsSha" : "pending",
     "index" : 1,
     "review" : 1,
@@ -38,6 +38,12 @@
   },
   "request_body" : {
     "active" : true,
+    "config" : {
+      "secret" : "public-fixture-key",
+      "content_type" : "json",
+      "url" : "http://example.org/delivery"
+    },
+    "type" : "forgejo",
     "events" : [
       "pull_request",
       "pull_request_review_approved",
@@ -45,12 +51,6 @@
       "pull_request_review_comment",
       "action_run_success",
       "action_run_failure"
-    ],
-    "type" : "forgejo",
-    "config" : {
-      "content_type" : "json",
-      "secret" : "public-fixture-key",
-      "url" : "http://example.org/delivery"
-    }
+    ]
   }
 }

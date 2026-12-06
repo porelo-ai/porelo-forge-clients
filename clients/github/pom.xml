@@ -183,6 +183,8 @@
                                 <argument>--operation</argument>
                                 <argument>get /repos/{owner}/{repo}/commits</argument>
                                 <argument>--operation</argument>
+                                <argument>get /repos/{owner}/{repo}/forks</argument>
+                                <argument>--operation</argument>
                                 <argument>post /repos/{owner}/{repo}/forks</argument>
                                 <argument>--operation</argument>
                                 <argument>patch /repos/{owner}/{repo}/pulls/{pull_number}</argument>

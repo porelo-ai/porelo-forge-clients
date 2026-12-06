@@ -41,14 +41,15 @@ Page<PullRequestSimple> open = github.pulls(token, "owner", "repo", "open", 1, 5
   `addDeployKey` and `deleteDeployKey` list, add (able to write, with an administrator's rights, unless the request
   sets `read_only`) and delete a
   repository's deploy keys. `commits` lists a repository's commits on its default branch; one per page proves a token
-  reaches the code. `fork` forks a repository into the authenticated account or the organization the request
+  reaches the code. `forks` lists a repository's direct forks a page at a time, newest
+  first, each with its owner and name and no parent, as recorded: the asked repository is their parent. `fork` forks a repository into the authenticated account or the organization the request
   names, within the repository's own organization under a new name; GitHub answers 202 with the fork and copies its
   content afterwards. Recorded with an organization as the fork's target: asked again under another name, GitHub
   made a second fork under that name and answered it with 202, not the first; asked again under the first fork's
   name, it refused with 403 and `Name already exists on this account`, which reads as `REFUSED`. The first fork's
-  commits, read right after its 202, already answered its default branch's commit in each of four runs, of which the
+  commits, read right after its 202, already answered its default branch's commit in each of five runs, of which the
   recording keeps the last; GitHub documents that a fork still being copied may answer 404, 409 or an empty list, and
-  none of the four saw one. `pulls` without a sort listed two open pull requests opened in turn, a page of two
+  none of the five saw one. `pulls` without a sort listed two open pull requests opened in turn, a page of two
   among the open ones, the newest created first; neither was updated after it was opened. `closePull` closes a pull request without merging it. `installationRepositories`
   lists the repositories a GitHub App installation token reaches, with their total, and is tested against GitHub's documented answer, not a recording: only an App installation token lists an
   installation's repositories. `repository` and
