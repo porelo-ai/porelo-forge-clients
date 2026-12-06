@@ -80,6 +80,101 @@ class GitHubTokenTest {
         assertThat(missing.singleSignOnRequired()).isFalse();
     }
 
+    private static final String SSO_TOKEN = "synthetic-sso-token-value";
+    private static final String SSO_URL =
+            "https://github.com/orgs/acme/sso?authorization_request=A1B2C3";
+
+    private static GitHubException refusedWith(Map<String, List<String>> headers, String message) {
+        var http = new ReplayHttpClient().answer(403, headers, "{\"message\":\"" + message + "\"}");
+        return org.assertj.core.api.Assertions.catchThrowableOfType(
+                GitHubException.class,
+                () -> new GitHubClient(BASE, http, Strictness.LENIENT).scopes(SSO_TOKEN));
+    }
+
+    // Prevents a token the organization's single sign-on refuses from reading as a missing
+    // permission when GitHub says so in its header alone, and gives the page that authorizes it.
+    @Test
+    void theSingleSignOnHeaderNamesTheAuthorizationPage() {
+        var refused =
+                refusedWith(
+                        Map.of("x-github-sso", List.of("required; url=" + SSO_URL)),
+                        "Some new wording");
+
+        assertThat(refused.singleSignOnRequired()).as("the header says so").isTrue();
+        assertThat(refused.kind()).isEqualTo(FailureKind.CREDENTIAL_REFUSED);
+        assertThat(refused.singleSignOnUrl()).as("the page that authorizes").isEqualTo(SSO_URL);
+        assertThat(refused.getMessage() + refused)
+                .as("the one-time page is in no message")
+                .doesNotContain("authorization_request");
+    }
+
+    // Prevents the message's own form from losing its meaning where no header comes.
+    @Test
+    void theSingleSignOnMessageAloneStillTells() {
+        var refused =
+                refusedWith(
+                        Map.of(),
+                        "Resource protected by organization SAML enforcement. You must grant your"
+                                + " Personal Access token access to this organization.");
+
+        assertThat(refused.singleSignOnRequired()).isTrue();
+        assertThat(refused.singleSignOnUrl()).as("no header, no page").isNull();
+    }
+
+    // Prevents a caller from sending a person to a page that is not GitHub's own, or that holds
+    // the request's credential.
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(
+            strings = {
+                "required; url=http://github.com/orgs/acme/sso?authorization_request=A1",
+                "required; url=https://github.com.evil.example/orgs/acme/sso",
+                "required; url=https://evil.example/github.com",
+                "required; url=https://someone@github.com/orgs/acme/sso",
+                "required; url=https://github.com:8443/orgs/acme/sso",
+                "required; url=not a url",
+                "required; url=",
+                "required",
+                "url=https://github.com/orgs/acme/sso",
+                "required; url=https://github.com/orgs/acme/sso?authorization_request=" + SSO_TOKEN,
+                "partial-results; organizations=1,2"
+            })
+    void anUnfitSingleSignOnHeaderGivesNoPage(String header) {
+        var refused = refusedWith(Map.of("x-github-sso", List.of(header)), "Some new wording");
+
+        assertThat(refused.singleSignOnUrl()).as("%s gives no page", header).isNull();
+        assertThat(refused.singleSignOnRequired())
+                .as("%s alone does not say single sign-on is required", header)
+                .isFalse();
+    }
+
+    // Prevents a list answer that names organizations it left out from reading as a refusal.
+    @Test
+    void aPartialListAnswerIsReadAsAnyOther() {
+        var http =
+                new ReplayHttpClient()
+                        .answer(
+                                200,
+                                Map.of(
+                                        "x-github-sso",
+                                        List.of("partial-results; organizations=1,2"),
+                                        "x-oauth-scopes",
+                                        List.of("repo")),
+                                "{\"login\":\"someone\"}");
+
+        assertThat(new GitHubClient(BASE, http, Strictness.LENIENT).scopes(SSO_TOKEN))
+                .as("the answer is read")
+                .isNotNull();
+    }
+
+    // Prevents a refusal with neither the header nor the message from reading as single sign-on.
+    @Test
+    void aRefusalWithNeitherIsNoSingleSignOn() {
+        var refused = refusedWith(Map.of(), "Resource not accessible by personal access token");
+
+        assertThat(refused.singleSignOnRequired()).isFalse();
+        assertThat(refused.singleSignOnUrl()).isNull();
+    }
+
     // Prevents a caller's test from making a refusal the client could never throw.
     @Test
     void aRefusalIsJudgedByItsStatus() {

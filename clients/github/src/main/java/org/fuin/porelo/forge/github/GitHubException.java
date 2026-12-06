@@ -205,19 +205,30 @@ public final class GitHubException extends RuntimeException {
      */
     private boolean permissionMissing() {
         String said = words.message() != null ? words.message() : getMessage();
-        return said != null
-                && (said.startsWith("Resource not accessible by")
-                        || said.startsWith(SINGLE_SIGN_ON_REQUIRED));
+        return singleSignOnRequired()
+                || (said != null && said.startsWith("Resource not accessible by"));
     }
 
     /**
      * Returns whether GitHub refused because the organization enforces SAML single sign-on and the
-     * token is not authorized for it: the token may hold the permission, which cannot be told until
-     * it is authorized. Its kind stays {@link FailureKind#CREDENTIAL_REFUSED}.
+     * token is not authorized for it, as its {@code X-GitHub-SSO} header names a page for or its
+     * message says: the token may hold the permission, which cannot be told until it is authorized.
+     * Its kind stays {@link FailureKind#CREDENTIAL_REFUSED}.
      */
     public boolean singleSignOnRequired() {
+        if (words.singleSignOnUrl() != null) return true;
         String said = words.message() != null ? words.message() : getMessage();
         return said != null && said.startsWith(SINGLE_SIGN_ON_REQUIRED);
+    }
+
+    /**
+     * Returns the page that authorizes the token for the organization's SAML single sign-on, as
+     * GitHub's {@code X-GitHub-SSO} header names it, or null; only an https URL on {@code
+     * github.com} is given. The page carries a one-time authorization request: a caller shows it to
+     * the person whose token it is and never logs it, and the client puts it in no message.
+     */
+    public @Nullable String singleSignOnUrl() {
+        return words.singleSignOnUrl();
     }
 
     /** Whether any GraphQL error is of that type, as {@link #forgeDetails()} words it. */
