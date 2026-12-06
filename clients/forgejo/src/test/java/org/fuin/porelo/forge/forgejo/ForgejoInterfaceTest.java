@@ -9,6 +9,8 @@ import java.net.ConnectException;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import org.fuin.porelo.forge.forgejo.model.CreateIssueCommentOption;
@@ -116,7 +118,7 @@ class ForgejoInterfaceTest {
     // Prevents a page larger than Forgejo answers from ending a list at Forgejo's own maximum.
     @Test
     void aListingAsksPagesForgejoAnswersWhole() {
-        var asked = new java.util.ArrayList<List<Integer>>();
+        var asked = new ArrayList<List<Integer>>();
 
         var listing =
                 Listing.read(
@@ -124,7 +126,7 @@ class ForgejoInterfaceTest {
                         (page, size) -> {
                             asked.add(List.of(page, size));
                             return new Page<>(
-                                    java.util.Collections.nCopies(page < 3 ? size : 20, page),
+                                    Collections.nCopies(page < 3 ? size : 20, page),
                                     page < 3);
                         });
 
