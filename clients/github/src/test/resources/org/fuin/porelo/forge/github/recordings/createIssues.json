@@ -3,66 +3,66 @@
   "status" : 200,
   "headers" : {
     "content-type" : [ "application/json; charset=utf-8" ],
-    "x-github-request-id" : [ "fe6e:30e99a:17d94872:225d267d:6b15525e" ],
+    "x-github-request-id" : [ "fa5f:9174b:1b456a4b:27594c59:6b15abfa" ],
     "x-ratelimit-limit" : [ "5000" ],
-    "x-ratelimit-remaining" : [ "4487" ],
-    "x-ratelimit-reset" : [ "1796561007" ]
+    "x-ratelimit-remaining" : [ "4983" ],
+    "x-ratelimit-reset" : [ "1796585951" ]
   },
-  "body" : "{\"data\":{\"a0\":{\"issue\":{\"id\":\"I_kwDOVc0D888AAAABluc0bQ\",\"databaseId\":6826701933,\"number\":507,\"url\":\"https://host-1.example.org/fixture-org/fixture-repo/issues/507\"}},\"a1\":{\"issue\":{\"id\":\"I_kwDOVc0D888AAAABluc0mA\",\"databaseId\":6826701976,\"number\":508,\"url\":\"https://host-1.example.org/fixture-org/fixture-repo/issues/508\"}}}}",
+  "body" : "{\"data\":{\"a0\":{\"issue\":{\"id\":\"I_kwDOVc0D888AAAABlyswGA\",\"databaseId\":6831157272,\"number\":518,\"url\":\"https://host-1.example.org/fixture-org/fixture-repo/issues/518\"}},\"a1\":{\"issue\":{\"id\":\"I_kwDOVc0D888AAAABlyswYA\",\"databaseId\":6831157344,\"number\":519,\"url\":\"https://host-1.example.org/fixture-org/fixture-repo/issues/519\"}}}}",
   "exchanges" : [ {
     "request_uri" : "/graphql",
     "status" : 200,
     "headers" : {
       "content-type" : [ "application/json; charset=utf-8" ],
-      "x-github-request-id" : [ "fe6e:30e99a:17d94872:225d267d:6b15525e" ],
+      "x-github-request-id" : [ "fa5f:9174b:1b456a4b:27594c59:6b15abfa" ],
       "x-ratelimit-limit" : [ "5000" ],
-      "x-ratelimit-remaining" : [ "4487" ],
-      "x-ratelimit-reset" : [ "1796561007" ]
+      "x-ratelimit-remaining" : [ "4983" ],
+      "x-ratelimit-reset" : [ "1796585951" ]
     },
-    "body" : "{\"data\":{\"a0\":{\"issue\":{\"id\":\"I_kwDOVc0D888AAAABluc0bQ\",\"databaseId\":6826701933,\"number\":507,\"url\":\"https://host-1.example.org/fixture-org/fixture-repo/issues/507\"}},\"a1\":{\"issue\":{\"id\":\"I_kwDOVc0D888AAAABluc0mA\",\"databaseId\":6826701976,\"number\":508,\"url\":\"https://host-1.example.org/fixture-org/fixture-repo/issues/508\"}}}}"
+    "body" : "{\"data\":{\"a0\":{\"issue\":{\"id\":\"I_kwDOVc0D888AAAABlyswGA\",\"databaseId\":6831157272,\"number\":518,\"url\":\"https://host-1.example.org/fixture-org/fixture-repo/issues/518\"}},\"a1\":{\"issue\":{\"id\":\"I_kwDOVc0D888AAAABlyswYA\",\"databaseId\":6831157344,\"number\":519,\"url\":\"https://host-1.example.org/fixture-org/fixture-repo/issues/519\"}}}}"
   } ],
   "context" : {
     "owner" : "fixture-org",
     "repo" : "fixture-repo",
-    "prefix" : "forge-client-issues-c42d70ad",
-    "number" : 505,
-    "other" : 506,
-    "subIssueId" : 6826695189,
-    "thirdIssueId" : 6826695303,
-    "since" : "2026-12-06T12:06:48Z",
-    "etag" : "\"ea1732766890bfae35b7cbf3b74b0246b9c68651dd47aa16b42b732c45696a8b\"",
-    "itemsEtag" : "\"8b1cabd605a97edf4016e133c5ccea5aa8436978ddcd8b5f0c457e4984c1306f\"",
-    "projectNumber" : 215,
-    "projectId" : "PVT_kwDOFN-d0c4Bu0WE",
+    "prefix" : "forge-client-issues-100dbebd",
+    "number" : 516,
+    "other" : 517,
+    "subIssueId" : 6831149239,
+    "thirdIssueId" : 6831149378,
+    "since" : "2026-12-06T18:29:10Z",
+    "etag" : "\"6ad5ed890c3d727e3d213ee028f913eac3b5af97d1f3829e2dfe7eac09fd5c6d\"",
+    "itemsEtag" : "\"7d47c85cd4cd40f30b4fcd6b40f5694e95f0caea6741c142bfcb2f57a58f9d3c\"",
+    "projectNumber" : 222,
+    "projectId" : "PVT_kwDOFN-d0c4Bu2mo",
     "repositoryId" : "R_kgDOVc0D8w",
-    "issueIds" : [ "I_kwDOVc0D888AAAABlucY-Q", "I_kwDOVc0D888AAAABlucaFQ" ],
+    "issueIds" : [ "I_kwDOVc0D888AAAABlysPPA", "I_kwDOVc0D888AAAABlysQtw" ],
     "unknownIssueId" : "I_kwDOAAAAAM4AAAAB",
-    "itemIds" : [ "PVTI_lADOFN-d0c4Bu0WEzhO4dF0", "PVTI_lADOFN-d0c4Bu0WEzhO4dF4" ],
-    "fieldId" : "PVTSSF_lADOFN-d0c4Bu0WEzhs3AIQ",
-    "statusFieldId" : "PVTSSF_lADOFN-d0c4Bu0WEzhs3AHg",
+    "itemIds" : [ "PVTI_lADOFN-d0c4Bu2mozhO8YMw", "PVTI_lADOFN-d0c4Bu2mozhO8YM4" ],
+    "fieldId" : "PVTSSF_lADOFN-d0c4Bu2mozhs5GI4",
+    "statusFieldId" : "PVTSSF_lADOFN-d0c4Bu2mozhs5GII",
     "statusOptionId" : "f75ad846",
-    "textFieldId" : "PVTF_lADOFN-d0c4Bu0WEzhs3AIs",
-    "numberFieldId" : "PVTF_lADOFN-d0c4Bu0WEzhs3AIw",
-    "fieldDatabaseIds" : [ 456589432, 456589444, 456589451, 456589452 ],
-    "label" : "forge-client-issues-c42d70ad/topic a.b",
+    "textFieldId" : "PVTF_lADOFN-d0c4Bu2mozhs5GJ0",
+    "numberFieldId" : "PVTF_lADOFN-d0c4Bu2mozhs5GJ4",
+    "fieldDatabaseIds" : [ 456726658, 456726670, 456726685, 456726686 ],
+    "label" : "forge-client-issues-100dbebd/topic a.b",
     "account" : "pending",
     "deployKey" : 0,
     "pull" : 0,
     "fork" : "pending"
   },
   "request_body" : {
+    "query" : "mutation CreateIssues($v0: CreateIssueInput!, $v1: CreateIssueInput!) { a0: createIssue(input: $v0) { issue { id databaseId number url } } a1: createIssue(input: $v1) { issue { id databaseId number url } } }",
     "variables" : {
       "v0" : {
         "repositoryId" : "R_kgDOVc0D8w",
-        "title" : "forge-client-issues-c42d70ad-batch-a",
+        "title" : "forge-client-issues-100dbebd-batch-a",
         "body" : "First of a batch"
       },
       "v1" : {
         "repositoryId" : "R_kgDOVc0D8w",
-        "title" : "forge-client-issues-c42d70ad-batch-b",
-        "parentIssueId" : "I_kwDOVc0D888AAAABlucY-Q"
+        "title" : "forge-client-issues-100dbebd-batch-b",
+        "parentIssueId" : "I_kwDOVc0D888AAAABlysPPA"
       }
-    },
-    "query" : "mutation CreateIssues($v0: CreateIssueInput!, $v1: CreateIssueInput!) { a0: createIssue(input: $v0) { issue { id databaseId number url } } a1: createIssue(input: $v1) { issue { id databaseId number url } } }"
+    }
   }
 }

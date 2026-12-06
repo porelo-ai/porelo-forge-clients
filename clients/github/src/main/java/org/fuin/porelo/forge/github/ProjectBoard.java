@@ -52,9 +52,17 @@ final class ProjectBoard {
 
     private static final String REF =
             "nodes { id databaseId number repository { nameWithOwner } } " + PAGE;
+
+    /** GitHub assigns at most this many accounts to an issue. */
+    private static final int MAX_ASSIGNEES = 10;
+
     private static final String LABEL_NODES = "nodes { name } " + PAGE;
     private static final String ISSUE =
             "id databaseId number title body state stateReason updatedAt closedAt"
+                    + " author { login } authorAssociation"
+                    + " assignees(first: "
+                    + MAX_ASSIGNEES
+                    + ") { totalCount nodes { login } }"
                     + " repository { nameWithOwner }"
                     + " issueType { name }"
                     + " labels(first: $labels) { totalCount "
@@ -127,7 +135,7 @@ final class ProjectBoard {
                     + LIMITS
                     + ") { nodes(ids: $ids) { __typename ... on Issue { "
                     + ISSUE
-                    + " projectItems(first: 50) { nodes { id project { id } "
+                    + " projectItems(first: 50) { nodes { id isArchived project { id } "
                     + VALUES
                     + " } "
                     + PAGE
@@ -475,6 +483,7 @@ final class ProjectBoard {
                 continue;
             }
             String itemId = null;
+            boolean archived = false;
             List<ItemValue> values = List.of();
             PageInfo valuesPage = new PageInfo(false, null);
             int valueCount = 0;
@@ -482,6 +491,7 @@ final class ProjectBoard {
             for (JsonNode item : nodes(projectItems, "projectItems")) {
                 if (projectId.equals(text(item.path("project"), "id"))) {
                     itemId = text(item, "id");
+                    archived = flag(item, "isArchived");
                     values = values(item);
                     valuesPage = pageInfo(item.path("fieldValues"));
                     valueCount = count(item.path("fieldValues"));
@@ -491,7 +501,9 @@ final class ProjectBoard {
             // board.
             if (itemId == null && pageInfo(projectItems).hasNextPage())
                 throw new UnreadableAnswer("projectItems past the first page");
-            read.add(new IssueOnBoard(issue(node), itemId, values, valuesPage, valueCount));
+            read.add(
+                    new IssueOnBoard(
+                            issue(node), itemId, values, valuesPage, valueCount, archived));
         }
         return new IssueBoard(read, cost(data));
     }
@@ -617,6 +629,13 @@ final class ProjectBoard {
         return sentId(part, "issue", sent);
     }
 
+    /** A delete's answered item id, which must be the item sent in that place. */
+    static String deletedItemId(JsonNode part, String sent) {
+        String id = text(part, "deletedItemId");
+        if (!id.equals(sent)) throw new UnreadableAnswer("deletedItemId");
+        return id;
+    }
+
     /** A part's id, which must be the one sent in that place. */
     static String sentId(JsonNode part, String payload, String sent) {
         String id = itemId(part, payload);
@@ -710,7 +729,19 @@ final class ProjectBoard {
                 type.isObject() ? text(type, "name") : null,
                 optionalInstant(node, "closedAt"),
                 fieldOptions(node.path("issueFieldValues")),
-                count(node.path("labels")));
+                count(node.path("labels")),
+                assignees(node.path("assignees")),
+                node.path("author").isObject() ? text(node.path("author"), "login") : null,
+                text(node, "authorAssociation"));
+    }
+
+    /** An issue's assignees' logins; GitHub allows no more than fit in one read. */
+    private static List<String> assignees(JsonNode connection) {
+        List<String> logins = new ArrayList<>();
+        for (JsonNode assignee : nodes(connection, "assignees"))
+            logins.add(text(assignee, "login"));
+        if (logins.size() != count(connection)) throw new UnreadableAnswer("assignees.totalCount");
+        return logins;
     }
 
     /** How many entries GitHub counts in a list, past the page it shows too. */

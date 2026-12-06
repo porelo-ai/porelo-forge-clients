@@ -63,6 +63,8 @@ enum GitHubIssueOperations {
     reopenIssues("POST", "/graphql"),
     addComments("POST", "/graphql"),
     readIssueComments("POST", "/graphql"),
+    // A known item and an unknown one, so the refused part is recorded beside the deleted one.
+    deleteProjectItems("POST", "/graphql"),
     createLabel("POST", "/repos/{owner}/{repo}/labels"),
     labels("GET", "/repos/{owner}/{repo}/labels"),
     updateLabel("PATCH", "/repos/{owner}/{repo}/labels/{label}"),
@@ -184,6 +186,9 @@ enum GitHubIssueOperations {
             case projectFields -> graphql.projectFields(token, c.owner(), c.projectNumber(), null);
             case setFieldOptions -> graphql.setFieldOptions(token, c.fieldId(), OPTIONS);
             case addProjectItems -> graphql.addProjectItems(token, c.projectId(), c.issueIds());
+            case deleteProjectItems ->
+                    graphql.deleteProjectItems(
+                            token, c.projectId(), List.of(c.itemIds().get(0), UNKNOWN_ITEM));
             case setFieldValues -> graphql.setFieldValues(token, c.projectId(), values(c));
             case setFieldValuesPartly ->
                     graphql.setFieldValues(

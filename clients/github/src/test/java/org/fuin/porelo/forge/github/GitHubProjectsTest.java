@@ -56,6 +56,8 @@ class GitHubProjectsTest {
                 + "\"state\":\"OPEN\",\"stateReason\":null,\"updatedAt\":\"2026-01-01T00:00:00Z\","
                 + "\"closedAt\":"
                 + closedAt
+                + ",\"author\":{\"login\":\"bob\"},\"authorAssociation\":\"MEMBER\","
+                + "\"assignees\":{\"totalCount\":1,\"nodes\":[{\"login\":\"alice\"}]}"
                 + ",\"issueFieldValues\":"
                 + fieldValues
                 + ","
@@ -377,18 +379,38 @@ class GitHubProjectsTest {
                 .toList();
     }
 
+    // Prevents assignees GitHub counts past the ones it sent from being read as all of them.
+    @Test
+    void anIssueWithMoreAssigneesThanSentFails() {
+        String body =
+                "{\"data\":{\"nodes\":["
+                        + issue("I_1")
+                                .replace(
+                                        "\"totalCount\":1,\"nodes\":[{\"login\"",
+                                        "\"totalCount\":2,\"nodes\":[{\"login\"")
+                        + ",\"issueType\":null,\"projectItems\":{\"nodes\":[],"
+                        + PAGE
+                        + "}}],"
+                        + COST
+                        + "}}";
+        assertThatExceptionOfType(GitHubException.class)
+                .as("an answer counting more assignees than it holds")
+                .isThrownBy(() -> graphQl(answering(body)).issueBoard(TOKEN, List.of("I_1"), "P_1"))
+                .withMessageContaining("assignees");
+    }
+
     // Prevents an unknown id, or another project's values, from being read as this project's issue.
     @Test
     void issueBoardReadsOptionIds() {
         String item =
                 ",\"projectItems\":{\"nodes\":["
-                        + "{\"id\":\"PVTI_1\",\"project\":{\"id\":\"P_1\"},\"fieldValues\":{\"totalCount\":3,\"nodes\":["
+                        + "{\"id\":\"PVTI_1\",\"isArchived\":true,\"project\":{\"id\":\"P_1\"},\"fieldValues\":{\"totalCount\":3,\"nodes\":["
                         + "{\"__typename\":\"ProjectV2ItemFieldSingleSelectValue\",\"optionId\":\"OPT_1\",\"name\":\"Todo\",\"updatedAt\":\"2026-01-01T00:00:00Z\",\"field\":{\"id\":\"F_STATE\"}},"
                         + "{\"__typename\":\"ProjectV2ItemFieldRepositoryValue\"},"
                         + "{\"__typename\":\"ProjectV2ItemFieldTextValue\",\"text\":\"OLD-1\",\"updatedAt\":\"2026-01-01T00:00:00Z\",\"field\":{\"id\":\"F_ID\"}}],"
                         + PAGE
                         + "}},"
-                        + "{\"id\":\"PVTI_OTHER\",\"project\":{\"id\":\"P_2\"},\"fieldValues\":{\"totalCount\":0,\"nodes\":[],"
+                        + "{\"id\":\"PVTI_OTHER\",\"isArchived\":false,\"project\":{\"id\":\"P_2\"},\"fieldValues\":{\"totalCount\":0,\"nodes\":[],"
                         + PAGE
                         + "}}],"
                         + PAGE
@@ -410,6 +432,14 @@ class GitHubProjectsTest {
         assertThat(first.values().get(0).optionId()).as("the option id").isEqualTo("OPT_1");
         assertThat(first.issue().databaseId()).as("an id past 32 bits").isEqualTo(5_000_000_001L);
         assertThat(first.issue().labels()).as("its labels").containsExactly("story");
+        assertThat(first.archived())
+                .as("this project's item's archiving, not the other project's")
+                .isTrue();
+        assertThat(first.issue().assignees()).as("its assignees").containsExactly("alice");
+        assertThat(first.issue().author()).as("its author").isEqualTo("bob");
+        assertThat(first.issue().authorAssociation())
+                .as("its author's standing")
+                .isEqualTo("MEMBER");
         assertThat(board.issues().get(1)).as("an unknown id").isNull();
         assertThat(board.issues().get(2)).as("an id of no issue").isNull();
         assertThat(board.cost().cost()).as("its cost").isEqualTo(1);
@@ -678,7 +708,7 @@ class GitHubProjectsTest {
     @Test
     void anIssueReadByIdReadsItsType() throws Exception {
         String onBoard =
-                ",\"projectItems\":{\"nodes\":[{\"id\":\"PVTI_1\",\"project\":{\"id\":\"P_1\"},"
+                ",\"projectItems\":{\"nodes\":[{\"id\":\"PVTI_1\",\"isArchived\":false,\"project\":{\"id\":\"P_1\"},"
                         + "\"fieldValues\":{\"totalCount\":0,\"nodes\":[],"
                         + PAGE
                         + "}}],"
@@ -789,10 +819,10 @@ class GitHubProjectsTest {
                 answering(
                         "{\"data\":{\"nodes\":["
                                 + labelled
-                                + ",\"projectItems\":{\"nodes\":[{\"id\":\"PVTI_1\",\"project\":{\"id\":\"P_1\"},"
+                                + ",\"projectItems\":{\"nodes\":[{\"id\":\"PVTI_1\",\"isArchived\":false,\"project\":{\"id\":\"P_1\"},"
                                 + "\"fieldValues\":{\"totalCount\":5,\"nodes\":[],"
                                 + PAGE
-                                + "}},{\"id\":\"PVTI_9\",\"project\":{\"id\":\"P_2\"},"
+                                + "}},{\"id\":\"PVTI_9\",\"isArchived\":false,\"project\":{\"id\":\"P_2\"},"
                                 + "\"fieldValues\":{\"totalCount\":1,\"nodes\":["
                                 + "{\"__typename\":\"ProjectV2ItemFieldRepositoryValue\"}],"
                                 + PAGE
@@ -847,7 +877,7 @@ class GitHubProjectsTest {
         String uncountedById =
                 "{\"data\":{\"nodes\":["
                         + issue("I_1")
-                        + ",\"projectItems\":{\"nodes\":[{\"id\":\"PVTI_1\",\"project\":{\"id\":\"P_1\"},"
+                        + ",\"projectItems\":{\"nodes\":[{\"id\":\"PVTI_1\",\"isArchived\":false,\"project\":{\"id\":\"P_1\"},"
                         + "\"fieldValues\":{\"nodes\":[],"
                         + PAGE
                         + "}}],"
@@ -945,7 +975,7 @@ class GitHubProjectsTest {
                 answering(
                         "{\"data\":{\"nodes\":["
                                 + issue
-                                + ",\"projectItems\":{\"nodes\":[{\"id\":\"PVTI_1\",\"project\":{\"id\":\"P_1\"},"
+                                + ",\"projectItems\":{\"nodes\":[{\"id\":\"PVTI_1\",\"isArchived\":false,\"project\":{\"id\":\"P_1\"},"
                                 + "\"fieldValues\":{\"totalCount\":0,\"nodes\":[],"
                                 + more.formatted("V2")
                                 + "}}],"
@@ -965,7 +995,7 @@ class GitHubProjectsTest {
                 answering(
                         "{\"data\":{\"nodes\":["
                                 + issue
-                                + ",\"projectItems\":{\"nodes\":[{\"id\":\"PVTI_9\",\"project\":{\"id\":\"P_2\"},"
+                                + ",\"projectItems\":{\"nodes\":[{\"id\":\"PVTI_9\",\"isArchived\":false,\"project\":{\"id\":\"P_2\"},"
                                 + "\"fieldValues\":{\"totalCount\":0,\"nodes\":[],"
                                 + PAGE
                                 + "}}],"

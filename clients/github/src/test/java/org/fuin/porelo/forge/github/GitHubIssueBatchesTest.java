@@ -519,6 +519,42 @@ class GitHubIssueBatchesTest {
                 .isThrownBy(() -> graphQl(http).issueComments(TOKEN, List.of("I_1")));
     }
 
+    // Prevents a delete from reaching another item than the one in its place.
+    @Test
+    void deleteProjectItemsSendsOneAliasPerItem() throws Exception {
+        var http =
+                answering(
+                        "{\"data\":{\"a0\":{\"deletedItemId\":\"PVTI_1\"},"
+                                + "\"a1\":{\"deletedItemId\":\"PVTI_2\"}}}");
+        var batch = graphQl(http).deleteProjectItems(TOKEN, "P_1", List.of("PVTI_1", "PVTI_2"));
+        JsonNode sent = request(http);
+        assertThat(sent.path("query").asText())
+                .as("one deleteProjectV2Item per item")
+                .contains("$v1: DeleteProjectV2ItemInput!", "a1: deleteProjectV2Item(input: $v1)");
+        assertThat(sent.path("variables").path("v1"))
+                .as("the project and the second item")
+                .isEqualTo(JSON.readTree("{\"projectId\":\"P_1\",\"itemId\":\"PVTI_2\"}"));
+        assertThat(batch.outcomes())
+                .extracting(Batch.Outcome::value)
+                .as("each deleted item's id in its place")
+                .containsExactly("PVTI_1", "PVTI_2");
+    }
+
+    // Prevents a delete GitHub answered for another item from reading as this one's.
+    @Test
+    void aDeleteAnsweredForAnotherItemFails() {
+        String swapped =
+                "{\"data\":{\"a0\":{\"deletedItemId\":\"PVTI_2\"},"
+                        + "\"a1\":{\"deletedItemId\":\"PVTI_1\"}}}";
+        assertThatExceptionOfType(GitHubException.class)
+                .as("deletes answered in swapped places")
+                .isThrownBy(
+                        () ->
+                                graphQl(answering(swapped))
+                                        .deleteProjectItems(
+                                                TOKEN, "P_1", List.of("PVTI_1", "PVTI_2")));
+    }
+
     // Prevents a close or reopen GitHub answered for another issue from reading as this one's.
     @Test
     void aCloseOrReopenAnsweredForAnotherIssueFails() {

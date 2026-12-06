@@ -194,7 +194,9 @@ variables; the document holds only fixed text and, in a batch, each part's index
   GitHub gives none; as recorded, GitHub gives it on every value. Each
   issue `projectItems` and `issueBoard` read carries its issue type's name, `issueType`, or null when it has none; as
   measured, a token that may not list the organization's issue types still reads an issue's type. Each also carries
-  `closedAt`, when the issue was last closed, or null while it never was. Each carries `fieldOptions`, its
+  `closedAt`, when the issue was last closed, or null while it never was, its `assignees`' logins, all of them, its
+  `author`'s login, null for a deleted account, and `authorAssociation`, GitHub's word for the author's standing in
+  the repository. Each carries `fieldOptions`, its
   single-select issue-field values as field and option name, other kinds left out; an issue with more values than one
   read holds fails the read. Every change of an issue-field value moves the issue's `updatedAt`, as measured, and the
   values add one to the measured cost of reading 100 issues (55). An issue's `subIssues`
@@ -207,7 +209,8 @@ variables; the document holds only fixed text and, in a batch, each part's index
   `valuesPage`), so what lies past a list is read by its cursor, never dropped: `issueLabels`, `issueSubIssues` and
   `issueBlockedBy` read an issue's rest by its node id and `itemValues` an item's, 100 a page from the cursor given,
   each a `ListPage` with its `PageInfo` and cost; a node of another kind fails the read. `issueBoard` reads up to 100
-  issues by node id at the default sizes, each with its item and values in the given project, null in the place of an id
+  issues by node id at the default sizes, each with its item, whether that item is `archived`, and its values in the
+  given project, null in the place of an id
   GitHub does not know or of no issue; as measured, 3 ids cost 2 points and 100 issues 54, as GitHub's published way of
   counting gives for the default sizes. An issue on more than 50 projects whose item in the given one is not among its
   first 50 fails the read rather than reading as off the board. `statusChanges` reads an issue's moves on a project's
@@ -217,7 +220,11 @@ variables; the document holds only fixed text and, in a batch, each part's index
 - `setFieldOptions` replaces a single-select field's options; GitHub gives every option a new id, one whose name stays
   included, so a caller takes the ids from the answer. As measured, an item's value in that field is gone afterwards,
   even for an option whose name stayed, so the options are set before any value.
-- `addProjectItems`, `createIssues`, `closeIssues`, `reopenIssues` and `addComments` send up to 5 parts in one
+- `deleteProjectItems` takes items off a project by their item ids; each item's issue stays in its repository, and
+  each saved part answers the deleted item's id, which must be the one sent. As recorded, an unknown item id is a part
+  GitHub refuses beside the deleted ones.
+- `addProjectItems`, `deleteProjectItems`, `createIssues`, `closeIssues`, `reopenIssues` and `addComments` send up to
+  5 parts in one
   mutation, `setFieldValues` up to 10, each aliased `a<i>` with its input in `$v<i>`, and return a `Batch`: one
   outcome per part, in order, the value GitHub saved or its message, scrubbed of credentials, for a part it refused;
   `complete()` says whether every part was saved. A part refused with `RATE_LIMITED`, or with `UNPROCESSABLE` and "was

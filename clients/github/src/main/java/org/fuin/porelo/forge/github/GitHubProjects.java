@@ -107,6 +107,14 @@ public interface GitHubProjects {
     Batch<String> addProjectItems(String token, String projectId, List<String> contentIds);
 
     /**
+     * Takes items off a project in one mutation; each item's issue stays in its repository. Each
+     * saved part is the deleted item's id, which must be the one sent in that place.
+     *
+     * @param itemIds one to {@value GitHubGraphQl#MAX_BATCH} distinct project item node ids
+     */
+    Batch<String> deleteProjectItems(String token, String projectId, List<String> itemIds);
+
+    /**
      * Sets or clears several field values of a project's items in one mutation; each saved part is
      * the item's id.
      *

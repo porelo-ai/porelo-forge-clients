@@ -498,6 +498,29 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
     }
 
     /**
+     * Takes items off a project in one mutation; each item's issue stays in its repository. Each
+     * saved part is the deleted item's id, which must be the one sent in that place.
+     *
+     * @param itemIds one to {@value #MAX_BATCH} distinct project item node ids
+     */
+    @Override
+    public Batch<String> deleteProjectItems(String token, String projectId, List<String> itemIds) {
+        ProjectBoard.requireIds(itemIds, MAX_BATCH, "item id");
+        ProjectBoard.requireId(projectId, "a project id");
+        List<Map<String, Object>> inputs = new java.util.ArrayList<>();
+        for (String id : itemIds) inputs.add(Map.of("projectId", projectId, "itemId", id));
+        return batch(
+                token,
+                ProjectBoard.batch(
+                        "DeleteProjectItems",
+                        "DeleteProjectV2ItemInput",
+                        inputs,
+                        index -> "deleteProjectV2Item(input: $v" + index + ") { deletedItemId }"),
+                inputs.size(),
+                (index, part) -> ProjectBoard.deletedItemId(part, itemIds.get(index)));
+    }
+
+    /**
      * Sets or clears several field values of a project's items in one mutation; each saved part is
      * the item's id.
      *
@@ -1238,6 +1261,10 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
      *     kinds are left out
      * @param labelCount how many labels GitHub counts on it, beside the ones {@code labels} shows,
      *     so a label added past the first page changes what is read
+     * @param assignees its assignees' logins, all of them
+     * @param author its author's login, null for a deleted account
+     * @param authorAssociation its author's standing in the repository, such as {@code MEMBER} or
+     *     {@code NONE}, as GitHub names it
      */
     public record BoardIssue(
             String id,
@@ -1257,9 +1284,14 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
             @Nullable String issueType,
             @Nullable Instant closedAt,
             List<IssueFieldOption> fieldOptions,
-            int labelCount) {
+            int labelCount,
+            List<String> assignees,
+            @Nullable String author,
+            String authorAssociation) {
         /** Requires every part GitHub always sends, and a count of 0 or more. */
         public BoardIssue {
+            assignees = List.copyOf(assignees);
+            Objects.requireNonNull(authorAssociation, "authorAssociation");
             Objects.requireNonNull(labelsPage, "labelsPage");
             Objects.requireNonNull(id, "id");
             Objects.requireNonNull(title, "title");
@@ -1369,13 +1401,15 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
      * @param valuesPage whether more values follow, and from where; none when it is not in it
      * @param valueCount how many field values GitHub counts on its item, of every kind, the ones
      *     {@code values} leaves out among them; 0 when it is not in the project
+     * @param archived whether its item in the project is archived; false when it is not in it
      */
     public record IssueOnBoard(
             BoardIssue issue,
             @Nullable String itemId,
             List<ItemValue> values,
             PageInfo valuesPage,
-            int valueCount) {
+            int valueCount,
+            boolean archived) {
         /** Requires every part, and a count of 0 or more. */
         public IssueOnBoard {
             Objects.requireNonNull(issue, "issue");

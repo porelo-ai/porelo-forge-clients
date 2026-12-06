@@ -513,6 +513,20 @@ final class GitHubIssueScenario implements AutoCloseable {
                                 .map(outcome -> (String) Objects.requireNonNull(outcome.value()))
                                 .toList();
             }
+            case deleteProjectItems -> {
+                var batch = (Batch<?>) result;
+                var place =
+                        setupGraphql.issueBoard(token, List.of(issueA), projectId).issues().get(0);
+                report(
+                        "delete batch: outcomes "
+                                + batch.outcomes().stream()
+                                        .map(o -> o.error() == null ? "deleted" : "refused")
+                                        .toList()
+                                + "; issue still read="
+                                + (place != null)
+                                + ", still on the project="
+                                + (place != null && place.itemId() != null));
+            }
             case setFieldValuesPartly -> {
                 var batch = (Batch<?>) result;
                 var board = setupGraphql.issueBoard(token, List.of(issueA, issueB), projectId);
@@ -1429,6 +1443,12 @@ final class GitHubIssueScenario implements AutoCloseable {
                             .isTrue();
             case setFieldValuesPartly ->
                     assertThat(((Batch<?>) result).complete()).as("a part was refused").isFalse();
+            case deleteProjectItems -> {
+                var outcomes = ((Batch<?>) result).outcomes();
+                assertThat(outcomes).as("one outcome per item sent").hasSize(2);
+                assertThat(outcomes.get(0).value()).as("the known item is deleted").isNotNull();
+                assertThat(outcomes.get(1).error()).as("the unknown item is refused").isNotNull();
+            }
             case itemValues ->
                     assertThat(((GitHubGraphQl.ListPage<?>) result).nodes())
                             .as("the item's values are read by its id")
@@ -1445,6 +1465,10 @@ final class GitHubIssueScenario implements AutoCloseable {
                         .as("the first issue's priority, set when it was made")
                         .contains(new GitHubGraphQl.IssueFieldOption("Priority", "High"));
                 assertThat(board.get(2)).as("an unknown id reads null").isNull();
+                assertThat(board.get(0).issue().author())
+                        .as("the first issue's author, the recording's account")
+                        .isNotNull();
+                assertThat(board.get(0).archived()).as("its item is not archived").isFalse();
             }
             default -> {}
         }

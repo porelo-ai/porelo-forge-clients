@@ -1,0 +1,2 @@
+title: Add GitHubProjects.deleteProjectItems, which takes up to 5 items off a project in one mutation, each item's issue staying in its repository; an issue read with a board now carries its assignees, its author and the author's association, and issueBoard says whether the issue's item is archived.
+type: added
