@@ -303,6 +303,29 @@ final class ForgejoContainer implements AutoCloseable {
         return number;
     }
 
+    /**
+     * Opens a pull request of one commit from a new branch of {@code main}, so a list holds several
+     * created at different times.
+     */
+    long branchPull(String branch, String title) {
+        api(
+                "POST",
+                repoPath() + "/branches",
+                Map.of("new_branch_name", branch, "old_branch_name", "main"));
+        content(branch, branch + ".txt", title + ".\n");
+        long number =
+                api(
+                                "POST",
+                                repoPath() + "/pulls",
+                                Map.of("base", "main", "head", branch, "title", title))
+                        .path("number")
+                        .asLong();
+        if (number < 1) {
+            throw new IllegalStateException("The pull request of " + branch + " has no number");
+        }
+        return number;
+    }
+
     private void startRunner() throws IOException {
         // An offline registration: the fixture makes the shared secret; the server reads it from
         // stdin, and the runner

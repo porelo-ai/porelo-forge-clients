@@ -39,7 +39,7 @@ class ForgejoReviewCasesTest {
         assertThat(replay.client.repository(TOKEN, OWNER, REPO).defaultBranch())
                 .as("the pull request goes into the default branch")
                 .isEqualTo("main");
-        var open = replay.client.pulls(TOKEN, OWNER, REPO, "open", 1, 50);
+        var open = replay.client.pulls(TOKEN, OWNER, REPO, "open", null, 1, 50);
         assertThat(open.items())
                 .as("the branch's pull request is open into main")
                 .extracting(
@@ -90,7 +90,7 @@ class ForgejoReviewCasesTest {
         assertThat(replay.client.repository(TOKEN, OWNER, REPO).defaultBranch())
                 .as("%s: the default branch", replay.name)
                 .isEqualTo("main");
-        var open = replay.client.pulls(TOKEN, OWNER, REPO, "open", 1, 50);
+        var open = replay.client.pulls(TOKEN, OWNER, REPO, "open", null, 1, 50);
         assertThat(open.items()).as("%s: no pull request is open", replay.name).isEmpty();
         assertThat(open.total()).as("%s: Forgejo counts none", replay.name).isZero();
         var branch = replay.client.branch(TOKEN, OWNER, REPO, BRANCH);

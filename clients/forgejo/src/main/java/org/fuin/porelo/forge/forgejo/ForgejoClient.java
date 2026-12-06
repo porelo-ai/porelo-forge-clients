@@ -185,12 +185,25 @@ public final class ForgejoClient implements Forgejo {
         return duration;
     }
 
-    /** Lists one page of pull requests in the requested state. */
+    /**
+     * Lists one page of pull requests in the requested state, in the order {@code sort} names
+     * ({@code newest} lists the newest created first), or in Forgejo's own order when it is null.
+     */
     public Page<PullRequest> pulls(
-            String token, String owner, String repo, String state, int page, int limit) {
+            String token,
+            String owner,
+            String repo,
+            String state,
+            @Nullable String sort,
+            int page,
+            int limit) {
         return page(
                 token,
-                repo(owner, repo) + "/pulls?state=" + segment(state) + paging(page, limit),
+                repo(owner, repo)
+                        + "/pulls?state="
+                        + segment(state)
+                        + (sort == null ? "" : "&sort=" + segment(sort))
+                        + paging(page, limit),
                 PullRequest.class,
                 page,
                 limit);

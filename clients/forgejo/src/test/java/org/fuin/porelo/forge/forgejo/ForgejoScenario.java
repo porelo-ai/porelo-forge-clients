@@ -121,6 +121,9 @@ final class ForgejoScenario {
             if (operation == ForgejoOperations.statusesFirstPage) {
                 secondStatus();
             }
+            if (operation == ForgejoOperations.pulls) {
+                orderedPulls();
+            }
             if (operation == ForgejoOperations.pullCommitsAboveMaximum) {
                 longIndex = fixture.longPull();
             }
@@ -195,6 +198,28 @@ final class ForgejoScenario {
             throw new IllegalStateException(missing);
         }
         return id;
+    }
+
+    /**
+     * Opens two more pull requests after the first, each in a later second, then comments on the
+     * first, so the order of creation and the order of last update differ.
+     */
+    private void orderedPulls() throws InterruptedException {
+        nextSecond();
+        fixture.branchPull("order-second", "Second in order");
+        nextSecond();
+        fixture.branchPull("order-third", "Third in order");
+        nextSecond();
+        fixture.api(
+                "POST",
+                ForgejoContainer.repoPath() + "/issues/" + index + "/comments",
+                json.valueToTree(Map.of("body", "Updates the oldest pull request")));
+    }
+
+    /** Waits into the next whole second, as Forgejo keeps its times to the second. */
+    private static void nextSecond() throws InterruptedException {
+        Instant next = Instant.now().plusSeconds(1).truncatedTo(ChronoUnit.SECONDS);
+        Thread.sleep(Math.max(0, Duration.between(Instant.now(), next).toMillis()) + 50);
     }
 
     /** Gives the commit a second status, so one per page makes a next page and a full last one. */
@@ -340,6 +365,28 @@ final class ForgejoScenario {
                     .as("reading since a time finds the comment after it and not the one before")
                     .contains(EDITED_COMMENT)
                     .doesNotContain(EARLIER_COMMENT);
+        }
+        if (operation == ForgejoOperations.pulls || operation == ForgejoOperations.pullsNewest) {
+            var pulls = ((Page<?>) result).items().stream().map(PullRequest.class::cast).toList();
+            assertThat(pulls)
+                    .as("%s lists the three open pull requests", operation)
+                    .extracting(PullRequest::number)
+                    .hasSize(3)
+                    .doesNotHaveDuplicates();
+        }
+        // Forgejo 17's own order was measured the same as sort=newest, not by the last update.
+        if (operation == ForgejoOperations.pulls || operation == ForgejoOperations.pullsNewest) {
+            var created =
+                    ((Page<?>) result)
+                            .items().stream()
+                                    .map(pull -> ((PullRequest) pull).createdAt())
+                                    .toList();
+            assertThat(created)
+                    .as("%s lists the newest created first", operation)
+                    .doesNotContainNull()
+                    .doesNotHaveDuplicates()
+                    .isSortedAccordingTo(
+                            java.util.Comparator.<java.time.OffsetDateTime>reverseOrder());
         }
         if (operation == ForgejoOperations.pullCommits) {
             var commits = ((Page<?>) result).items().stream().map(Commit.class::cast).toList();

@@ -10,7 +10,10 @@ enum ForgejoOperations {
     createPull("POST"),
     createReview("POST"),
     createReviewComment("POST"),
+    // Three open pull requests, created in turn and the oldest updated last: Forgejo's own order.
     pulls("GET"),
+    // The same list newest created first, as a caller asks it.
+    pullsNewest("GET"),
     pullOfBranches("GET"),
     pull("GET"),
     pullCommits("GET"),
@@ -148,7 +151,8 @@ enum ForgejoOperations {
             case pullOfBranches ->
                     client.pullOfBranches(token, c.owner(), c.repo(), "main", "feature");
             case version -> client.version(token);
-            case pulls -> client.pulls(token, c.owner(), c.repo(), "open", 1, 50);
+            case pulls -> client.pulls(token, c.owner(), c.repo(), "open", null, 1, 50);
+            case pullsNewest -> client.pulls(token, c.owner(), c.repo(), "open", "newest", 1, 50);
             case pull -> client.pull(token, c.owner(), c.repo(), c.index());
             case pullCommits -> client.pullCommits(token, c.owner(), c.repo(), c.index(), 1, 50);
             case pullCommitsAboveMaximum ->
@@ -229,7 +233,7 @@ enum ForgejoOperations {
         String repo = "/api/v1/repos/" + c.owner() + "/" + c.repo();
         String pull = repo + "/pulls/" + c.index();
         return switch (this) {
-            case createPull, pulls -> repo + "/pulls";
+            case createPull, pulls, pullsNewest -> repo + "/pulls";
             case pullOfBranches -> repo + "/pulls/main/feature";
             case createReviewComment -> pull + "/reviews/" + c.review() + "/comments";
             case deleteReviewComment ->

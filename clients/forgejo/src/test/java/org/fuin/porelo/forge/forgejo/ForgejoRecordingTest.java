@@ -61,6 +61,7 @@ class ForgejoRecordingTest {
             String expectedQuery =
                     switch (operation) {
                         case pulls -> "state=open&page=1&limit=50";
+                        case pullsNewest -> "state=open&sort=newest&page=1&limit=50";
                         case issueComments -> "since=" + context.since().replace(":", "%3A");
                         case runs -> "head_sha=" + context.actionsSha() + "&page=1&limit=50";
                         case reviews,

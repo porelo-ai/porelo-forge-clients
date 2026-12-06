@@ -75,8 +75,17 @@ enum GitHubIssueOperations {
     addDeployKey("POST", "/repos/{owner}/{repo}/keys"),
     deployKeys("GET", "/repos/{owner}/{repo}/keys"),
     deleteDeployKey("DELETE", "/repos/{owner}/{repo}/keys/{deployKey}"),
-    // Into the same organization under the run's own name, deleted again after.
+    // Two pull requests opened in turn, listed with GitHub's own order, a page of two, so an
+    // older open pull request of another account stays out.
+    pullsDefaultOrder("GET", "/repos/{owner}/{repo}/pulls"),
+    // Into the same organization under the run's own name, deleted again after the fork cases.
     fork("POST", "/repos/{owner}/{repo}/forks"),
+    // The fresh fork's contents, read at once, while GitHub may still be copying them.
+    forkContentsWhileCopying("GET", "/repos/{owner}/{fork}/commits"),
+    // The same repository forked again into the organization under another name.
+    forkAgain("POST", "/repos/{owner}/{repo}/forks"),
+    // The same repository forked again under the first fork's name.
+    forkAgainSameName("POST", "/repos/{owner}/{repo}/forks"),
     closePull("PATCH", "/repos/{owner}/{repo}/pulls/{pull}");
 
     /** The options the recorder sets on its single-select field, in this order. */
@@ -273,6 +282,27 @@ enum GitHubIssueOperations {
                 client.deleteDeployKey(token, c.owner(), c.repo(), c.deployKey());
                 yield c.deployKey();
             }
+            case pullsDefaultOrder -> client.pulls(token, c.owner(), c.repo(), "open", 1, 2);
+            case forkContentsWhileCopying -> {
+                // Any answer is the observation: a copied list, an empty one or a refusal.
+                try {
+                    yield client.commits(token, c.owner(), c.fork(), 1, 1);
+                } catch (GitHubException refused) {
+                    yield refused;
+                }
+            }
+            case forkAgain, forkAgainSameName -> {
+                // A refusal is the observation as much as a fork is.
+                try {
+                    yield client.fork(
+                            token,
+                            c.owner(),
+                            c.repo(),
+                            JSON.treeToValue(body, ReposCreateForkRequest.class));
+                } catch (GitHubException refused) {
+                    yield refused;
+                }
+            }
             case fork ->
                     client.fork(
                             token,
@@ -309,7 +339,8 @@ enum GitHubIssueOperations {
                 .replace("{label}", segment(c.label()))
                 .replace("{account}", c.account())
                 .replace("{deployKey}", Long.toString(c.deployKey()))
-                .replace("{pull}", Long.toString(c.pull()));
+                .replace("{pull}", Long.toString(c.pull()))
+                .replace("{fork}", c.fork());
     }
 
     /** A label's name as one path segment, as GitHub's documentation asks it encoded. */
@@ -350,7 +381,9 @@ enum GitHubIssueOperations {
             // Not named login, which the recording's scrubber takes for an account object.
             String account,
             long deployKey,
-            long pull) {
+            long pull,
+            // The first fork's name, which the later fork cases ask again.
+            String fork) {
         /** Keeps the lists from changing. */
         Context {
             issueIds = List.copyOf(issueIds);

@@ -1,0 +1,2 @@
+title: Forgejo.pulls takes a sort, such as newest for the newest created first, or null for Forgejo's own order, which Forgejo 17 was recorded to give newest created first.
+type: changed

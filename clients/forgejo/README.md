@@ -15,7 +15,7 @@ from the committed extract.
 ```java
 HttpClient http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
 ForgejoClient forgejo = new ForgejoClient(URI.create("https://forgejo.example.org/api/v1/"), http);
-Page<PullRequest> open = forgejo.pulls(token, "owner", "repo", "open", 1, 50);
+Page<PullRequest> open = forgejo.pulls(token, "owner", "repo", "open", "newest", 1, 50);
 ```
 
 - The base is the API's, such as `https://forgejo.example.org/api/v1/`; `plainKeys` refuses one that does not end
@@ -40,6 +40,10 @@ Page<PullRequest> open = forgejo.pulls(token, "owner", "repo", "open", 1, 50);
   and `more`, whether a further page follows, read from Forgejo's `Link` and `X-Total-Count` headers or a run list's
   `total_count`; a full page without them is the last one. The caller advances the page. `Page.total` is what
   `X-Total-Count` says, when Forgejo sends it.
+- `pulls` lists a repository's pull requests in a state, in the order its `sort` names, such as `newest` for the
+  newest created first, or in Forgejo's own order when it is null. Recorded against Forgejo 17 with three open pull
+  requests created in turn and the oldest updated last: both orders listed the newest created first, not the most
+  recently updated.
 - `pullCommits` reads a pull request's commits with `verification=true` and `files=false`, each with its revision, the
   author's and committer's accounts as Forgejo links them, none when it links no account, and Forgejo's verdict on its
   signature in `commit.verification`. Forgejo 17 answers at most 50 per page by default, whatever `limit` asks, and

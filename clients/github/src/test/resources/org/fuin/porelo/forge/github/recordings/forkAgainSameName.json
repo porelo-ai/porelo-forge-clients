@@ -1,0 +1,60 @@
+{
+  "request_uri" : "/repos/fixture-org/fixture-repo/forks",
+  "status" : 403,
+  "headers" : {
+    "content-type" : [ "application/json; charset=utf-8" ],
+    "x-accepted-github-permissions" : [ "administration=write,contents=read; contents=read,repository_creation=write" ],
+    "x-github-request-id" : [ "e788:d5cbc:c4b5ef:15750cc:6b154d32" ],
+    "x-ratelimit-limit" : [ "5000" ],
+    "x-ratelimit-remaining" : [ "4600" ],
+    "x-ratelimit-reset" : [ "1796561010" ]
+  },
+  "body" : "{\"message\":\"Name already exists on this account\",\"documentation_url\":\"https://host-3.example.org/rest/repos/forks\",\"status\":\"403\"}",
+  "exchanges" : [ {
+    "request_uri" : "/repos/fixture-org/fixture-repo/forks",
+    "status" : 403,
+    "headers" : {
+      "content-type" : [ "application/json; charset=utf-8" ],
+      "x-accepted-github-permissions" : [ "administration=write,contents=read; contents=read,repository_creation=write" ],
+      "x-github-request-id" : [ "e788:d5cbc:c4b5ef:15750cc:6b154d32" ],
+      "x-ratelimit-limit" : [ "5000" ],
+      "x-ratelimit-remaining" : [ "4600" ],
+      "x-ratelimit-reset" : [ "1796561010" ]
+    },
+    "body" : "{\"message\":\"Name already exists on this account\",\"documentation_url\":\"https://host-3.example.org/rest/repos/forks\",\"status\":\"403\"}"
+  } ],
+  "context" : {
+    "owner" : "fixture-org",
+    "repo" : "fixture-repo",
+    "prefix" : "forge-client-issues-424f154f",
+    "number" : 484,
+    "other" : 485,
+    "subIssueId" : 6826467821,
+    "thirdIssueId" : 6826467919,
+    "since" : "2026-12-06T11:44:21Z",
+    "etag" : "\"ff65ad0bee3bd27bfa566919cda034c3b0cf1065b115043253ed9e9c13e38da5\"",
+    "itemsEtag" : "\"9c8af318e46f19e390746063c2dc07334c874306eb79589dee4b37b8b210ce4b\"",
+    "projectNumber" : 211,
+    "projectId" : "PVT_kwDOFN-d0c4Bu0PI",
+    "repositoryId" : "R_kgDOVc0D8w",
+    "issueIds" : [ "I_kwDOVc0D888AAAABluOgnw", "I_kwDOVc0D888AAAABluOh7Q" ],
+    "unknownIssueId" : "I_kwDOAAAAAM4AAAAB",
+    "itemIds" : [ "PVTI_lADOFN-d0c4Bu0PIzhO4QMo", "PVTI_lADOFN-d0c4Bu0PIzhO4QMw" ],
+    "fieldId" : "PVTSSF_lADOFN-d0c4Bu0PIzhs25uo",
+    "statusFieldId" : "PVTSSF_lADOFN-d0c4Bu0PIzhs25t4",
+    "statusOptionId" : "f75ad846",
+    "textFieldId" : "PVTF_lADOFN-d0c4Bu0PIzhs25us",
+    "numberFieldId" : "PVTF_lADOFN-d0c4Bu0PIzhs25uw",
+    "fieldDatabaseIds" : [ 456582878, 456582890, 456582891, 456582892 ],
+    "label" : "forge-client-issues-424f154f/renamed a.b",
+    "account" : "fixture-reviewer",
+    "deployKey" : 172276010,
+    "pull" : 0,
+    "fork" : "forge-client-issues-424f154f-fork"
+  },
+  "request_body" : {
+    "default_branch_only" : true,
+    "organization" : "fixture-org",
+    "name" : "forge-client-issues-424f154f-fork"
+  }
+}

@@ -6,7 +6,7 @@
       "application/json;charset=utf-8"
     ]
   },
-  "body" : "[{\"id\":1,\"run_id\":1,\"attempt\":1,\"handle\":\"1dbbae7f-4a3c-428e-8cbd-e3538b90f270\",\"repo_id\":1,\"owner_id\":2,\"name\":\"build\",\"html_url\":\"http://example.org/review-org/review-fixture/actions/runs/1/jobs/0/attempt/1\",\"needs\":null,\"runs_on\":[\"host\"],\"task_id\":1,\"status\":\"success\"}]",
+  "body" : "[{\"id\":1,\"run_id\":1,\"attempt\":1,\"handle\":\"cac40050-5492-47de-baad-e0643d475c46\",\"repo_id\":1,\"owner_id\":2,\"name\":\"build\",\"html_url\":\"http://example.org/review-org/review-fixture/actions/runs/1/jobs/0/attempt/1\",\"needs\":null,\"runs_on\":[\"host\"],\"task_id\":1,\"status\":\"success\"}]",
   "exchanges" : [
     {
       "request_uri" : "/api/v1/repos/review-org/review-fixture/actions/runs/1/jobs",
@@ -16,23 +16,23 @@
           "application/json;charset=utf-8"
         ]
       },
-      "body" : "[{\"id\":1,\"run_id\":1,\"attempt\":1,\"handle\":\"1dbbae7f-4a3c-428e-8cbd-e3538b90f270\",\"repo_id\":1,\"owner_id\":2,\"name\":\"build\",\"html_url\":\"http://example.org/review-org/review-fixture/actions/runs/1/jobs/0/attempt/1\",\"needs\":null,\"runs_on\":[\"host\"],\"task_id\":1,\"status\":\"success\"}]"
+      "body" : "[{\"id\":1,\"run_id\":1,\"attempt\":1,\"handle\":\"cac40050-5492-47de-baad-e0643d475c46\",\"repo_id\":1,\"owner_id\":2,\"name\":\"build\",\"html_url\":\"http://example.org/review-org/review-fixture/actions/runs/1/jobs/0/attempt/1\",\"needs\":null,\"runs_on\":[\"host\"],\"task_id\":1,\"status\":\"success\"}]"
     }
   ],
   "context" : {
     "owner" : "review-org",
     "repo" : "review-fixture",
-    "sha" : "1165198746b1efb2de907ea5918aef92afc0e2e9",
-    "actionsSha" : "6f1231d500ff0b7737b902840623e3589428c5bb",
+    "sha" : "df77456b351355be03794e4adc26e1f3d53a5c6d",
+    "actionsSha" : "b11b6d3ebf102e02ef28c8c51fbc99f65ad1e51e",
     "index" : 1,
     "review" : 1,
     "run" : 1,
     "job" : 1,
     "key" : 1,
     "comment" : 4,
-    "issueComment" : 7,
-    "since" : "2026-12-05T16:42:23Z",
-    "longIndex" : 2,
+    "issueComment" : 10,
+    "since" : "2026-12-06T11:41:58Z",
+    "longIndex" : 4,
     "label" : 1,
     "deployKey" : 1
   },

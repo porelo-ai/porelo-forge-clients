@@ -93,7 +93,13 @@ final class GitHubIssueScenario implements AutoCloseable {
     private long deployKey;
     private long pull;
     private @Nullable String pullBranch;
-    private @Nullable String fork;
+
+    /** Every repository a fork answer named, deleted after the fork cases. */
+    private final java.util.Set<String> forks = new java.util.LinkedHashSet<>();
+
+    private String firstFork = "pending";
+    private final List<String> orderBranches = new ArrayList<>();
+    private final List<Long> orderPulls = new ArrayList<>();
     private String deployPublicKey = "pending";
 
     GitHubIssueScenario(HttpClient http, String token, String runId, Consumer<String> report) {
@@ -138,7 +144,8 @@ final class GitHubIssueScenario implements AutoCloseable {
                 labelName,
                 login,
                 deployKey,
-                pull);
+                pull,
+                firstFork);
     }
 
     /** The run's label, with a slash, a space and a dot, so its name must reach GitHub whole. */
@@ -220,6 +227,12 @@ final class GitHubIssueScenario implements AutoCloseable {
         switch (operation) {
             case profile -> login = login();
             case closePull -> openPull();
+            case pullsDefaultOrder -> {
+                orderPulls.add(branchPull(prefix + "-order-1"));
+                // GitHub keeps its times to the second, so the second opens in a later one.
+                Thread.sleep(1_100);
+                orderPulls.add(branchPull(prefix + "-order-2"));
+            }
             case addDeployKey -> deployPublicKey = GitHubFixture.newPublicKey();
             case issue -> {
                 var b =
@@ -352,9 +365,27 @@ final class GitHubIssueScenario implements AutoCloseable {
     private void after(GitHubIssueOperations operation, Object result) throws Exception {
         switch (operation) {
             case addDeployKey -> deployKey = Objects.requireNonNull(((DeployKey) result).id());
+            case pullsDefaultOrder -> removeOrderPulls();
+            case forkContentsWhileCopying ->
+                    report(
+                            "fork contents read at once answered "
+                                    + (result instanceof GitHubException refused
+                                            ? refused.status() + " " + refused.kind()
+                                            : ((Page<?>) result).items().size() + " commits"));
             case fork -> {
-                fork = ((FullRepository) result).name();
-                removeFork();
+                firstFork = Objects.requireNonNull(((FullRepository) result).name());
+                forks.add(firstFork);
+            }
+            case forkAgain, forkAgainSameName -> {
+                if (result instanceof FullRepository forked)
+                    forks.add(Objects.requireNonNull(forked.name()));
+                report(
+                        operation
+                                + " answered "
+                                + (result instanceof GitHubException refused
+                                        ? refused.status() + " " + refused.kind()
+                                        : "the fork " + ((FullRepository) result).name()));
+                if (operation == GitHubIssueOperations.forkAgainSameName) removeForks();
             }
             case closePull -> removePullBranch();
             case updateLabel -> {
@@ -662,12 +693,20 @@ final class GitHubIssueScenario implements AutoCloseable {
                                     "Fixture label, changed");
                     case addDeployKey ->
                             Map.of("title", prefix, "key", deployPublicKey, "read_only", true);
-                    case fork ->
+                    case fork, forkAgainSameName ->
                             Map.of(
                                     "organization",
                                     GitHubFixture.OWNER,
                                     "name",
                                     prefix + "-fork",
+                                    "default_branch_only",
+                                    true);
+                    case forkAgain ->
+                            Map.of(
+                                    "organization",
+                                    GitHubFixture.OWNER,
+                                    "name",
+                                    prefix + "-fork-2",
                                     "default_branch_only",
                                     true);
                     // What the client sends of itself, so the replay checks it.
@@ -681,6 +720,15 @@ final class GitHubIssueScenario implements AutoCloseable {
      * account; the close removes the branch again.
      */
     private void openPull() throws Exception {
+        pullBranch = prefix;
+        pull = branchPull(prefix);
+    }
+
+    /**
+     * Opens a pull request from a new branch of that name holding one new file, as the token's
+     * account, and returns its number.
+     */
+    private long branchPull(String branch) throws Exception {
         String base =
                 Objects.requireNonNull(
                         setup.repository(token, GitHubFixture.OWNER, GitHubFixture.REPO)
@@ -689,37 +737,36 @@ final class GitHubIssueScenario implements AutoCloseable {
                 setup.ref(token, GitHubFixture.OWNER, GitHubFixture.REPO, "heads/" + base)
                         ._object()
                         .sha();
-        pullBranch = prefix;
         rest(
                 "POST",
                 GitHubFixture.ROOT + "/git/refs",
-                Map.of("ref", "refs/heads/" + prefix, "sha", sha));
+                Map.of("ref", "refs/heads/" + branch, "sha", sha));
+        if (!branch.equals(prefix)) orderBranches.add(branch);
         rest(
                 "PUT",
-                GitHubFixture.ROOT + "/contents/" + prefix + ".txt",
+                GitHubFixture.ROOT + "/contents/" + branch + ".txt",
                 Map.of(
                         "message",
-                        "Fixture change of " + prefix,
+                        "Fixture change of " + branch,
                         "content",
                         java.util.Base64.getEncoder()
                                 .encodeToString(
                                         "fixture\n"
                                                 .getBytes(java.nio.charset.StandardCharsets.UTF_8)),
                         "branch",
-                        prefix));
-        pull =
-                Objects.requireNonNull(
-                        setup.createPull(
-                                        token,
-                                        GitHubFixture.OWNER,
-                                        GitHubFixture.REPO,
-                                        json.treeToValue(
-                                                json.valueToTree(
-                                                        Map.of(
-                                                                "title", prefix, "head", prefix,
-                                                                "base", base)),
-                                                PullsCreateRequest.class))
-                                .number());
+                        branch));
+        return Objects.requireNonNull(
+                setup.createPull(
+                                token,
+                                GitHubFixture.OWNER,
+                                GitHubFixture.REPO,
+                                json.treeToValue(
+                                        json.valueToTree(
+                                                Map.of(
+                                                        "title", branch, "head", branch, "base",
+                                                        base)),
+                                        PullsCreateRequest.class))
+                        .number());
     }
 
     private void removePullBranch() throws Exception {
@@ -729,19 +776,39 @@ final class GitHubIssueScenario implements AutoCloseable {
         }
     }
 
-    /** Deletes the fork, trying again while GitHub may still be copying into it. */
-    private void removeFork() throws Exception {
-        if (fork != null) {
+    /**
+     * Deletes every fork an answer named, each once, trying again while GitHub may still be copying
+     * into it; what could not be deleted stays named for the run's failure list.
+     */
+    private void removeForks() throws Exception {
+        Exception last = null;
+        for (var name : List.copyOf(forks)) {
             for (int attempt = 1; ; attempt++) {
                 try {
-                    rest("DELETE", "repos/" + GitHubFixture.OWNER + "/" + fork, null);
-                    fork = null;
-                    return;
+                    rest("DELETE", "repos/" + GitHubFixture.OWNER + "/" + name, null);
+                    forks.remove(name);
+                    break;
                 } catch (IllegalStateException refused) {
-                    if (attempt == 5) throw refused;
+                    if (attempt == 5) {
+                        last = refused;
+                        break;
+                    }
                     Thread.sleep(2_000);
                 }
             }
+        }
+        if (last != null) throw last;
+    }
+
+    /** Closes the order cases' pull requests and deletes their branches. */
+    private void removeOrderPulls() throws Exception {
+        for (var number : List.copyOf(orderPulls)) {
+            rest("PATCH", GitHubFixture.ROOT + "/pulls/" + number, Map.of("state", "closed"));
+            orderPulls.remove(number);
+        }
+        for (var branch : List.copyOf(orderBranches)) {
+            rest("DELETE", GitHubFixture.ROOT + "/git/refs/heads/" + branch, null);
+            orderBranches.remove(branch);
         }
     }
 
@@ -875,9 +942,14 @@ final class GitHubIssueScenario implements AutoCloseable {
             failures.add("pull request branch " + pullBranch);
         }
         try {
-            removeFork();
+            removeOrderPulls();
         } catch (Exception failed) {
-            failures.add("fork " + GitHubFixture.OWNER + "/" + fork);
+            failures.add("order pull requests " + orderPulls + " and branches " + orderBranches);
+        }
+        try {
+            removeForks();
+        } catch (Exception failed) {
+            for (var name : forks) failures.add("fork " + GitHubFixture.OWNER + "/" + name);
         }
         // Always, so a label an earlier run left behind goes too.
         try {
@@ -1077,6 +1149,44 @@ final class GitHubIssueScenario implements AutoCloseable {
                 var forked = (FullRepository) result;
                 assertThat(forked.fork()).as("the answer is a fork").isTrue();
                 assertThat(forked.name()).as("under the run's own name").endsWith("-fork");
+            }
+            // What GitHub names in a second answer is the observation, so only its kind is held.
+            case forkAgain, forkAgainSameName -> {
+                if (result instanceof GitHubException refused)
+                    assertThat(refused.kind())
+                            .as("%s is refused, not failed", operation)
+                            .isEqualTo(FailureKind.REFUSED);
+                else
+                    assertThat(((FullRepository) result).fork())
+                            .as("%s answers a fork", operation)
+                            .isTrue();
+            }
+            case forkContentsWhileCopying -> {
+                if (result instanceof GitHubException refused)
+                    assertThat(refused.status())
+                            .as("a fork still being copied is refused as not found or conflict")
+                            .isIn(404, 409);
+                else
+                    assertThat(result)
+                            .as("a fork's contents are otherwise a list, empty or copied")
+                            .isInstanceOf(Page.class);
+            }
+            case pullsDefaultOrder -> {
+                var listed =
+                        ((Page<?>) result)
+                                .items().stream()
+                                        .map(
+                                                org.fuin.porelo.forge.github.model.PullRequestSimple
+                                                                .class
+                                                        ::cast)
+                                        .toList();
+                assertThat(listed).as("the two pull requests opened in turn come first").hasSize(2);
+                assertThat(listed.subList(0, 2))
+                        .extracting(org.fuin.porelo.forge.github.model.PullRequestSimple::title)
+                        .as("GitHub's own order is the newest created first")
+                        .allMatch(
+                                t -> t.startsWith("forge-client-issues-") && t.contains("-order-"))
+                        .isSortedAccordingTo(java.util.Comparator.reverseOrder());
             }
             case closePull -> {
                 var closed = (PullRequest) result;
