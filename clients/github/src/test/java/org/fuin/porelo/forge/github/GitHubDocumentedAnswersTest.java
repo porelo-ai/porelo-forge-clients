@@ -10,9 +10,8 @@ import org.fuin.porelo.forge.github.replay.ReplayHttpClient;
 import org.junit.jupiter.api.Test;
 
 /**
- * The calls the agents' token cannot record, read from GitHub's own documented answers, which stand
- * in for recordings until the operator's session makes them: an App installation's repositories
- * need an installation token, and a fork a token that may create a repository. The examples are
+ * What a recording cannot show, read from GitHub's own documented answers: an installation whose
+ * total reaches past the page, where the recorded one reaches a single repository. The examples are
  * older than the description's schemas and carry fields it no longer has, so they are read
  * leniently.
  */

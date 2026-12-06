@@ -318,6 +318,10 @@ final class GitHubScenario {
                     .anyMatch(commit -> commit.author() == null);
         }
         if (operation == GitHubOperations.installationRepositories)
+            assertThat(((Page<?>) result).more())
+                    .as("one repository of a total of one, no further page")
+                    .isFalse();
+        if (operation == GitHubOperations.installationRepositories)
             assertThat(((Page<?>) result).items())
                     .as("a page of one names one repository the installation reaches")
                     .singleElement()
