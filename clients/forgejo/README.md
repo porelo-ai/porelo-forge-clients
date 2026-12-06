@@ -37,7 +37,7 @@ Page<PullRequest> open = forgejo.pulls(token, "owner", "repo", "open", "newest",
   lists a repository's commits on its default branch without their files and verdicts; a limit of one proves a
   token reaches the code. `closePull` closes a pull request without merging it, sending its state alone.
   A paged list call takes a page and a limit and returns a `Page` with its `items`
-  and `more`, whether a further page follows, read from Forgejo's `Link` and `X-Total-Count` headers or a run list's
+  and `more`, whether a further page follows, read from Forgejo's `X-HasMore`, `Link` and `X-Total-Count` headers or a run list's
   `total_count`. A full page without any of them is taken to have more, which costs one request for an empty page
   when the list ends there; a short page without them is the last one. A limit above Forgejo's maximum comes back
   short, which without those headers cannot show that more follows, so a caller asks for at most Forgejo's maximum

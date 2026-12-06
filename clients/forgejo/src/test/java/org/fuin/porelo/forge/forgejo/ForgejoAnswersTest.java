@@ -13,6 +13,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -173,6 +174,15 @@ class ForgejoAnswersTest {
                         new Case("a link without next", Map.of("link", List.of(last)), false),
                         new Case("more counted", Map.of("x-total-count", List.of("2")), true),
                         new Case("all counted", Map.of("x-total-count", List.of("1")), false),
+                        new Case("more said", Map.of("x-hasmore", List.of("true")), true),
+                        new Case(
+                                "no more said on a full page",
+                                Map.of("x-hasmore", List.of("false")),
+                                false),
+                        new Case(
+                                "an unreadable count on a full page",
+                                Map.of("x-total-count", List.of("abc")),
+                                true),
                         new Case("a full page and nothing else", Map.of(), true))) {
             var http = new ReplayHttpClient().answer(200, c.headers(), one);
             var page = new ForgejoClient(BASE, http).ownKeys(TOKEN, 1, 1);
@@ -192,8 +202,7 @@ class ForgejoAnswersTest {
         var http =
                 new ReplayHttpClient()
                         .answer(200, Map.of(), keys(30, 1))
-                        .answer(200, Map.of(), keys(10, 31))
-                        .answer(200, Map.of(), "[]");
+                        .answer(200, Map.of(), keys(10, 31));
         var client = new ForgejoClient(BASE, http);
         int read = 0;
         int page = 1;
@@ -206,8 +215,29 @@ class ForgejoAnswersTest {
         assertThat(http.requests).as("the short page ends the list").hasSize(2);
     }
 
+    // Prevents a list that ends on a full page from being cut or read forever: the empty page
+    // after it ends it, for one request more.
+    @Test
+    void aListEndingOnAFullPageEndsOnTheEmptyOneAfter() {
+        var http =
+                new ReplayHttpClient()
+                        .answer(200, Map.of(), keys(30, 1))
+                        .answer(200, Map.of(), keys(30, 31))
+                        .answer(200, Map.of(), "[]");
+        var client = new ForgejoClient(BASE, http);
+        int read = 0;
+        int page = 1;
+        for (boolean more = true; more; page++) {
+            var keys = client.ownKeys(TOKEN, page, 30);
+            read += keys.items().size();
+            more = keys.more();
+        }
+        assertThat(read).as("every key of the two full pages").isEqualTo(60);
+        assertThat(http.requests).as("one request more for the empty page").hasSize(3);
+    }
+
     private static String keys(int count, int first) {
-        var keys = new java.util.ArrayList<String>();
+        var keys = new ArrayList<String>();
         for (int id = first; id < first + count; id++) keys.add("{\"id\":" + id + "}");
         return "[" + String.join(",", keys) + "]";
     }
@@ -232,6 +262,11 @@ class ForgejoAnswersTest {
         assertThat(new ForgejoClient(BASE, uncounted).runs(TOKEN, "o", "r", "abc", 1, 1).more())
                 .as("a full page of runs without a count or a header may continue")
                 .isTrue();
+        var shortRuns =
+                new ReplayHttpClient().answer(200, Map.of(), "{\"workflow_runs\":[{\"id\":1}]}");
+        assertThat(new ForgejoClient(BASE, shortRuns).runs(TOKEN, "o", "r", "abc", 1, 2).more())
+                .as("a short page of runs without a count or a header ends")
+                .isFalse();
     }
 
     // Prevents a legal answer from being refused, since Forgejo names no maximum for a body or a
