@@ -467,11 +467,14 @@ public final class ForgejoClient implements Forgejo {
                         json.constructType(ListActionRunResponse.class));
         List<ActionRun> runs = answer.value().workflowRuns();
         Long total = answer.value().totalCount();
-        return new Page<>(
-                runs == null ? List.of() : runs,
-                more(answer.headers(), page, limit)
-                        || (total != null && (long) page * limit < total),
-                total);
+        List<ActionRun> items = runs == null ? List.of() : runs;
+        // A run list's own count is a paging signal as much as a header is.
+        boolean more =
+                total == null
+                        ? more(answer.headers(), page, limit, items.size())
+                        : signalledMore(answer.headers(), page, limit)
+                                || (long) page * limit < total;
+        return new Page<>(items, more, total);
     }
 
     /** Reads the jobs of an Actions run; Forgejo returns a JSON array. */
@@ -887,15 +890,30 @@ public final class ForgejoClient implements Forgejo {
 
     private static <T> Page<T> paged(Answered<List<T>> answer, int page, int limit) {
         return new Page<>(
-                answer.value(), more(answer.headers(), page, limit), total(answer.headers()));
+                answer.value(),
+                more(answer.headers(), page, limit, answer.value().size()),
+                total(answer.headers()));
+    }
+
+    /**
+     * Decides by Forgejo's paging headers when it sends any; without them a full page may have
+     * more, so a caller reads on until a short or empty page rather than take a list cut short for
+     * whole.
+     */
+    private static boolean more(HttpHeaders headers, int page, int limit, int items) {
+        boolean signalled =
+                headers.firstValue("x-hasmore").isPresent()
+                        || !headers.allValues("link").isEmpty()
+                        || total(headers) != null;
+        return signalled ? signalledMore(headers, page, limit) : items >= limit;
     }
 
     /**
      * Forgejo says when more follows, links a next page when there is one and counts the whole
-     * list; a full page without any of them is the last one. The count alone reckons with the limit
-     * asked, which a limit above Forgejo's maximum makes too large.
+     * list. The count alone reckons with the limit asked, which a limit above Forgejo's maximum
+     * makes too large.
      */
-    private static boolean more(HttpHeaders headers, int page, int limit) {
+    private static boolean signalledMore(HttpHeaders headers, int page, int limit) {
         if (headers.firstValue("x-hasmore").orElse("").strip().equals("true")) {
             return true;
         }

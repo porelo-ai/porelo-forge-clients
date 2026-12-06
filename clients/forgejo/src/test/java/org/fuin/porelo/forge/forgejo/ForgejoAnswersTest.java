@@ -173,12 +173,43 @@ class ForgejoAnswersTest {
                         new Case("a link without next", Map.of("link", List.of(last)), false),
                         new Case("more counted", Map.of("x-total-count", List.of("2")), true),
                         new Case("all counted", Map.of("x-total-count", List.of("1")), false),
-                        new Case("a full page and nothing else", Map.of(), false))) {
+                        new Case("a full page and nothing else", Map.of(), true))) {
             var http = new ReplayHttpClient().answer(200, c.headers(), one);
             var page = new ForgejoClient(BASE, http).ownKeys(TOKEN, 1, 1);
             assertThat(page.more()).as(c.why()).isEqualTo(c.more());
             assertThat(page.items()).as("the page keeps its item").hasSize(1);
         }
+        var shortPage = new ReplayHttpClient().answer(200, Map.of(), one);
+        assertThat(new ForgejoClient(BASE, shortPage).ownKeys(TOKEN, 1, 2).more())
+                .as("a short page and nothing else is the last one")
+                .isFalse();
+    }
+
+    // Prevents a list cut short where Forgejo sends no paging header: a caller reading on while
+    // more follows reaches every item and stops on a short or empty page.
+    @Test
+    void aListWithoutPagingHeadersIsReadToItsEnd() {
+        var http =
+                new ReplayHttpClient()
+                        .answer(200, Map.of(), keys(30, 1))
+                        .answer(200, Map.of(), keys(10, 31))
+                        .answer(200, Map.of(), "[]");
+        var client = new ForgejoClient(BASE, http);
+        int read = 0;
+        int page = 1;
+        for (boolean more = true; more; page++) {
+            var keys = client.ownKeys(TOKEN, page, 30);
+            read += keys.items().size();
+            more = keys.more();
+        }
+        assertThat(read).as("every key of the two pages").isEqualTo(40);
+        assertThat(http.requests).as("the short page ends the list").hasSize(2);
+    }
+
+    private static String keys(int count, int first) {
+        var keys = new java.util.ArrayList<String>();
+        for (int id = first; id < first + count; id++) keys.add("{\"id\":" + id + "}");
+        return "[" + String.join(",", keys) + "]";
     }
 
     // Prevents a run list's own count from being lost where it has no headers.
@@ -196,6 +227,11 @@ class ForgejoAnswersTest {
         assertThat(new ForgejoClient(BASE, whole).runs(TOKEN, "o", "r", "abc", 1, 1).more())
                 .as("one run at one per page ends")
                 .isFalse();
+        var uncounted =
+                new ReplayHttpClient().answer(200, Map.of(), "{\"workflow_runs\":[{\"id\":1}]}");
+        assertThat(new ForgejoClient(BASE, uncounted).runs(TOKEN, "o", "r", "abc", 1, 1).more())
+                .as("a full page of runs without a count or a header may continue")
+                .isTrue();
     }
 
     // Prevents a legal answer from being refused, since Forgejo names no maximum for a body or a

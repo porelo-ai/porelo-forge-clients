@@ -1,0 +1,2 @@
+title: The Forgejo client takes a full page without any paging header or count to have more, so a caller reading on while more follows reads a list to its end; a short page without them still ends it.
+type: changed

@@ -38,7 +38,10 @@ Page<PullRequest> open = forgejo.pulls(token, "owner", "repo", "open", "newest",
   token reaches the code. `closePull` closes a pull request without merging it, sending its state alone.
   A paged list call takes a page and a limit and returns a `Page` with its `items`
   and `more`, whether a further page follows, read from Forgejo's `Link` and `X-Total-Count` headers or a run list's
-  `total_count`; a full page without them is the last one. The caller advances the page. `Page.total` is what
+  `total_count`. A full page without any of them is taken to have more, which costs one request for an empty page
+  when the list ends there; a short page without them is the last one. A limit above Forgejo's maximum comes back
+  short, which without those headers cannot show that more follows, so a caller asks for at most Forgejo's maximum
+  (50 by default). The caller advances the page. `Page.total` is what
   `X-Total-Count` says, when Forgejo sends it.
 - `pulls` lists a repository's pull requests in a state, in the order its `sort` names, such as `newest` for the
   newest created first, or in Forgejo's own order when it is null. Recorded against Forgejo 17 with three open pull
