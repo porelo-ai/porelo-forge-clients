@@ -255,6 +255,7 @@ public interface GitHub {
     Page<AppsListReposAccessibleToInstallation200ResponseRepositoriesInner>
             installationRepositories(String installationToken, int page, int perPage);
 
+    /** Lists one page of a repository's labels, each with its name, color and description. */
     Page<Label> labels(String token, String owner, String repo, int page, int perPage);
 
     /**
@@ -318,6 +319,7 @@ public interface GitHub {
             int perPage,
             @Nullable String etag);
 
+    /** Reads one issue by its number. */
     Issue issue(String token, String owner, String repo, long issueNumber);
 
     /**
@@ -339,6 +341,7 @@ public interface GitHub {
      */
     Issue parentIssue(String token, String owner, String repo, long issueNumber);
 
+    /** Reads a page of an issue's sub-issues, in their order. */
     Page<Issue> subIssues(
             String token, String owner, String repo, long issueNumber, int page, int perPage);
 
@@ -381,6 +384,7 @@ public interface GitHub {
             @Nullable Long afterId,
             @Nullable Long beforeId);
 
+    /** Reads a page of the issues this issue is blocked by. */
     Page<Issue> blockedBy(
             String token, String owner, String repo, long issueNumber, int page, int perPage);
 

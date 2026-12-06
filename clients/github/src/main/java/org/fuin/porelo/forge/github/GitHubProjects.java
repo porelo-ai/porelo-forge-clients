@@ -24,7 +24,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The GitHub GraphQL calls a caller makes for an organization project's board and its issues, as
- * {@link GitHubGraphQl} makes them. A caller depends on this interface and fakes it in its tests,
+ * {@link GitHubGraphQl} makes them. A caller depends on this interface and mocks it in its tests,
  * so it never sees GitHub's wire format; every call fails with a {@link GitHubException} whose
  * {@link GitHubException#kind()} says what the failure means.
  */

@@ -142,6 +142,7 @@ public final class GitHubClient implements GitHub {
      * is earlier: each request's timeout is cut to the time left, and a request once the deadline
      * passed is not sent.
      */
+    @Override
     public GitHubClient within(Instant deadline) {
         Objects.requireNonNull(deadline, "deadline");
         return new GitHubClient(

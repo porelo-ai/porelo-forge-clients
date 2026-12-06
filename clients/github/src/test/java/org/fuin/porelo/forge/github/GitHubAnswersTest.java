@@ -555,7 +555,7 @@ class GitHubAnswersTest {
         assertThat(http.sent).as("the transport is never called").isEmpty();
     }
 
-    // Prevents the project interface's copies from dropping the deadline a caller set through it.
+    // Prevents changing the answer bound through the project interface from extending a deadline.
     @Test
     void theProjectInterfaceKeepsTheDeadlineThroughTheAnswerBound() {
         var http = new ChunkedTransport(200, Map.of(), "[]");
