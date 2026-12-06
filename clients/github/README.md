@@ -48,9 +48,9 @@ Page<PullRequestSimple> open = github.pulls(token, "owner", "repo", "open", 1, 5
   content afterwards. Recorded with an organization as the fork's target: asked again under another name, GitHub
   made a second fork under that name and answered it with 202, not the first; asked again under the first fork's
   name, it refused with 403 and `Name already exists on this account`, which reads as `REFUSED`. The first fork's
-  commits, read right after its 202, already answered its default branch's commit in each of five runs, of which the
+  commits, read right after its 202, already answered its default branch's commit in each of six runs, of which the
   recording keeps the last; GitHub documents that a fork still being copied may answer 404, 409 or an empty list, and
-  none of the five saw one. `pulls` without a sort listed two open pull requests opened in turn, a page of two
+  none of the six saw one. `pulls` without a sort listed two open pull requests opened in turn, a page of two
   among the open ones, the newest created first; neither was updated after it was opened. `closePull` closes a pull request without merging it. `installationRepositories`
   lists the repositories a GitHub App installation token reaches, with their total, and is tested against GitHub's documented answer, not a recording: only an App installation token lists an
   installation's repositories. `repository` and
@@ -353,7 +353,10 @@ The issue and project calls are recorded by
 read and write and may create projects. It makes two issues in `porelo-ai-test/forge-clients-live` and one in
 `porelo-ai-test/forge-clients-live-2`, a second repository kept for links across repositories, and a project of its
 own, records each call, and deletes the project at the end and on interrupt. Deleting an issue takes the repository's
-administrator, so the run closes its five issues as `not_planned`, and they stay. `exec:java@kept-github-issues` makes
+administrator, so the run closes its five issues as `not_planned`, and they stay. A setup step is tried up to four
+times while GitHub answers it unavailable or rate-limited, a write that looks before it writes also after a lost
+answer, and the batch's issues are waited for until GitHub resolves them; a recorded request is never tried again, so
+each recording stays one exchange. `exec:java@kept-github-issues` makes
 the kept issue, its sub-issue, which also blocks it, and the kept project with their values, unless they are there,
 and `exec:java@live-github-issues` reads them strictly, both with the same token.
 

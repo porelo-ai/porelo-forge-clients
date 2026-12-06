@@ -208,6 +208,10 @@ final class GitHubIssueScenario implements AutoCloseable {
             var exchanges = transport.take();
             if (exchanges.isEmpty())
                 throw new IllegalStateException("Operation exchanged no response: " + operation);
+            // A recorded operation is one exchange: only setup steps are ever tried again.
+            if (exchanges.size() != 1)
+                throw new IllegalStateException(
+                        operation + " exchanged " + exchanges.size() + " answers, not one");
             if (operation == GitHubIssueOperations.projectItemsIfChanged)
                 itemsBody = answerBody(exchanges.getLast());
             var recording = exchanges.getLast().deepCopy();
@@ -242,42 +246,65 @@ final class GitHubIssueScenario implements AutoCloseable {
             case addDeployKey -> deployPublicKey = GitHubFixture.newPublicKey();
             case issue -> {
                 var b =
-                        setup.createIssue(
-                                token, GitHubFixture.OWNER, GitHubFixture.REPO, newIssue("b"));
+                        setupStep(
+                                "make the second issue",
+                                () ->
+                                        setup.createIssue(
+                                                token,
+                                                GitHubFixture.OWNER,
+                                                GitHubFixture.REPO,
+                                                newIssue("b")));
                 made(b);
                 other = b.number();
                 subIssueId = b.id();
                 issueB = b.nodeId();
-                var c = setup.createIssue(token, GitHubFixture.OWNER, OTHER_REPO, newIssue("c"));
+                var c =
+                        setupStep(
+                                "make the other repository's issue",
+                                () ->
+                                        setup.createIssue(
+                                                token,
+                                                GitHubFixture.OWNER,
+                                                OTHER_REPO,
+                                                newIssue("c")));
                 made(c);
                 thirdIssueId = c.id();
             }
             case issues -> awaitListed();
             case projectItems -> awaitBoardItems();
+            case addProjectItems -> awaitIssuesResolved();
             case updateLabel ->
-                    setup.updateIssue(
-                            token,
-                            GitHubFixture.OWNER,
-                            GitHubFixture.REPO,
-                            number,
-                            new IssuesUpdateRequest(
-                                    null,
-                                    null,
-                                    null,
-                                    null,
-                                    null,
-                                    null,
-                                    List.of(label()),
-                                    null,
-                                    null,
-                                    null));
+                    checkedStep(
+                            "label the issue",
+                            () ->
+                                    setup.updateIssue(
+                                            token,
+                                            GitHubFixture.OWNER,
+                                            GitHubFixture.REPO,
+                                            number,
+                                            new IssuesUpdateRequest(
+                                                    null,
+                                                    null,
+                                                    null,
+                                                    null,
+                                                    null,
+                                                    null,
+                                                    List.of(label()),
+                                                    null,
+                                                    null,
+                                                    null)));
             case statusChanges ->
-                    setupGraphql.setFieldValues(
-                            token,
-                            projectId,
-                            List.of(
-                                    FieldValue.option(
-                                            itemIds.get(0), statusFieldId, doneOptionId)));
+                    checkedStep(
+                            "move the item's status",
+                            () ->
+                                    setupGraphql.setFieldValues(
+                                            token,
+                                            projectId,
+                                            List.of(
+                                                    FieldValue.option(
+                                                            itemIds.get(0),
+                                                            statusFieldId,
+                                                            doneOptionId))));
             default -> {}
         }
     }
@@ -328,11 +355,17 @@ final class GitHubIssueScenario implements AutoCloseable {
     }
 
     /** Waits until GitHub's board lists the items the run added, which it may do a little later. */
-    private void awaitBoardItems() throws InterruptedException {
+    private void awaitBoardItems() throws Exception {
         for (int attempt = 0; attempt < 30; attempt++) {
             var listed =
-                    setupGraphql
-                            .projectItems(token, GitHubFixture.OWNER, projectNumber, null)
+                    setupStep(
+                                    "read the board",
+                                    () ->
+                                            setupGraphql.projectItems(
+                                                    token,
+                                                    GitHubFixture.OWNER,
+                                                    projectNumber,
+                                                    null))
                             .items()
                             .stream()
                             .map(GitHubGraphQl.ProjectItem::id)
@@ -350,8 +383,15 @@ final class GitHubIssueScenario implements AutoCloseable {
     private void awaitForksListed() throws Exception {
         for (int attempt = 0; attempt < 15; attempt++) {
             var listed =
-                    setup
-                            .forks(token, GitHubFixture.OWNER, GitHubFixture.REPO, 1, 2)
+                    setupStep(
+                                    "read the fork list",
+                                    () ->
+                                            setup.forks(
+                                                    token,
+                                                    GitHubFixture.OWNER,
+                                                    GitHubFixture.REPO,
+                                                    1,
+                                                    2))
                             .items()
                             .stream()
                             .map(org.fuin.porelo.forge.github.model.MinimalRepository::name)
@@ -366,18 +406,21 @@ final class GitHubIssueScenario implements AutoCloseable {
     }
 
     /** Waits until GitHub's issue list shows the run's issues, which it may do a little later. */
-    private void awaitListed() throws InterruptedException {
+    private void awaitListed() throws Exception {
         for (int attempt = 0; attempt < 30; attempt++) {
             var listed =
-                    setup.issues(
-                            token,
-                            GitHubFixture.OWNER,
-                            GitHubFixture.REPO,
-                            "open",
-                            null,
-                            since,
-                            1,
-                            50);
+                    setupStep(
+                            "read the issue list",
+                            () ->
+                                    setup.issues(
+                                            token,
+                                            GitHubFixture.OWNER,
+                                            GitHubFixture.REPO,
+                                            "open",
+                                            null,
+                                            since,
+                                            1,
+                                            50));
             if (listed.items().stream().filter(i -> i.title().startsWith(prefix)).count() >= 2) {
                 report("issue list showed the new issues after about " + 2 * attempt + " s");
                 return;
@@ -918,16 +961,24 @@ final class GitHubIssueScenario implements AutoCloseable {
 
     private void makeProject() throws Exception {
         String org =
-                data(
-                                "query($o: String!) { organization(login: $o) { id } }",
-                                Map.of("o", GitHubFixture.OWNER))
+                setupStep(
+                                "read the organization",
+                                () ->
+                                        data(
+                                                "query($o: String!) { organization(login: $o) { id } }",
+                                                Map.of("o", GitHubFixture.OWNER)))
                         .path("organization")
                         .path("id")
                         .asText();
         JsonNode project =
-                data(
-                                "mutation($i: CreateProjectV2Input!) { createProjectV2(input: $i) { projectV2 { id number } } }",
-                                Map.of("i", Map.of("ownerId", org, "title", prefix)))
+                setupStep(
+                                "make the project",
+                                () ->
+                                        data(
+                                                "mutation($i: CreateProjectV2Input!) { createProjectV2(input: $i) { projectV2 { id number } } }",
+                                                Map.of(
+                                                        "i",
+                                                        Map.of("ownerId", org, "title", prefix))))
                         .path("createProjectV2")
                         .path("projectV2");
         projectId = project.path("id").asText();
@@ -935,30 +986,88 @@ final class GitHubIssueScenario implements AutoCloseable {
         projectNumber = project.path("number").asInt();
         String field =
                 "mutation($i: CreateProjectV2FieldInput!) { createProjectV2Field(input: $i) { projectV2Field { ... on ProjectV2FieldCommon { id } } } }";
-        data(
+        makeField(
                 field,
+                "Kind",
                 Map.of(
-                        "i",
-                        Map.of(
-                                "projectId",
-                                projectId,
-                                "dataType",
-                                "SINGLE_SELECT",
-                                "name",
-                                "Kind",
-                                "singleSelectOptions",
-                                List.of(
-                                        Map.of(
-                                                "name",
-                                                "Story",
-                                                "color",
-                                                "GRAY",
-                                                "description",
-                                                "")))));
-        data(field, Map.of("i", Map.of("projectId", projectId, "dataType", "TEXT", "name", "Key")));
-        data(
+                        "projectId",
+                        projectId,
+                        "dataType",
+                        "SINGLE_SELECT",
+                        "name",
+                        "Kind",
+                        "singleSelectOptions",
+                        List.of(Map.of("name", "Story", "color", "GRAY", "description", ""))));
+        makeField(field, "Key", Map.of("projectId", projectId, "dataType", "TEXT", "name", "Key"));
+        makeField(
                 field,
-                Map.of("i", Map.of("projectId", projectId, "dataType", "NUMBER", "name", "Rank")));
+                "Rank",
+                Map.of("projectId", projectId, "dataType", "NUMBER", "name", "Rank"));
+    }
+
+    /**
+     * Makes a project field unless the project has one of its name, so a try after an answer that
+     * got lost does not make it twice.
+     */
+    private void makeField(String mutation, String name, Map<String, Object> input)
+            throws Exception {
+        SetupRetry.runChecked(
+                "make the field " + name,
+                () ->
+                        SetupRetry.createUnlessPresent(
+                                name, this::fieldNames, () -> data(mutation, Map.of("i", input))),
+                SetupRetry.CLOCK,
+                this::report);
+    }
+
+    /** The names of the project's fields. */
+    private java.util.Set<String> fieldNames() {
+        var names = new java.util.HashSet<String>();
+        data(
+                        "query($p: ID!) { node(id: $p) { ... on ProjectV2 { fields(first: 50) { nodes { ... on ProjectV2FieldCommon { name } } } } } }",
+                        Map.of("p", projectId))
+                .path("node")
+                .path("fields")
+                .path("nodes")
+                .forEach(field -> names.add(field.path("name").asText()));
+        return names;
+    }
+
+    /** A setup step tried again while GitHub answers it unavailable or rate-limited. */
+    private <T> T setupStep(String what, java.util.concurrent.Callable<T> step) throws Exception {
+        return SetupRetry.run(what, step, SetupRetry.CLOCK, this::report);
+    }
+
+    /** A setup step whose write may be repeated, since doing it twice changes nothing. */
+    private <T> T checkedStep(String what, java.util.concurrent.Callable<T> step) throws Exception {
+        return SetupRetry.runChecked(what, step, SetupRetry.CLOCK, this::report);
+    }
+
+    /**
+     * Waits until GitHub resolves every issue the batch will add, so the recorded batch does not
+     * meet an issue GitHub has made but cannot yet find.
+     */
+    private void awaitIssuesResolved() throws Exception {
+        for (int attempt = 0; attempt < 15; attempt++) {
+            try {
+                JsonNode nodes =
+                        data(
+                                        "query($ids: [ID!]!) { nodes(ids: $ids) { id } }",
+                                        Map.of("ids", List.of(issueA, issueB)))
+                                .path("nodes");
+                boolean all = nodes.size() == 2;
+                for (JsonNode node : nodes) all &= node.path("id").isTextual();
+                if (all) {
+                    report("issues resolved for the batch after about " + 2 * attempt + " s");
+                    return;
+                }
+            } catch (GitHubException unresolved) {
+                if (unresolved.kind() != FailureKind.NOT_FOUND
+                        && unresolved.kind() != FailureKind.UNAVAILABLE) throw unresolved;
+            }
+            Thread.sleep(2000);
+        }
+        throw new IllegalStateException("GitHub did not resolve the batch's issues in 30 s");
     }
 
     private JsonNode data(String query, Map<String, Object> variables) {
