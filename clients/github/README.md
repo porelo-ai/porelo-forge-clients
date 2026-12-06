@@ -149,9 +149,10 @@ Page<PullRequestSimple> open = github.pulls(token, "owner", "repo", "open", 1, 5
 
 ## Through its interfaces
 
-A caller that must not know GitHub's wire format depends on the interfaces `GitHub` (REST) and `GitHubThreads`
-(GraphQL review threads and merges), which `GitHubClient` and `GitHubGraphQl` implement, and mocks them in its
-tests.
+A caller that must not know GitHub's wire format depends on the interfaces `GitHub` (REST, issues, labels and the
+polled project items among them), `GitHubThreads` (GraphQL review threads and merges) and `GitHubProjects` (GraphQL
+project boards, their issues and the batched writes), which `GitHubClient` and `GitHubGraphQl` implement, and mocks
+them in its tests.
 
 - `GitHubClient.forWeb` takes an instance's web address (`https://github.com/` or an Enterprise Server's root) and
   `forApi` its API address (`https://api.github.com/` or `<root>api/v3/`); each refuses credentials, a query or a

@@ -10,10 +10,18 @@ import org.fuin.porelo.forge.github.model.CommitComparison;
 import org.fuin.porelo.forge.github.model.DeployKey;
 import org.fuin.porelo.forge.github.model.FullRepository;
 import org.fuin.porelo.forge.github.model.GitRef;
+import org.fuin.porelo.forge.github.model.Issue;
 import org.fuin.porelo.forge.github.model.IssueComment;
+import org.fuin.porelo.forge.github.model.IssueField;
+import org.fuin.porelo.forge.github.model.IssuesCreateLabelRequest;
+import org.fuin.porelo.forge.github.model.IssuesCreateRequest;
+import org.fuin.porelo.forge.github.model.IssuesUpdate200Response;
 import org.fuin.porelo.forge.github.model.IssuesUpdateCommentRequest;
+import org.fuin.porelo.forge.github.model.IssuesUpdateLabelRequest;
+import org.fuin.porelo.forge.github.model.IssuesUpdateRequest;
 import org.fuin.porelo.forge.github.model.Job;
 import org.fuin.porelo.forge.github.model.KeySimple;
+import org.fuin.porelo.forge.github.model.Label;
 import org.fuin.porelo.forge.github.model.MinimalRepository;
 import org.fuin.porelo.forge.github.model.OrgMembership;
 import org.fuin.porelo.forge.github.model.PullRequest;
@@ -246,4 +254,184 @@ public interface GitHub {
      */
     Page<AppsListReposAccessibleToInstallation200ResponseRepositoriesInner>
             installationRepositories(String installationToken, int page, int perPage);
+
+    Page<Label> labels(String token, String owner, String repo, int page, int perPage);
+
+    /**
+     * Creates a repository label; its color is six hexadecimal digits without a leading {@code #}.
+     */
+    Label createLabel(String token, String owner, String repo, IssuesCreateLabelRequest label);
+
+    /**
+     * Deletes a repository label by its name, sent as one path segment whatever it holds, such as a
+     * slash.
+     */
+    void deleteLabel(String token, String owner, String repo, String name);
+
+    /**
+     * Changes a repository label named by its current name, sent as one path segment: {@code
+     * newName}, color and description, a part left null not sent. An issue carrying the label
+     * carries it under its new name, as measured.
+     */
+    Label updateLabel(
+            String token, String owner, String repo, String name, IssuesUpdateLabelRequest label);
+
+    /**
+     * Lists an organization's issue fields, each with its id, name, data type and, for a select
+     * field, its options; GitHub answers them all at once, unpaged.
+     */
+    List<IssueField> issueFields(String token, String org);
+
+    /**
+     * Reads a page of a repository's issues, sorted by their last update, newest first. GitHub
+     * lists pull requests here too; a caller tells them by {@code pullRequest}.
+     *
+     * @param state {@code open}, {@code closed} or {@code all}; null reads GitHub's default, open
+     * @param labels label names an issue must all carry; null or empty asks for none, and a name
+     *     may not be blank or hold a comma, which GitHub would split
+     * @param since only issues updated at or after this moment; null asks for all
+     */
+    Page<Issue> issues(
+            String token,
+            String owner,
+            String repo,
+            @Nullable String state,
+            @Nullable List<String> labels,
+            @Nullable Instant since,
+            int page,
+            int perPage);
+
+    /**
+     * Reads a page of a repository's issues as {@link #issues} does, sent with the entity tag of
+     * the caller's last read, so GitHub answers 304 when nothing changed.
+     *
+     * @param etag the tag the last answer carried, or null for a first read
+     */
+    Conditional<Page<Issue>> issuesIfChanged(
+            String token,
+            String owner,
+            String repo,
+            @Nullable String state,
+            @Nullable List<String> labels,
+            @Nullable Instant since,
+            int page,
+            int perPage,
+            @Nullable String etag);
+
+    Issue issue(String token, String owner, String repo, long issueNumber);
+
+    /**
+     * Creates an issue. GitHub drops labels in silence for an account without push access to the
+     * repository.
+     */
+    Issue createIssue(String token, String owner, String repo, IssuesCreateRequest body);
+
+    /**
+     * Changes an issue; a field left null stays as it is. Closing takes {@code state} {@code
+     * closed} with {@code stateReason} {@code completed} or {@code not_planned}.
+     */
+    IssuesUpdate200Response updateIssue(
+            String token, String owner, String repo, long issueNumber, IssuesUpdateRequest body);
+
+    /**
+     * Reads an issue's parent. GitHub answers 404 for an issue without one, as for a missing issue;
+     * an issue's {@code parentIssueUrl} says beforehand whether it has one.
+     */
+    Issue parentIssue(String token, String owner, String repo, long issueNumber);
+
+    Page<Issue> subIssues(
+            String token, String owner, String repo, long issueNumber, int page, int perPage);
+
+    /**
+     * Makes an issue of the same owner, named by its {@code id}, not its number, a sub-issue of
+     * this one.
+     *
+     * @param replaceParent whether to move it from a parent it already has, which GitHub refuses
+     *     otherwise
+     * @return the parent issue
+     */
+    Issue addSubIssue(
+            String token,
+            String owner,
+            String repo,
+            long issueNumber,
+            long subIssueId,
+            boolean replaceParent);
+
+    /**
+     * Removes a sub-issue, named by its {@code id}, from this issue.
+     *
+     * @return the parent issue
+     */
+    Issue removeSubIssue(
+            String token, String owner, String repo, long issueNumber, long subIssueId);
+
+    /**
+     * Moves a sub-issue, named by its {@code id}, after or before another sub-issue of this issue;
+     * exactly one of {@code afterId} and {@code beforeId} is given.
+     *
+     * @return the parent issue
+     */
+    Issue reprioritizeSubIssue(
+            String token,
+            String owner,
+            String repo,
+            long issueNumber,
+            long subIssueId,
+            @Nullable Long afterId,
+            @Nullable Long beforeId);
+
+    Page<Issue> blockedBy(
+            String token, String owner, String repo, long issueNumber, int page, int perPage);
+
+    /**
+     * Marks this issue as blocked by another, named by its {@code id}, not its number.
+     *
+     * @return the blocking issue
+     */
+    Issue addBlockedBy(
+            String token, String owner, String repo, long issueNumber, long blockingIssueId);
+
+    /**
+     * Removes the issue named by its {@code id} from those this issue is blocked by.
+     *
+     * @return the issue no longer blocking
+     */
+    Issue removeBlockedBy(
+            String token, String owner, String repo, long issueNumber, long blockingIssueId);
+
+    /**
+     * Reads a page of an organization project's items, sent with the entity tag of the caller's
+     * last read, so GitHub answers 304 when nothing changed. A caller polls the first page to learn
+     * whether the project changed; the board itself is read through GraphQL.
+     *
+     * @param after the cursor of the page to read, null for the first
+     * @param etag the tag the last answer carried, or null for a first read
+     */
+    Conditional<CursorPage<ProjectItemSummary>> projectItemsIfChanged(
+            String token,
+            String org,
+            int projectNumber,
+            @Nullable String after,
+            int perPage,
+            @Nullable String etag);
+
+    /**
+     * Reads a page of an organization project's items as {@link #projectItemsIfChanged(String,
+     * String, int, String, int, String)} does, with the values of the fields named. A change of any
+     * of those values, of an item's issue or of the items themselves changes the tag; named, the
+     * fields also keep an unchanged project's tag stable from read to read.
+     *
+     * @param fieldIds the fields' numeric ids, {@link GitHubGraphQl.ProjectField#databaseId()}, at
+     *     most {@value GitHubClient#MAX_FIELDS}; empty names none
+     * @param etag the tag the last answer carried, or null for a first read
+     */
+    Conditional<CursorPage<ProjectItemSummary>> projectItemsIfChanged(
+            String token,
+            String org,
+            int projectNumber,
+            @Nullable String after,
+            int perPage,
+            List<Long> fieldIds,
+            @Nullable String etag);
 }

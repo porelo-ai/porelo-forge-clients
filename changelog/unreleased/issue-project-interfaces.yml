@@ -1,0 +1,2 @@
+title: Offer the issue, label, sub-issue, blocker and project item calls on the GitHub interface and the project board's GraphQL reads and writes on a new interface GitHubProjects, which GitHubGraphQl implements, so a caller fakes them in its tests; behavior unchanged.
+type: added

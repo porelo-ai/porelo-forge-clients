@@ -555,6 +555,23 @@ class GitHubAnswersTest {
         assertThat(http.sent).as("the transport is never called").isEmpty();
     }
 
+    // Prevents the project interface's copies from dropping the deadline a caller set through it.
+    @Test
+    void theProjectInterfaceKeepsTheDeadlineThroughTheAnswerBound() {
+        var http = new ChunkedTransport(200, Map.of(), "[]");
+        GitHubProjects client = new GitHubGraphQl(BASE, http).within(Instant.MIN);
+
+        assertThatExceptionOfType(GitHubException.class)
+                .as("the passed deadline still prevents sending")
+                .isThrownBy(() -> client.withMostAnswerBytes(32).projectFields(TOKEN, "o", 1, null))
+                .satisfies(
+                        ex ->
+                                assertThat(ex.delivery())
+                                        .as("nothing is sent")
+                                        .isEqualTo(Delivery.NOT_SENT));
+        assertThat(http.sent).as("the transport is never called").isEmpty();
+    }
+
     // Prevents a long error page from being read like an answer, while its status still decides.
     @Test
     void anErrorAnswerOneByteOverItsBoundKeepsItsStatus() {

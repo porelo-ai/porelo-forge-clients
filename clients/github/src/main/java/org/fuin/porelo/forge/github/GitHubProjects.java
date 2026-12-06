@@ -1,0 +1,223 @@
+package org.fuin.porelo.forge.github;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import org.fuin.porelo.forge.github.GitHubGraphQl.CreatedIssue;
+import org.fuin.porelo.forge.github.GitHubGraphQl.FieldOptions;
+import org.fuin.porelo.forge.github.GitHubGraphQl.FieldValue;
+import org.fuin.porelo.forge.github.GitHubGraphQl.IssueBoard;
+import org.fuin.porelo.forge.github.GitHubGraphQl.IssueClose;
+import org.fuin.porelo.forge.github.GitHubGraphQl.IssueComment;
+import org.fuin.porelo.forge.github.GitHubGraphQl.IssueRef;
+import org.fuin.porelo.forge.github.GitHubGraphQl.ItemChange;
+import org.fuin.porelo.forge.github.GitHubGraphQl.ItemLimits;
+import org.fuin.porelo.forge.github.GitHubGraphQl.ItemValue;
+import org.fuin.porelo.forge.github.GitHubGraphQl.ListPage;
+import org.fuin.porelo.forge.github.GitHubGraphQl.NewComment;
+import org.fuin.porelo.forge.github.GitHubGraphQl.NewIssue;
+import org.fuin.porelo.forge.github.GitHubGraphQl.NewOption;
+import org.fuin.porelo.forge.github.GitHubGraphQl.ProjectFields;
+import org.fuin.porelo.forge.github.GitHubGraphQl.ProjectItems;
+import org.fuin.porelo.forge.github.GitHubGraphQl.StatusChanges;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * The GitHub GraphQL calls a caller makes for an organization project's board and its issues, as
+ * {@link GitHubGraphQl} makes them. A caller depends on this interface and fakes it in its tests,
+ * so it never sees GitHub's wire format; every call fails with a {@link GitHubException} whose
+ * {@link GitHubException#kind()} says what the failure means.
+ */
+public interface GitHubProjects {
+
+    /**
+     * Returns the same calls, each ending by the deadline: a request's timeout is cut to the time
+     * left, and none is sent once it passed, so one budget covers several calls.
+     */
+    GitHubProjects within(Instant deadline);
+
+    /**
+     * Returns a copy with this bound on successful JSON answers, keeping every other setting,
+     * including the deadline.
+     *
+     * @param mostAnswerBytes the most bytes a successful JSON answer may have
+     * @throws IllegalArgumentException if the bound is not positive or exceeds {@link
+     *     GitHubClient#DEFAULT_MOST_ANSWER_BYTES}
+     */
+    GitHubProjects withMostAnswerBytes(int mostAnswerBytes);
+
+    /**
+     * Reads an organization project's id, title, last change and a page of its fields, each
+     * single-select field with its options.
+     *
+     * @param after the cursor of the page of fields to read, null for the first
+     */
+    ProjectFields projectFields(
+            String token, String org, int projectNumber, @Nullable String after);
+
+    /**
+     * Reads a page of {@value GitHubGraphQl#MAX_ITEMS} of an organization project's items, each
+     * with its issue and its field values; an item that is a draft or a pull request has no issue.
+     *
+     * @param after the cursor of the page to read, null for the first
+     */
+    ProjectItems projectItems(String token, String org, int projectNumber, @Nullable String after);
+
+    /**
+     * Reads a page of an organization project's items, as {@link #projectItems(String, String, int,
+     * String)} does, of the size given. A page GitHub ends for the resources it used fails with
+     * {@link GitHubException#resourceLimited()}, and a smaller one may pass.
+     *
+     * @param after the cursor of the page to read, null for the first
+     * @param first how many items the page holds, 1 to {@value GitHubGraphQl#MAX_ITEMS}
+     */
+    ProjectItems projectItems(
+            String token, String org, int projectNumber, @Nullable String after, int first);
+
+    /**
+     * Reads a page of an organization project's items, as {@link #projectItems(String, String, int,
+     * String, int)} does, with each issue's and item's nested lists at the sizes given; a smaller
+     * size costs GitHub less, and every list says whether more follow.
+     *
+     * @param after the cursor of the page to read, null for the first
+     * @param first how many items the page holds, 1 to {@value GitHubGraphQl#MAX_ITEMS}
+     * @param limits how many of each nested list the page takes
+     */
+    ProjectItems projectItems(
+            String token,
+            String org,
+            int projectNumber,
+            @Nullable String after,
+            int first,
+            ItemLimits limits);
+
+    /**
+     * Reads issues by their node ids, each with its item and field values in the given project. An
+     * id GitHub does not know, or one of no issue, reads as null in its place.
+     *
+     * @param issueIds one to {@value GitHubGraphQl#MAX_ISSUES} distinct issue node ids
+     */
+    IssueBoard issueBoard(String token, List<String> issueIds, String projectId);
+
+    /**
+     * Adds issues to a project in one mutation; each saved part is the new item's id.
+     *
+     * @param contentIds one to {@value GitHubGraphQl#MAX_BATCH} distinct issue node ids
+     */
+    Batch<String> addProjectItems(String token, String projectId, List<String> contentIds);
+
+    /**
+     * Sets or clears several field values of a project's items in one mutation; each saved part is
+     * the item's id.
+     *
+     * @param values one to {@value GitHubGraphQl#MAX_FIELD_WRITES}, no two for the same item and
+     *     field
+     */
+    Batch<String> setFieldValues(String token, String projectId, List<FieldValue> values);
+
+    /**
+     * Writes field values, issue texts and links between issues in one mutation; each saved part is
+     * the item's id for a {@link ItemChange.Value} and the {@code issueId} for every other. GitHub
+     * runs the changes in the list's order, and one it refuses stops none after it. A link already
+     * in place is refused by GitHub like any other bad one, and removing one that is not there is
+     * saved. After a failed call some parts may stand, so a caller reads each one back before
+     * sending it again.
+     *
+     * @param changes one to {@value GitHubGraphQl#MAX_ITEM_CHANGES}, no two for the same item and
+     *     field, the same issue's text, the same blocked and blocking issue or the same parent and
+     *     sub-issue
+     */
+    Batch<String> changeItems(String token, String projectId, List<ItemChange> changes);
+
+    /**
+     * Replaces a single-select field's options with the given ones, in their order. GitHub gives
+     * every option a new id, one whose name stays included, so a caller takes the ids from the
+     * answer.
+     *
+     * @param options one to {@value GitHubGraphQl#MAX_OPTIONS}, no name twice
+     */
+    FieldOptions setFieldOptions(String token, String fieldId, List<NewOption> options);
+
+    /**
+     * Reads a page of 100 of an issue's moves on a project's own {@code Status} field, oldest
+     * first. A change of any other single-select field appears in no timeline.
+     *
+     * @param after the cursor of the page to read, null for the first
+     */
+    StatusChanges statusChanges(String token, String issueId, @Nullable String after);
+
+    /**
+     * Reads the rest of an issue's labels, 100 a page, from the cursor its last page gave.
+     *
+     * @param issueId the issue's node id
+     * @param after the cursor, as a {@code labelsPage} or the last page names it
+     */
+    ListPage<String> issueLabels(String token, String issueId, @Nullable String after);
+
+    /**
+     * Reads the rest of an issue's sub-issues, 100 a page, from the cursor its last page gave.
+     *
+     * @param issueId the issue's node id
+     * @param after the cursor, as the issue's {@code subIssues} or the last page names it
+     */
+    ListPage<IssueRef> issueSubIssues(String token, String issueId, @Nullable String after);
+
+    /**
+     * Reads the rest of the issues an issue is blocked by, 100 a page, from the cursor its last
+     * page gave.
+     *
+     * @param issueId the issue's node id
+     * @param after the cursor, as the issue's {@code blockedBy} or the last page names it
+     */
+    ListPage<IssueRef> issueBlockedBy(String token, String issueId, @Nullable String after);
+
+    /**
+     * Reads the rest of a project item's single-select, text and number values, 100 a page, from
+     * the cursor its last page gave.
+     *
+     * @param itemId the item's node id
+     * @param after the cursor, as a {@code valuesPage} or the last page names it
+     */
+    ListPage<ItemValue> itemValues(String token, String itemId, @Nullable String after);
+
+    /**
+     * Creates several issues, in repositories of one owner, in one mutation.
+     *
+     * @param issues one to {@value GitHubGraphQl#MAX_BATCH}
+     */
+    Batch<CreatedIssue> createIssues(String token, List<NewIssue> issues);
+
+    /**
+     * Closes several issues in one mutation, each with its reason; each saved part is the issue's
+     * node id.
+     *
+     * @param closes one to {@value GitHubGraphQl#MAX_CLOSES}, no issue twice
+     */
+    Batch<String> closeIssues(String token, List<IssueClose> closes);
+
+    /**
+     * Reopens several issues in one mutation; each saved part is the issue's node id.
+     *
+     * @param issueIds one to {@value GitHubGraphQl#MAX_CLOSES} distinct issue node ids
+     */
+    Batch<String> reopenIssues(String token, List<String> issueIds);
+
+    /**
+     * Adds several comments in one mutation, on issues or pull requests; each saved part is the new
+     * comment's node id. A comment sent again is a second comment, so a caller retrying after a
+     * failed call reads the comments first.
+     *
+     * @param comments one to {@value GitHubGraphQl#MAX_COMMENTS}
+     */
+    Batch<String> addComments(String token, List<NewComment> comments);
+
+    /**
+     * Reads issues' comments by their node ids: the newest 100 of each in one query, then each
+     * issue's older ones, 100 a request, until none is left. An id GitHub does not know, or one of
+     * no issue, is left out.
+     *
+     * @param issueIds one to {@value GitHubGraphQl#MAX_COMMENT_READS} distinct issue node ids
+     * @return each issue's whole comments, oldest first, in the order of the ids
+     */
+    Map<String, List<IssueComment>> issueComments(String token, List<String> issueIds);
+}

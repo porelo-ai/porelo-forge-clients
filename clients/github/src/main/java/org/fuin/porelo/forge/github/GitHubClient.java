@@ -743,6 +743,7 @@ public final class GitHubClient implements GitHub {
     }
 
     /** Lists one page of a repository's labels, each with its name, color and description. */
+    @Override
     public Page<Label> labels(String token, String owner, String repo, int page, int perPage) {
         return page(token, repo(owner, repo) + "/labels?" + pageQuery(page, perPage), Label.class);
     }
@@ -750,6 +751,7 @@ public final class GitHubClient implements GitHub {
     /**
      * Creates a repository label; its color is six hexadecimal digits without a leading {@code #}.
      */
+    @Override
     public Label createLabel(
             String token, String owner, String repo, IssuesCreateLabelRequest label) {
         Objects.requireNonNull(label, "label");
@@ -765,6 +767,7 @@ public final class GitHubClient implements GitHub {
      * Deletes a repository label by its name, sent as one path segment whatever it holds, such as a
      * slash.
      */
+    @Override
     public void deleteLabel(String token, String owner, String repo, String name) {
         delete(token, repo(owner, repo) + "/labels/" + segment(name));
     }
@@ -774,6 +777,7 @@ public final class GitHubClient implements GitHub {
      * newName}, color and description, a part left null not sent. An issue carrying the label
      * carries it under its new name, as measured.
      */
+    @Override
     public Label updateLabel(
             String token, String owner, String repo, String name, IssuesUpdateLabelRequest label) {
         Objects.requireNonNull(label, "label");
@@ -789,6 +793,7 @@ public final class GitHubClient implements GitHub {
      * Lists an organization's issue fields, each with its id, name, data type and, for a select
      * field, its options; GitHub answers them all at once, unpaged.
      */
+    @Override
     public List<IssueField> issueFields(String token, String org) {
         Page<IssueField> fields =
                 page(token, "orgs/" + segment(org) + "/issue-fields", IssueField.class);
@@ -981,6 +986,7 @@ public final class GitHubClient implements GitHub {
      *     may not be blank or hold a comma, which GitHub would split
      * @param since only issues updated at or after this moment; null asks for all
      */
+    @Override
     public Page<Issue> issues(
             String token,
             String owner,
@@ -1000,6 +1006,7 @@ public final class GitHubClient implements GitHub {
      *
      * @param etag the tag the last answer carried, or null for a first read
      */
+    @Override
     public Conditional<Page<Issue>> issuesIfChanged(
             String token,
             String owner,
@@ -1056,6 +1063,7 @@ public final class GitHubClient implements GitHub {
     }
 
     /** Reads one issue by its number. */
+    @Override
     public Issue issue(String token, String owner, String repo, long issueNumber) {
         return call(
                 token,
@@ -1069,6 +1077,7 @@ public final class GitHubClient implements GitHub {
      * Creates an issue. GitHub drops labels in silence for an account without push access to the
      * repository.
      */
+    @Override
     public Issue createIssue(String token, String owner, String repo, IssuesCreateRequest body) {
         Objects.requireNonNull(body, "body");
         return call(
@@ -1083,6 +1092,7 @@ public final class GitHubClient implements GitHub {
      * Changes an issue; a field left null stays as it is. Closing takes {@code state} {@code
      * closed} with {@code stateReason} {@code completed} or {@code not_planned}.
      */
+    @Override
     public IssuesUpdate200Response updateIssue(
             String token, String owner, String repo, long issueNumber, IssuesUpdateRequest body) {
         Objects.requireNonNull(body, "body");
@@ -1098,6 +1108,7 @@ public final class GitHubClient implements GitHub {
      * Reads an issue's parent. GitHub answers 404 for an issue without one, as for a missing issue;
      * an issue's {@code parentIssueUrl} says beforehand whether it has one.
      */
+    @Override
     public Issue parentIssue(String token, String owner, String repo, long issueNumber) {
         return call(
                 token,
@@ -1108,6 +1119,7 @@ public final class GitHubClient implements GitHub {
     }
 
     /** Reads a page of an issue's sub-issues, in their order. */
+    @Override
     public Page<Issue> subIssues(
             String token, String owner, String repo, long issueNumber, int page, int perPage) {
         return page(
@@ -1124,6 +1136,7 @@ public final class GitHubClient implements GitHub {
      *     otherwise
      * @return the parent issue
      */
+    @Override
     public Issue addSubIssue(
             String token,
             String owner,
@@ -1144,6 +1157,7 @@ public final class GitHubClient implements GitHub {
      *
      * @return the parent issue
      */
+    @Override
     public Issue removeSubIssue(
             String token, String owner, String repo, long issueNumber, long subIssueId) {
         // GitHub's path names no sub-issue, so the delete carries it in its body.
@@ -1161,6 +1175,7 @@ public final class GitHubClient implements GitHub {
      *
      * @return the parent issue
      */
+    @Override
     public Issue reprioritizeSubIssue(
             String token,
             String owner,
@@ -1184,6 +1199,7 @@ public final class GitHubClient implements GitHub {
     }
 
     /** Reads a page of the issues this issue is blocked by. */
+    @Override
     public Page<Issue> blockedBy(
             String token, String owner, String repo, long issueNumber, int page, int perPage) {
         return page(
@@ -1199,6 +1215,7 @@ public final class GitHubClient implements GitHub {
      *
      * @return the blocking issue
      */
+    @Override
     public Issue addBlockedBy(
             String token, String owner, String repo, long issueNumber, long blockingIssueId) {
         return call(
@@ -1214,6 +1231,7 @@ public final class GitHubClient implements GitHub {
      *
      * @return the issue no longer blocking
      */
+    @Override
     public Issue removeBlockedBy(
             String token, String owner, String repo, long issueNumber, long blockingIssueId) {
         return call(
@@ -1245,6 +1263,7 @@ public final class GitHubClient implements GitHub {
      * @param after the cursor of the page to read, null for the first
      * @param etag the tag the last answer carried, or null for a first read
      */
+    @Override
     public Conditional<CursorPage<ProjectItemSummary>> projectItemsIfChanged(
             String token,
             String org,
@@ -1268,6 +1287,7 @@ public final class GitHubClient implements GitHub {
      *     most {@value #MAX_FIELDS}; empty names none
      * @param etag the tag the last answer carried, or null for a first read
      */
+    @Override
     public Conditional<CursorPage<ProjectItemSummary>> projectItemsIfChanged(
             String token,
             String org,

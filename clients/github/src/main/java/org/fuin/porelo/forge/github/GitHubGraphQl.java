@@ -21,7 +21,7 @@ import org.jspecify.annotations.Nullable;
  * <p>An instance is immutable: one may serve several threads at once, as long as the {@code
  * HttpClient} it was given can, which the JDK's can.
  */
-public final class GitHubGraphQl implements GitHubThreads {
+public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
     /** Reads a page of threads and the first page of each thread's comments. */
     public static final String REVIEW_THREADS =
             """
@@ -163,6 +163,7 @@ public final class GitHubGraphQl implements GitHubThreads {
     }
 
     /** Returns a GraphQL client whose every request ends by the deadline. */
+    @Override
     public GitHubGraphQl within(java.time.Instant deadline) {
         return new GitHubGraphQl(client.within(deadline));
     }
@@ -328,6 +329,7 @@ public final class GitHubGraphQl implements GitHubThreads {
      *
      * @param after the cursor of the page of fields to read, null for the first
      */
+    @Override
     public ProjectFields projectFields(
             String token, String org, int projectNumber, @Nullable String after) {
         ProjectBoard.requireId(org, "an organization");
@@ -372,6 +374,7 @@ public final class GitHubGraphQl implements GitHubThreads {
      *
      * @param after the cursor of the page to read, null for the first
      */
+    @Override
     public ProjectItems projectItems(
             String token, String org, int projectNumber, @Nullable String after) {
         return projectItems(token, org, projectNumber, after, MAX_ITEMS);
@@ -385,6 +388,7 @@ public final class GitHubGraphQl implements GitHubThreads {
      * @param after the cursor of the page to read, null for the first
      * @param first how many items the page holds, 1 to {@value #MAX_ITEMS}
      */
+    @Override
     public ProjectItems projectItems(
             String token, String org, int projectNumber, @Nullable String after, int first) {
         return projectItems(token, org, projectNumber, after, first, ItemLimits.DEFAULT);
@@ -399,6 +403,7 @@ public final class GitHubGraphQl implements GitHubThreads {
      * @param first how many items the page holds, 1 to {@value #MAX_ITEMS}
      * @param limits how many of each nested list the page takes
      */
+    @Override
     public ProjectItems projectItems(
             String token,
             String org,
@@ -435,6 +440,7 @@ public final class GitHubGraphQl implements GitHubThreads {
      *
      * @param issueIds one to {@value #MAX_ISSUES} distinct issue node ids
      */
+    @Override
     public IssueBoard issueBoard(String token, List<String> issueIds, String projectId) {
         ProjectBoard.requireIds(issueIds, MAX_ISSUES, "issue id");
         ProjectBoard.requireId(projectId, "a project id");
@@ -474,6 +480,7 @@ public final class GitHubGraphQl implements GitHubThreads {
      *
      * @param contentIds one to {@value #MAX_BATCH} distinct issue node ids
      */
+    @Override
     public Batch<String> addProjectItems(String token, String projectId, List<String> contentIds) {
         ProjectBoard.requireIds(contentIds, MAX_BATCH, "issue id");
         ProjectBoard.requireId(projectId, "a project id");
@@ -496,6 +503,7 @@ public final class GitHubGraphQl implements GitHubThreads {
      *
      * @param values one to {@value #MAX_FIELD_WRITES}, no two for the same item and field
      */
+    @Override
     public Batch<String> setFieldValues(String token, String projectId, List<FieldValue> values) {
         ProjectBoard.requireSize(values, MAX_FIELD_WRITES, "field values");
         ProjectBoard.requireId(projectId, "a project id");
@@ -526,6 +534,7 @@ public final class GitHubGraphQl implements GitHubThreads {
      * @param changes one to {@value #MAX_ITEM_CHANGES}, no two for the same item and field, the
      *     same issue's text, the same blocked and blocking issue or the same parent and sub-issue
      */
+    @Override
     public Batch<String> changeItems(String token, String projectId, List<ItemChange> changes) {
         List<ItemChange> sent = List.copyOf(changes);
         ProjectBoard.requireSize(sent, MAX_ITEM_CHANGES, "changes");
@@ -556,6 +565,7 @@ public final class GitHubGraphQl implements GitHubThreads {
      *
      * @param options one to {@value #MAX_OPTIONS}, no name twice
      */
+    @Override
     public FieldOptions setFieldOptions(String token, String fieldId, List<NewOption> options) {
         ProjectBoard.requireId(fieldId, "a field id");
         ProjectBoard.requireSize(options, MAX_OPTIONS, "options");
@@ -582,6 +592,7 @@ public final class GitHubGraphQl implements GitHubThreads {
      *
      * @param after the cursor of the page to read, null for the first
      */
+    @Override
     public StatusChanges statusChanges(String token, String issueId, @Nullable String after) {
         ProjectBoard.requireId(issueId, "an issue id");
         return query(
@@ -598,6 +609,7 @@ public final class GitHubGraphQl implements GitHubThreads {
      * @param issueId the issue's node id
      * @param after the cursor, as a {@code labelsPage} or the last page names it
      */
+    @Override
     public ListPage<String> issueLabels(String token, String issueId, @Nullable String after) {
         return rest(
                 token,
@@ -614,6 +626,7 @@ public final class GitHubGraphQl implements GitHubThreads {
      * @param issueId the issue's node id
      * @param after the cursor, as the issue's {@code subIssues} or the last page names it
      */
+    @Override
     public ListPage<IssueRef> issueSubIssues(String token, String issueId, @Nullable String after) {
         return rest(
                 token,
@@ -631,6 +644,7 @@ public final class GitHubGraphQl implements GitHubThreads {
      * @param issueId the issue's node id
      * @param after the cursor, as the issue's {@code blockedBy} or the last page names it
      */
+    @Override
     public ListPage<IssueRef> issueBlockedBy(String token, String issueId, @Nullable String after) {
         return rest(
                 token,
@@ -648,6 +662,7 @@ public final class GitHubGraphQl implements GitHubThreads {
      * @param itemId the item's node id
      * @param after the cursor, as a {@code valuesPage} or the last page names it
      */
+    @Override
     public ListPage<ItemValue> itemValues(String token, String itemId, @Nullable String after) {
         return rest(
                 token,
@@ -677,6 +692,7 @@ public final class GitHubGraphQl implements GitHubThreads {
      *
      * @param issues one to {@value #MAX_BATCH}
      */
+    @Override
     public Batch<CreatedIssue> createIssues(String token, List<NewIssue> issues) {
         ProjectBoard.requireSize(issues, MAX_BATCH, "issues");
         List<Map<String, Object>> inputs = new java.util.ArrayList<>();
@@ -709,6 +725,7 @@ public final class GitHubGraphQl implements GitHubThreads {
      *
      * @param closes one to {@value #MAX_CLOSES}, no issue twice
      */
+    @Override
     public Batch<String> closeIssues(String token, List<IssueClose> closes) {
         ProjectBoard.requireIds(
                 closes.stream().map(IssueClose::issueId).toList(), MAX_CLOSES, "issue id");
@@ -731,6 +748,7 @@ public final class GitHubGraphQl implements GitHubThreads {
      *
      * @param issueIds one to {@value #MAX_CLOSES} distinct issue node ids
      */
+    @Override
     public Batch<String> reopenIssues(String token, List<String> issueIds) {
         ProjectBoard.requireIds(issueIds, MAX_CLOSES, "issue id");
         List<Map<String, Object>> inputs = new java.util.ArrayList<>();
@@ -753,6 +771,7 @@ public final class GitHubGraphQl implements GitHubThreads {
      *
      * @param comments one to {@value #MAX_COMMENTS}
      */
+    @Override
     public Batch<String> addComments(String token, List<NewComment> comments) {
         ProjectBoard.requireSize(comments, MAX_COMMENTS, "comments");
         List<Map<String, Object>> inputs = new java.util.ArrayList<>();
@@ -783,6 +802,7 @@ public final class GitHubGraphQl implements GitHubThreads {
      * @param issueIds one to {@value #MAX_COMMENT_READS} distinct issue node ids
      * @return each issue's whole comments, oldest first, in the order of the ids
      */
+    @Override
     public Map<String, List<IssueComment>> issueComments(String token, List<String> issueIds) {
         ProjectBoard.requireIds(issueIds, MAX_COMMENT_READS, "issue id");
         var answer =
