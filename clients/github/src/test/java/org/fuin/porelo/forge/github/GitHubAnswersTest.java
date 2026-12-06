@@ -15,7 +15,10 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
+import org.fuin.porelo.forge.github.replay.ReplayHttpClient;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class GitHubAnswersTest {
     private static final URI BASE = URI.create("https://example.org/");
@@ -379,6 +382,174 @@ class GitHubAnswersTest {
                 .as("an answer over 16 MiB is read")
                 .isEmpty();
         assertThat(http.delivered).as("to its end").isEqualTo(body.length());
+    }
+
+    // Prevents an oversized successful answer from consuming memory beyond the caller's bound.
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aSuccessfulAnswerPastTheCallersBoundStopsReading(boolean withDeadline) {
+        int bound = 32 * 1024 * 1024;
+        String body = " ".repeat(33 * 1024 * 1024) + "[]";
+        var http = new ChunkedTransport(200, Map.of(), body);
+        var bounded = new GitHubClient(BASE, http).withMostAnswerBytes(bound);
+        var client = withDeadline ? bounded.within(Instant.MAX) : bounded;
+
+        assertThatExceptionOfType(GitHubException.class)
+                .as("the successful answer exceeds the caller's bound")
+                .isThrownBy(() -> client.ownKeys(TOKEN, 1, 1))
+                .withMessage("GitHub answer exceeds " + bound + " bytes")
+                .satisfies(
+                        ex -> {
+                            assertThat(ex.status()).as("the answer's status stays").isEqualTo(200);
+                            assertThat(ex.delivery())
+                                    .as("the request was answered")
+                                    .isEqualTo(Delivery.ANSWERED);
+                        });
+        assertThat(http.delivered)
+                .as("reading stops at the buffer crossing the bound")
+                .isLessThanOrEqualTo(bound + ChunkedTransport.SIZE);
+    }
+
+    // Prevents a byte bound from counting characters or refusing an answer exactly at the bound.
+    @Test
+    void anAnswerBoundCountsBytesAndLeavesOtherCopiesUnchanged() {
+        String body =
+                "[{\"id\":1,\"key\":\"€\",\"url\":\"https://example.org/key/1\",\"title\":\"key\","
+                        + "\"created_at\":\""
+                        + NOW
+                        + "\",\"verified\":true,\"read_only\":false}]";
+        int bytes = body.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+        var http = new ReplayHttpClient();
+        for (int i = 0; i < 4; i++) {
+            http.answer(200, Map.of(), body);
+        }
+        var original = new GitHubClient(BASE, http);
+        var bounded = original.withMostAnswerBytes(bytes - 1);
+        var exact = bounded.withMostAnswerBytes(bytes);
+        var restored = bounded.withMostAnswerBytes(GitHubClient.DEFAULT_MOST_ANSWER_BYTES);
+
+        assertThat(exact.ownKeys(TOKEN, 1, 1).items())
+                .as("exactly the byte bound is read")
+                .hasSize(1);
+        assertThat(original.ownKeys(TOKEN, 1, 1).items())
+                .as("the original keeps its default")
+                .hasSize(1);
+        assertThat(restored.ownKeys(TOKEN, 1, 1).items())
+                .as("the default is an accepted bound")
+                .hasSize(1);
+        assertThatExceptionOfType(GitHubException.class)
+                .as("changing a copy leaves the smaller bound intact")
+                .isThrownBy(() -> bounded.ownKeys(TOKEN, 1, 1))
+                .withMessage("GitHub answer exceeds " + (bytes - 1) + " bytes");
+    }
+
+    // Prevents a delete answer from bypassing the caller's successful-answer bound.
+    @Test
+    void aDeleteAnswerUsesTheCallersBound() {
+        String body = " []";
+        var http = new ChunkedTransport(200, Map.of(), body);
+        var client = new GitHubClient(BASE, http).withMostAnswerBytes(2);
+
+        assertThatExceptionOfType(GitHubException.class)
+                .as("a delete also stops reading past the bound")
+                .isThrownBy(() -> client.deleteIssueComment(TOKEN, "o", "r", 1))
+                .withMessage("GitHub answer exceeds 2 bytes");
+    }
+
+    // Prevents a conditional read from bypassing the caller's successful-answer bound.
+    @Test
+    void aConditionalAnswerUsesTheCallersBound() {
+        var http = new ChunkedTransport(200, Map.of(), " []");
+        var client = new GitHubClient(BASE, http).withMostAnswerBytes(2);
+
+        assertThatExceptionOfType(GitHubException.class)
+                .as("a conditional read also stops reading past the bound")
+                .isThrownBy(
+                        () ->
+                                client.issuesIfChanged(
+                                        TOKEN, "o", "r", null, null, null, 1, 10, null))
+                .withMessage("GitHub answer exceeds 2 bytes");
+    }
+
+    // Prevents an invalid bound from disabling the guard or overflowing an array size.
+    @Test
+    void anAnswerBoundOutsideTheArrayRangeIsRefused() {
+        var client = new GitHubClient(BASE, new ChunkedTransport(200, Map.of(), "[]"));
+        for (int bound : List.of(0, -1, GitHubClient.DEFAULT_MOST_ANSWER_BYTES + 1)) {
+            assertThatExceptionOfType(IllegalArgumentException.class)
+                    .as("%s is outside the supported byte range", bound)
+                    .isThrownBy(() -> client.withMostAnswerBytes(bound));
+        }
+    }
+
+    // Prevents the successful-answer bound from losing the failure at the end of a log.
+    @Test
+    void aLogPastTheCallersAnswerBoundStillKeepsItsTail() {
+        String end = "e".repeat(BoundedAnswer.LOG_TAIL_BYTES - 8) + "fin-mark";
+        String body = "discarded" + end;
+        var http = new ChunkedTransport(200, Map.of(), body);
+        var read = new GitHubClient(BASE, http).withMostAnswerBytes(32).jobLogs(TOKEN, "o", "r", 1);
+
+        assertThat(http.delivered).as("the log is read to its end").isEqualTo(body.length());
+        assertThat(read.text()).as("its last mebibyte is kept").isEqualTo(end);
+        assertThat(read.cut()).as("the discarded prefix is reported").isTrue();
+    }
+
+    // Prevents the GraphQL wrapper from reading past the caller's answer bound.
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aGraphQlAnswerPastTheCallersBoundStopsReading(boolean withDeadline) {
+        int bound = 32 * 1024 * 1024;
+        String body = " ".repeat(33 * 1024 * 1024) + "[]";
+        var http = new ChunkedTransport(200, Map.of(), body);
+        var bounded = new GitHubGraphQl(BASE, http).withMostAnswerBytes(bound);
+        var client = withDeadline ? bounded.within(Instant.MAX) : bounded;
+
+        assertThatExceptionOfType(GitHubException.class)
+                .as("GraphQL uses the same successful-answer bound")
+                .isThrownBy(() -> client.reviewThreads(TOKEN, "o", "r", 1, null))
+                .withMessage("GitHub answer exceeds " + bound + " bytes")
+                .satisfies(
+                        ex -> {
+                            assertThat(ex.status()).as("the answer's status stays").isEqualTo(200);
+                            assertThat(ex.delivery())
+                                    .as("the request was answered")
+                                    .isEqualTo(Delivery.ANSWERED);
+                        });
+        assertThat(http.delivered)
+                .as("reading stops at the buffer crossing the bound")
+                .isLessThanOrEqualTo(bound + ChunkedTransport.SIZE);
+    }
+
+    // Prevents the GraphQL wrapper from accepting a bound the REST client refuses.
+    @Test
+    void aGraphQlAnswerBoundOutsideTheArrayRangeIsRefused() {
+        var client = new GitHubGraphQl(BASE, new ChunkedTransport(200, Map.of(), "[]"));
+        for (int bound : List.of(0, -1, GitHubClient.DEFAULT_MOST_ANSWER_BYTES + 1)) {
+            assertThatExceptionOfType(IllegalArgumentException.class)
+                    .as("%s is outside the supported byte range", bound)
+                    .isThrownBy(() -> client.withMostAnswerBytes(bound));
+        }
+    }
+
+    // Prevents changing a GraphQL answer bound from extending a caller's deadline.
+    @Test
+    void changingTheGraphQlAnswerBoundKeepsTheDeadline() {
+        var http = new ChunkedTransport(200, Map.of(), "[]");
+        GitHubThreads client = new GitHubGraphQl(BASE, http).within(Instant.MIN);
+
+        assertThatExceptionOfType(GitHubException.class)
+                .as("the passed deadline still prevents sending")
+                .isThrownBy(
+                        () ->
+                                client.withMostAnswerBytes(32)
+                                        .reviewThreads(TOKEN, "o", "r", 1, null))
+                .satisfies(
+                        ex ->
+                                assertThat(ex.delivery())
+                                        .as("nothing is sent")
+                                        .isEqualTo(Delivery.NOT_SENT));
+        assertThat(http.sent).as("the transport is never called").isEmpty();
     }
 
     // Prevents a long error page from being read like an answer, while its status still decides.

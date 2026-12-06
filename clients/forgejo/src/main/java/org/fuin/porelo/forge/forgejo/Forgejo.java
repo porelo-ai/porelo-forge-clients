@@ -49,6 +49,16 @@ public interface Forgejo {
      */
     Forgejo within(Instant deadline);
 
+    /**
+     * Returns a copy with this bound on successful JSON answers, keeping every other setting,
+     * including the deadline. Logs are unaffected.
+     *
+     * @param mostAnswerBytes the most bytes a successful JSON answer may have
+     * @throws IllegalArgumentException if the bound is not positive or exceeds {@link
+     *     ForgejoClient#DEFAULT_MOST_ANSWER_BYTES}
+     */
+    Forgejo withMostAnswerBytes(int mostAnswerBytes);
+
     /** Creates a repository in an organization. */
     Repository createRepository(String token, String org, CreateRepoOption body);
 

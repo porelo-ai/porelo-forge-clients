@@ -6,10 +6,10 @@ import java.time.Duration;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Reads one request's answer: a successful one whole, since Forgejo names no maximum for what it
- * answers, up to what one Java array holds; a log to its end keeping its tail; an error up to its
- * bound. Past a bound the reading stops and {@link #exceeded} says by how much the answer was too
- * long, since a transport may hide a stopped body behind its own failure.
+ * Reads one request's answer: a successful one up to the caller's bound; a log to its end keeping
+ * its tail; an error up to its bound. Past a bound the reading stops and {@link #exceeded} says by
+ * how much the answer was too long, since a transport may hide a stopped body behind its own
+ * failure.
  */
 final class BoundedAnswer implements HttpResponse.BodyHandler<String> {
     static final int ERROR_BYTES = 64 * 1024;
@@ -17,22 +17,24 @@ final class BoundedAnswer implements HttpResponse.BodyHandler<String> {
 
     private final boolean log;
     private final Duration rateLimitDelay;
+    private final int mostAnswerBytes;
     private volatile @Nullable BoundedBytes bytes;
     private volatile @Nullable ForgejoException exceeded;
 
-    private BoundedAnswer(boolean log, Duration rateLimitDelay) {
+    private BoundedAnswer(boolean log, Duration rateLimitDelay, int mostAnswerBytes) {
         this.log = log;
         this.rateLimitDelay = rateLimitDelay;
+        this.mostAnswerBytes = mostAnswerBytes;
     }
 
     /** Reads an ordinary answer. */
-    static BoundedAnswer json(Duration rateLimitDelay) {
-        return new BoundedAnswer(false, rateLimitDelay);
+    static BoundedAnswer json(Duration rateLimitDelay, int mostAnswerBytes) {
+        return new BoundedAnswer(false, rateLimitDelay, mostAnswerBytes);
     }
 
     /** Reads a job log, of which a successful answer keeps its tail. */
     static BoundedAnswer log(Duration rateLimitDelay) {
-        return new BoundedAnswer(true, rateLimitDelay);
+        return new BoundedAnswer(true, rateLimitDelay, BoundedBytes.MOST);
     }
 
     /** Returns the failure of an answer past its bound, or null when it was within. */
@@ -51,7 +53,7 @@ final class BoundedAnswer implements HttpResponse.BodyHandler<String> {
         // A transport that retries may call again; only this answer's verdict counts.
         exceeded = null;
         boolean success = info.statusCode() >= 200 && info.statusCode() < 300;
-        int bound = success ? BoundedBytes.MOST : ERROR_BYTES;
+        int bound = success ? mostAnswerBytes : ERROR_BYTES;
         Runnable overflow =
                 () ->
                         exceeded =

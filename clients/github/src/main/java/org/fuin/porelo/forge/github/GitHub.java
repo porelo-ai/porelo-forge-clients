@@ -54,6 +54,16 @@ public interface GitHub {
      */
     GitHub within(Instant deadline);
 
+    /**
+     * Returns a copy with this bound on successful JSON answers, keeping every other setting,
+     * including the deadline. Logs are unaffected.
+     *
+     * @param mostAnswerBytes the most bytes a successful JSON answer may have
+     * @throws IllegalArgumentException if the bound is not positive or exceeds {@link
+     *     GitHubClient#DEFAULT_MOST_ANSWER_BYTES}
+     */
+    GitHub withMostAnswerBytes(int mostAnswerBytes);
+
     /** Reads a repository, with its default branch. */
     FullRepository repository(String token, String owner, String repo);
 

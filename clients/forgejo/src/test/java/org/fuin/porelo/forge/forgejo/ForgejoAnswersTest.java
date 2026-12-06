@@ -16,6 +16,8 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class ForgejoAnswersTest {
     private static final URI BASE = URI.create("https://example.org/api/v1/");
@@ -207,6 +209,101 @@ class ForgejoAnswersTest {
                 .as("an answer over 16 MiB is read")
                 .isEmpty();
         assertThat(http.delivered.getFirst()).as("to its end").isEqualTo(body.length());
+    }
+
+    // Prevents an oversized successful answer from consuming memory beyond the caller's bound.
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aSuccessfulAnswerPastTheCallersBoundStopsReading(boolean withDeadline) {
+        int bound = 32 * 1024 * 1024;
+        String body = " ".repeat(33 * 1024 * 1024) + "[]";
+        var http = new ReplayHttpClient().answer(200, Map.of(), body);
+        var bounded = new ForgejoClient(BASE, http).withMostAnswerBytes(bound);
+        var client = withDeadline ? bounded.within(Instant.MAX) : bounded;
+
+        assertThatExceptionOfType(ForgejoException.class)
+                .as("the successful answer exceeds the caller's bound")
+                .isThrownBy(() -> client.ownKeys(TOKEN, 1, 1))
+                .withMessage("Forgejo answer exceeds " + bound + " bytes")
+                .satisfies(
+                        ex -> {
+                            assertThat(ex.status()).as("the answer's status stays").isEqualTo(200);
+                            assertThat(ex.delivery())
+                                    .as("the request was answered")
+                                    .isEqualTo(Delivery.ANSWERED);
+                        });
+        assertThat(http.delivered.getFirst())
+                .as("reading stops at the buffer crossing the bound")
+                .isLessThanOrEqualTo(bound + ReplayHttpClient.Chunks.SIZE);
+    }
+
+    // Prevents a byte bound from counting characters or refusing an answer exactly at the bound.
+    @Test
+    void anAnswerBoundCountsBytesAndLeavesOtherCopiesUnchanged() {
+        String body = "[{\"id\":1,\"key\":\"€\"}]";
+        int bytes = body.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+        var http = new ReplayHttpClient();
+        for (int i = 0; i < 4; i++) {
+            http.answer(200, Map.of(), body);
+        }
+        var original = new ForgejoClient(BASE, http);
+        var bounded = original.withMostAnswerBytes(bytes - 1);
+        var exact = bounded.withMostAnswerBytes(bytes);
+        var restored = bounded.withMostAnswerBytes(ForgejoClient.DEFAULT_MOST_ANSWER_BYTES);
+
+        assertThat(exact.ownKeys(TOKEN, 1, 1).items())
+                .as("exactly the byte bound is read")
+                .hasSize(1);
+        assertThat(original.ownKeys(TOKEN, 1, 1).items())
+                .as("the original keeps its default")
+                .hasSize(1);
+        assertThat(restored.ownKeys(TOKEN, 1, 1).items())
+                .as("the default is an accepted bound")
+                .hasSize(1);
+        assertThatExceptionOfType(ForgejoException.class)
+                .as("changing a copy leaves the smaller bound intact")
+                .isThrownBy(() -> bounded.ownKeys(TOKEN, 1, 1))
+                .withMessage("Forgejo answer exceeds " + (bytes - 1) + " bytes");
+    }
+
+    // Prevents a delete answer from bypassing the caller's successful-answer bound.
+    @Test
+    void aDeleteAnswerUsesTheCallersBound() {
+        String body = " []";
+        var http = new ReplayHttpClient().answer(200, Map.of(), body);
+        var client = new ForgejoClient(BASE, http).withMostAnswerBytes(2);
+
+        assertThatExceptionOfType(ForgejoException.class)
+                .as("a delete also stops reading past the bound")
+                .isThrownBy(() -> client.deleteIssueComment(TOKEN, "o", "r", 1))
+                .withMessage("Forgejo answer exceeds 2 bytes");
+    }
+
+    // Prevents an invalid bound from disabling the guard or overflowing an array size.
+    @Test
+    void anAnswerBoundOutsideTheArrayRangeIsRefused() {
+        var client = new ForgejoClient(BASE, new ReplayHttpClient());
+        for (int bound : List.of(0, -1, ForgejoClient.DEFAULT_MOST_ANSWER_BYTES + 1)) {
+            assertThatExceptionOfType(IllegalArgumentException.class)
+                    .as("%s is outside the supported byte range", bound)
+                    .isThrownBy(() -> client.withMostAnswerBytes(bound));
+        }
+    }
+
+    // Prevents the successful-answer bound from losing the failure at the end of a log.
+    @Test
+    void aLogPastTheCallersAnswerBoundStillKeepsItsTail() {
+        String end = "e".repeat(BoundedAnswer.LOG_TAIL_BYTES - 8) + "fin-mark";
+        String body = "discarded" + end;
+        var http = new ReplayHttpClient().answer(200, Map.of(), body);
+        var read =
+                new ForgejoClient(BASE, http).withMostAnswerBytes(32).jobLogs(TOKEN, "o", "r", 1);
+
+        assertThat(http.delivered.getFirst())
+                .as("the log is read to its end")
+                .isEqualTo(body.length());
+        assertThat(read.text()).as("its last mebibyte is kept").isEqualTo(end);
+        assertThat(read.cut()).as("the discarded prefix is reported").isTrue();
     }
 
     // Prevents a long error page from being read like an answer, while its status still decides.

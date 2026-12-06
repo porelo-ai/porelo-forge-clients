@@ -1,0 +1,2 @@
+title: Let callers of ForgejoClient, GitHubClient and GitHubGraphQl set a smaller successful-answer bound with withMostAnswerBytes, preserving other settings and leaving logs unaffected.
+type: changed

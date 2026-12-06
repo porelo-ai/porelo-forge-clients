@@ -128,18 +128,18 @@ class ForgejoInterfaceTest {
     @Test
     void aDeadlineCutsEachRequestsTimeoutAndSendsNothingOnceItPassed() {
         var http = new ReplayHttpClient().answer(200, JSON, "{\"login\":\"x\",\"id\":1}");
-        var client = new ForgejoClient(BASE, http);
+        Forgejo client = new ForgejoClient(BASE, http);
 
         var late =
                 catchThrowableOfType(
                         ForgejoException.class,
-                        () -> client.within(Instant.now().minusSeconds(1)).user(TOKEN));
+                        () -> client.within(Instant.MIN).withMostAnswerBytes(4096).user(TOKEN));
         assertThat(late.kind())
                 .as("a passed deadline sends nothing")
                 .isEqualTo(FailureKind.UNAVAILABLE);
         assertThat(http.requests).as("nothing went out after the deadline").isEmpty();
 
-        client.within(Instant.now().plusSeconds(5)).user(TOKEN);
+        client.withMostAnswerBytes(4096).within(Instant.now().plusSeconds(5)).user(TOKEN);
         assertThat(http.requests.getFirst().timeout().orElseThrow())
                 .as("the request's timeout is cut to the time left")
                 .isLessThanOrEqualTo(Duration.ofSeconds(5));

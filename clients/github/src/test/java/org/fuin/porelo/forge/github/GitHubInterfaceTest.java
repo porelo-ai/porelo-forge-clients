@@ -159,18 +159,18 @@ class GitHubInterfaceTest {
     @Test
     void aDeadlineCutsEachRequestsTimeoutAndSendsNothingOnceItPassed() throws Exception {
         var http = new ReplayHttpClient().recording("user");
-        var client = new GitHubClient(BASE, http);
+        GitHub client = new GitHubClient(BASE, http);
 
         var late =
                 catchThrowableOfType(
                         GitHubException.class,
-                        () -> client.within(Instant.now().minusSeconds(1)).user(TOKEN));
+                        () -> client.within(Instant.MIN).withMostAnswerBytes(4096).user(TOKEN));
         assertThat(late.kind())
                 .as("a passed deadline sends nothing")
                 .isEqualTo(FailureKind.UNAVAILABLE);
         assertThat(http.requests()).as("nothing went out after the deadline").isEmpty();
 
-        client.within(Instant.now().plusSeconds(5)).user(TOKEN);
+        client.withMostAnswerBytes(4096).within(Instant.now().plusSeconds(5)).user(TOKEN);
         assertThat(http.requests().getFirst().timeout().orElseThrow())
                 .as("the request's timeout is cut to the time left")
                 .isLessThanOrEqualTo(Duration.ofSeconds(5));

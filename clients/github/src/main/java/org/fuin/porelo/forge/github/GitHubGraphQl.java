@@ -164,6 +164,19 @@ public final class GitHubGraphQl implements GitHubThreads {
         return new GitHubGraphQl(client.within(deadline));
     }
 
+    /**
+     * Returns a copy with this bound on successful JSON answers, keeping every other setting,
+     * including the deadline.
+     *
+     * @param mostAnswerBytes the most bytes a successful JSON answer may have
+     * @throws IllegalArgumentException if the bound is not positive or exceeds {@link
+     *     GitHubClient#DEFAULT_MOST_ANSWER_BYTES}
+     */
+    @Override
+    public GitHubGraphQl withMostAnswerBytes(int mostAnswerBytes) {
+        return new GitHubGraphQl(client.withMostAnswerBytes(mostAnswerBytes));
+    }
+
     /** Reads a page of threads; a null cursor requests the first page. */
     public ThreadsResponse reviewThreads(
             String token, String owner, String repo, int number, @Nullable String after) {

@@ -14,6 +14,16 @@ public interface GitHubThreads {
     GitHubThreads within(Instant deadline);
 
     /**
+     * Returns a copy with this bound on successful JSON answers, keeping every other setting,
+     * including the deadline.
+     *
+     * @param mostAnswerBytes the most bytes a successful JSON answer may have
+     * @throws IllegalArgumentException if the bound is not positive or exceeds {@link
+     *     GitHubClient#DEFAULT_MOST_ANSWER_BYTES}
+     */
+    GitHubThreads withMostAnswerBytes(int mostAnswerBytes);
+
+    /**
      * Reads a page of a pull request's review threads; a null cursor requests the first page. The
      * answer's page info, and each thread's comments' page info, say whether more follow.
      */

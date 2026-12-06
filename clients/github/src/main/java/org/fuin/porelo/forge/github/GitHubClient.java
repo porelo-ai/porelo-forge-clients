@@ -61,12 +61,16 @@ public final class GitHubClient implements GitHub {
      */
     public static final Duration DEFAULT_RATE_LIMIT_DELAY = Duration.ofMinutes(1);
 
+    /** The default successful-answer bound, up to what one Java array holds. */
+    public static final int DEFAULT_MOST_ANSWER_BYTES = BoundedBytes.MOST;
+
     private final URI base;
     private final URI web;
     private final HttpClient http;
     private final ObjectMapper json;
     private final Duration requestTimeout;
     private final Duration rateLimitDelay;
+    private final int mostAnswerBytes;
     private final @Nullable Instant deadline;
 
     /** Creates a lenient reader with an API base such as {@code https://api.github.com/}. */
@@ -114,9 +118,10 @@ public final class GitHubClient implements GitHub {
         }
         json = GitHubJson.mapper(strictness);
         deadline = null;
+        mostAnswerBytes = DEFAULT_MOST_ANSWER_BYTES;
     }
 
-    private GitHubClient(GitHubClient from, Instant deadline) {
+    private GitHubClient(GitHubClient from, @Nullable Instant deadline, int mostAnswerBytes) {
         base = from.base;
         web = from.web;
         http = from.http;
@@ -124,6 +129,7 @@ public final class GitHubClient implements GitHub {
         requestTimeout = from.requestTimeout;
         rateLimitDelay = from.rateLimitDelay;
         this.deadline = deadline;
+        this.mostAnswerBytes = mostAnswerBytes;
     }
 
     /**
@@ -137,7 +143,25 @@ public final class GitHubClient implements GitHub {
                 this,
                 this.deadline != null && this.deadline.isBefore(deadline)
                         ? this.deadline
-                        : deadline);
+                        : deadline,
+                mostAnswerBytes);
+    }
+
+    /**
+     * Returns a copy with this bound on successful JSON answers, keeping every other setting,
+     * including the deadline. Logs are unaffected.
+     *
+     * @param mostAnswerBytes the most bytes a successful JSON answer may have
+     * @throws IllegalArgumentException if the bound is not positive or exceeds {@link
+     *     #DEFAULT_MOST_ANSWER_BYTES}
+     */
+    @Override
+    public GitHubClient withMostAnswerBytes(int mostAnswerBytes) {
+        if (mostAnswerBytes <= 0 || mostAnswerBytes > DEFAULT_MOST_ANSWER_BYTES) {
+            throw new IllegalArgumentException(
+                    "The answer bound must be positive and at most " + DEFAULT_MOST_ANSWER_BYTES);
+        }
+        return new GitHubClient(this, deadline, mostAnswerBytes);
     }
 
     /** The timeout of the next request: the configured one, cut to the deadline's time left. */
@@ -1273,7 +1297,7 @@ public final class GitHubClient implements GitHub {
                         base.resolve(path),
                         null,
                         true,
-                        BoundedAnswer.json(rateLimitDelay),
+                        BoundedAnswer.json(rateLimitDelay, mostAnswerBytes),
                         etag);
         HttpHeaders headers = response.headers();
         RateLimit limit = RateLimit.read(headers, Instant.now());
@@ -1711,7 +1735,7 @@ public final class GitHubClient implements GitHub {
                         base.resolve(path),
                         body,
                         true,
-                        BoundedAnswer.json(rateLimitDelay),
+                        BoundedAnswer.json(rateLimitDelay, mostAnswerBytes),
                         null);
         List<String> credentials = credentials(token, body);
         check(response, credentials);
@@ -1772,7 +1796,7 @@ public final class GitHubClient implements GitHub {
                             base.resolve(path),
                             null,
                             true,
-                            BoundedAnswer.json(rateLimitDelay),
+                            BoundedAnswer.json(rateLimitDelay, mostAnswerBytes),
                             null);
             check(response, List.of(token));
         } catch (GitHubException failure) {
