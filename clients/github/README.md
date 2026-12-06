@@ -152,7 +152,8 @@ tests.
   it gets, apart from a missing permission; both are `CREDENTIAL_REFUSED`.
 - `scopes` reads the scopes a classic token holds from `X-OAuth-Scopes` on `GET /user`: empty when GitHub names
   none, as for a fine-grained token or an App's, and an empty list for a classic token holding none.
-- `within(Instant)` gives the same calls ending by that instant, so one budget covers several calls.
+- `within(Instant)` gives the same calls ending by that instant, so one budget covers several calls, and
+  `withMostAnswerBytes(int)` the same calls with a smaller bound on a successful answer.
 - `runsUpTo` and `jobsUpTo` read up to a most and say whether the list was read whole; `jobLogs(..., tailBytes)`
   keeps a log's last bytes from a whole character.
 - The tests replay the build and review cases recorded for Porelo's adapters, under

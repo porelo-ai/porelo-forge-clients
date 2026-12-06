@@ -7,9 +7,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Reads one request's answer: a successful one up to the caller's bound; a log to its end keeping
- * its tail; an error up to its bound. Past a bound the reading stops and {@link #exceeded} says by
- * how much the answer was too long, since a transport may hide a stopped body behind its own
- * failure.
+ * its tail; an error up to its bound. Past a bound the reading stops and {@link #exceeded} names
+ * the bound the answer exceeded, since a transport may hide a stopped body behind its own failure.
  */
 final class BoundedAnswer implements HttpResponse.BodyHandler<String> {
     static final int ERROR_BYTES = 64 * 1024;
