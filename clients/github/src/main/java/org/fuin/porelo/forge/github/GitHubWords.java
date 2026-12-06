@@ -22,6 +22,9 @@ record GitHubWords(
     static final GitHubWords NONE = new GitHubWords(null, null, List.of());
 
     private static final Pattern REQUEST_ID = Pattern.compile("[A-Za-z0-9:-]{1,64}");
+    private static final Pattern VISIBLE_ASCII = Pattern.compile("[\\x21-\\x7E]+");
+    private static final Pattern SSO_PATH =
+            Pattern.compile("/(orgs|enterprises)/[A-Za-z0-9._-]+/sso");
 
     /** Keeps the details from changing. */
     GitHubWords {
@@ -47,13 +50,13 @@ record GitHubWords(
         this(requestId, message, details, null);
     }
 
-    /** Only the answer's request id and single sign-on page, for words the client's own. */
+    /**
+     * Only the answer's request id, for an answer whose words are the client's own; it carries no
+     * single sign-on page, since these answers come without the request's credentials to check it
+     * against.
+     */
     static GitHubWords requestIdOf(HttpHeaders headers, List<String> credentials) {
-        return new GitHubWords(
-                requestId(headers, credentials),
-                null,
-                List.of(),
-                singleSignOn(headers, credentials));
+        return new GitHubWords(requestId(headers, credentials), null, List.of());
     }
 
     /** A REST answer's request id, top-level {@code message} and {@code errors[]} entries. */
@@ -106,31 +109,41 @@ record GitHubWords(
 
     /**
      * The page an {@code X-GitHub-SSO: required; url=<url>} header names for authorizing the token,
-     * kept only when it is an https URL on exactly {@code github.com}, with no user info and no
-     * port, that holds none of the request's credentials; any other form, among them the {@code
-     * partial-results} of a list answer, gives null.
+     * from the first of its lines that is in that form and fit as {@link #singleSignOnPage} says;
+     * any other form, among them the {@code partial-results} of a list answer, gives null.
      */
     static @Nullable String singleSignOn(HttpHeaders headers, List<String> credentials) {
-        String value = headers.firstValue("x-github-sso").orElse("").strip();
-        int separator = value.indexOf(';');
-        if (separator < 0 || !value.substring(0, separator).strip().equals("required")) {
-            return null;
+        for (String line : headers.allValues("x-github-sso")) {
+            String value = line.strip();
+            int separator = value.indexOf(';');
+            if (separator < 0 || !value.substring(0, separator).strip().equals("required")) {
+                continue;
+            }
+            String rest = value.substring(separator + 1).strip();
+            if (!rest.startsWith("url=")) continue;
+            String page = singleSignOnPage(rest.substring("url=".length()), credentials);
+            if (page != null) return page;
         }
-        String rest = value.substring(separator + 1).strip();
-        if (!rest.startsWith("url=")) return null;
-        String url = rest.substring("url=".length()).strip();
-        if (url.isEmpty() || credentials.stream().anyMatch(c -> !c.isEmpty() && url.contains(c))) {
+        return null;
+    }
+
+    /**
+     * Keeps a single sign-on page only when it is plain visible ASCII, an https URL on exactly
+     * {@code github.com} with no user info and no port, whose path is an organization's or an
+     * enterprise's {@code /sso} page, and holds none of the request's credentials; else null.
+     */
+    static @Nullable String singleSignOnPage(String url, List<String> credentials) {
+        if (!VISIBLE_ASCII.matcher(url).matches()
+                || credentials.stream().anyMatch(c -> !c.isEmpty() && url.contains(c))) {
             return null;
         }
         try {
             URI page = new URI(url);
             boolean github =
                     "https".equals(page.getScheme())
-                            && "github.com".equals(page.getHost())
-                            && page.getRawUserInfo() == null
-                            && page.getPort() == -1
-                            && page.getRawAuthority() != null
-                            && page.getRawAuthority().equals("github.com");
+                            && "github.com".equals(page.getRawAuthority())
+                            && page.getRawPath() != null
+                            && SSO_PATH.matcher(page.getRawPath()).matches();
             return github ? url : null;
         } catch (URISyntaxException notAUrl) {
             return null;

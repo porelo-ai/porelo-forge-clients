@@ -1,2 +1,2 @@
-title: GitHubException.singleSignOnRequired also follows GitHub's X-GitHub-SSO header, and singleSignOnUrl gives the page that authorizes the token, only an https URL on github.com.
+title: GitHubException.singleSignOnRequired also follows GitHub's X-GitHub-SSO header, singleSignOnUrl gives the page that authorizes the token, only an organization's or enterprise's sso page on github.com, and GitHubException.refusedForSingleSignOn makes such a refusal for a caller's test.
 type: added

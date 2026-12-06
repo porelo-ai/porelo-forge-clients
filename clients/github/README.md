@@ -151,9 +151,11 @@ tests.
   `singleSignOnRequired()` tells a 403 for an organization's SAML single sign-on, which a token not yet authorized for
   it gets, apart from a missing permission; both are `CREDENTIAL_REFUSED`. It also follows GitHub's `X-GitHub-SSO:
   required; url=<url>` header, and `singleSignOnUrl()` gives that page, which authorizes the token, only when it is an
-  https URL on `github.com` without user info, port or the request's credential; it is a one-time request, which the
-  client puts in no message, for the caller to show the person and never log. The header's form is GitHub's
-  documented one, not recorded: the test organization enforces no single sign-on.
+  https organization's or enterprise's `/sso` page on `github.com`, in visible ASCII, without user info, port or the
+  request's credential; a GraphQL answer of 2xx and an answer too long to read give none. It is a one-time request,
+  which the client puts in no message, for the caller to show the person and never log;
+  `GitHubException.refusedForSingleSignOn(message, url)` makes such a refusal for a caller's test. The header's form
+  is GitHub's documented one, not recorded: the test organization enforces no single sign-on.
 - `scopes` reads the scopes a classic token holds from `X-OAuth-Scopes` on `GET /user`: empty when GitHub names
   none, as for a fine-grained token or an App's, and an empty list for a classic token holding none.
 - `within(Instant)` gives the same calls ending by that instant, so one budget covers several calls, and

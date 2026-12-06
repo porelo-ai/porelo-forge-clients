@@ -116,6 +116,34 @@ public final class GitHubException extends RuntimeException {
     }
 
     /**
+     * Makes the failure a client throws when GitHub answers 403 with that message and an {@code
+     * X-GitHub-SSO} header naming that page, so a caller's test can answer as GitHub would; a page
+     * the client would not give, as {@link #singleSignOnUrl()} says, is refused.
+     *
+     * @param message GitHub's message, as its answer gives it
+     * @param singleSignOnUrl the page that authorizes the token
+     * @return the failure, delivered as an answer
+     */
+    public static GitHubException refusedForSingleSignOn(String message, String singleSignOnUrl) {
+        String page = GitHubWords.singleSignOnPage(singleSignOnUrl, List.of());
+        if (page == null) {
+            throw new IllegalArgumentException(
+                    "A single sign-on page is an https organization or enterprise sso page on"
+                            + " github.com");
+        }
+        return new GitHubException(
+                403,
+                message,
+                Delivery.ANSWERED,
+                null,
+                false,
+                null,
+                false,
+                null,
+                new GitHubWords(null, message, List.of(), page));
+    }
+
+    /**
      * Makes the failure a client throws for that kind, with its status, delivery and wait, so a
      * caller's test can answer as the client would.
      *
@@ -223,9 +251,11 @@ public final class GitHubException extends RuntimeException {
 
     /**
      * Returns the page that authorizes the token for the organization's SAML single sign-on, as
-     * GitHub's {@code X-GitHub-SSO} header names it, or null; only an https URL on {@code
-     * github.com} is given. The page carries a one-time authorization request: a caller shows it to
-     * the person whose token it is and never logs it, and the client puts it in no message.
+     * GitHub's {@code X-GitHub-SSO} header names it on a refusal it worded, or null; only an https
+     * URL of an organization's or enterprise's {@code /sso} page on {@code github.com} is given. A
+     * GraphQL answer of 2xx and an answer too long to read give none. The page carries a one-time
+     * authorization request: a caller shows it to the person whose token it is and never logs it,
+     * and the client puts it in no message.
      */
     public @Nullable String singleSignOnUrl() {
         return words.singleSignOnUrl();

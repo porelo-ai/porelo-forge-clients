@@ -136,7 +136,16 @@ class GitHubTokenTest {
                 "required",
                 "url=https://github.com/orgs/acme/sso",
                 "required; url=https://github.com/orgs/acme/sso?authorization_request=" + SSO_TOKEN,
-                "partial-results; organizations=1,2"
+                "partial-results; organizations=1,2",
+                "required; url=https://GITHUB.COM/orgs/acme/sso",
+                "required; url=https://github.com./orgs/acme/sso",
+                "required; url=https://github.com\\@evil.example/orgs/acme/sso",
+                "required; url=https://github.com/orgs/acme /sso",
+                "required; url=https://github.com/settings/tokens",
+                "required; url=https://github.com/login/oauth/authorize?client_id=x",
+                "required; url=https://github.com/orgs/acme/sso/../../evil",
+                "required; url=https://github.com/orgs/acme/sso\u202e",
+                "required; url=https://github.com/orgs/acme/sso,required;url=https://evil.example"
             })
     void anUnfitSingleSignOnHeaderGivesNoPage(String header) {
         var refused = refusedWith(Map.of("x-github-sso", List.of(header)), "Some new wording");
@@ -162,8 +171,56 @@ class GitHubTokenTest {
                                 "{\"login\":\"someone\"}");
 
         assertThat(new GitHubClient(BASE, http, Strictness.LENIENT).scopes(SSO_TOKEN))
-                .as("the answer is read")
-                .isNotNull();
+                .as("the answer is read as any other")
+                .contains(List.of("repo"));
+    }
+
+    // Prevents the one-time page from reaching a text the words make of themselves.
+    @Test
+    void theWordsNameNoPage() {
+        var headers =
+                java.net.http.HttpHeaders.of(
+                        Map.of("x-github-sso", List.of("required; url=" + SSO_URL)),
+                        (a, b) -> true);
+
+        var words = GitHubWords.rest(headers, null, List.of(SSO_TOKEN));
+
+        assertThat(words.singleSignOnUrl()).isEqualTo(SSO_URL);
+        assertThat(words.toString()).doesNotContain("authorization_request").contains("given");
+    }
+
+    // Prevents an answer too long to read from giving a page no credential was checked against.
+    @Test
+    void anAnswerTooLongToReadGivesNoPage() {
+        var http =
+                new ReplayHttpClient()
+                        .answer(
+                                403,
+                                Map.of("x-github-sso", List.of("required; url=" + SSO_URL)),
+                                "{\"message\":\"" + "x".repeat(70 * 1024) + "\"}");
+
+        var refused =
+                org.assertj.core.api.Assertions.catchThrowableOfType(
+                        GitHubException.class,
+                        () -> new GitHubClient(BASE, http, Strictness.LENIENT).scopes(SSO_TOKEN));
+
+        assertThat(refused.singleSignOnUrl()).isNull();
+    }
+
+    // Prevents a caller's test from faking a page the client would never give.
+    @Test
+    void aFakeSingleSignOnRefusalCarriesOnlyAFitPage() {
+        var fake = GitHubException.refusedForSingleSignOn("Some new wording", SSO_URL);
+
+        assertThat(fake.singleSignOnRequired()).isTrue();
+        assertThat(fake.singleSignOnUrl()).isEqualTo(SSO_URL);
+        assertThat(fake.kind()).isEqualTo(FailureKind.CREDENTIAL_REFUSED);
+        assertThat(fake.status()).isEqualTo(403);
+        assertThatIllegalArgumentException()
+                .isThrownBy(
+                        () ->
+                                GitHubException.refusedForSingleSignOn(
+                                        "Some new wording", "https://evil.example/orgs/a/sso"));
     }
 
     // Prevents a refusal with neither the header nor the message from reading as single sign-on.
