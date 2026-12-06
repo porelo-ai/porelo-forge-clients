@@ -46,15 +46,15 @@ class GitHubSharedClientTest {
                                                     + "\"verified\":true,\"read_only\":false}]");
                                 });
         var client = new GitHubClient(BASE, http);
-        List<Long> oneAfterAnother = new ArrayList<>();
+        List<Key> oneAfterAnother = new ArrayList<>();
         for (int page = 1; page <= CALLS; page++) oneAfterAnother.add(keyOf(client, page));
 
         var start = new CountDownLatch(1);
-        List<Future<Long>> calls = new ArrayList<>();
+        List<Future<Key>> calls = new ArrayList<>();
         try (var threads = Executors.newFixedThreadPool(16)) {
             for (int page = 1; page <= CALLS; page++) {
                 int asked = page;
-                Callable<Long> call =
+                Callable<Key> call =
                         () -> {
                             start.await();
                             return keyOf(client, asked);
@@ -62,17 +62,16 @@ class GitHubSharedClientTest {
                 calls.add(threads.submit(call));
             }
             start.countDown();
-            List<Long> atOnce = new ArrayList<>();
+            List<Key> atOnce = new ArrayList<>();
             for (var call : calls) atOnce.add(call.get(30, TimeUnit.SECONDS));
 
             assertThat(atOnce)
-                    .as("each thread gets its own call's answer")
+                    .as("each thread gets its own call's whole answer")
                     .isEqualTo(oneAfterAnother);
         }
     }
 
-    private static long keyOf(GitHubClient client, int page) {
-        Key key = client.ownKeys("synthetic-access-token", page, 1).items().getFirst();
-        return key.id();
+    private static Key keyOf(GitHubClient client, int page) {
+        return client.ownKeys("synthetic-access-token", page, 1).items().getFirst();
     }
 }
