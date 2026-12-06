@@ -95,11 +95,13 @@ final class GitHubIssueScenario implements AutoCloseable {
     private @Nullable String pullBranch;
 
     /** Every repository a fork answer named, deleted after the fork cases. */
-    private final java.util.Set<String> forks = new java.util.LinkedHashSet<>();
+    private final java.util.Set<String> forks =
+            java.util.Collections.synchronizedSet(new java.util.LinkedHashSet<>());
 
     private String firstFork = "pending";
-    private final List<String> orderBranches = new ArrayList<>();
-    private final List<Long> orderPulls = new ArrayList<>();
+    private final List<String> orderBranches =
+            java.util.Collections.synchronizedList(new ArrayList<>());
+    private final List<Long> orderPulls = java.util.Collections.synchronizedList(new ArrayList<>());
     private String deployPublicKey = "pending";
 
     GitHubIssueScenario(HttpClient http, String token, String runId, Consumer<String> report) {
@@ -227,6 +229,9 @@ final class GitHubIssueScenario implements AutoCloseable {
         switch (operation) {
             case profile -> login = login();
             case closePull -> openPull();
+            // Named before the request, so a fork made under a lost answer is deleted too.
+            case fork -> forks.add(prefix + "-fork");
+            case forkAgain -> forks.add(prefix + "-fork-2");
             case pullsDefaultOrder -> {
                 orderPulls.add(branchPull(prefix + "-order-1"));
                 // GitHub keeps its times to the second, so the second opens in a later one.
@@ -789,6 +794,11 @@ final class GitHubIssueScenario implements AutoCloseable {
                     forks.remove(name);
                     break;
                 } catch (IllegalStateException refused) {
+                    // A name never made, or one already gone, is no fork left behind.
+                    if (String.valueOf(refused.getMessage()).endsWith(" 404")) {
+                        forks.remove(name);
+                        break;
+                    }
                     if (attempt == 5) {
                         last = refused;
                         break;
@@ -800,16 +810,49 @@ final class GitHubIssueScenario implements AutoCloseable {
         if (last != null) throw last;
     }
 
-    /** Closes the order cases' pull requests and deletes their branches. */
+    /**
+     * Closes the order cases' pull requests and deletes their branches, each tried on its own, so
+     * one failure leaves nothing else behind; deleting a branch also closes its pull request.
+     */
     private void removeOrderPulls() throws Exception {
+        Exception last = null;
         for (var number : List.copyOf(orderPulls)) {
-            rest("PATCH", GitHubFixture.ROOT + "/pulls/" + number, Map.of("state", "closed"));
-            orderPulls.remove(number);
+            try {
+                rest("PATCH", GitHubFixture.ROOT + "/pulls/" + number, Map.of("state", "closed"));
+                orderPulls.remove(number);
+            } catch (Exception failed) {
+                last = failed;
+            }
         }
         for (var branch : List.copyOf(orderBranches)) {
-            rest("DELETE", GitHubFixture.ROOT + "/git/refs/heads/" + branch, null);
-            orderBranches.remove(branch);
+            try {
+                rest("DELETE", GitHubFixture.ROOT + "/git/refs/heads/" + branch, null);
+                orderBranches.remove(branch);
+            } catch (Exception failed) {
+                last = failed;
+            }
         }
+        if (last != null) throw last;
+    }
+
+    /**
+     * Lists the organization's repositories whose name begins with the run's, newest first, so a
+     * fork no answer named is found too.
+     */
+    private List<String> leftRepositories() throws Exception {
+        List<String> left = new ArrayList<>();
+        rest(
+                        "GET",
+                        "orgs/"
+                                + GitHubFixture.OWNER
+                                + "/repos?sort=created&direction=desc&per_page=100",
+                        null)
+                .forEach(
+                        repository -> {
+                            String name = repository.path("name").asText();
+                            if (name.startsWith(prefix)) left.add(name);
+                        });
+        return left;
     }
 
     /** One REST call of the setup, outside what is recorded. */
@@ -950,6 +993,13 @@ final class GitHubIssueScenario implements AutoCloseable {
             removeForks();
         } catch (Exception failed) {
             for (var name : forks) failures.add("fork " + GitHubFixture.OWNER + "/" + name);
+        }
+        try {
+            List<String> left = leftRepositories();
+            report("organization repositories of the run left: " + left);
+            for (var name : left) failures.add("repository " + GitHubFixture.OWNER + "/" + name);
+        } catch (Exception failed) {
+            failures.add("the organization's repository list");
         }
         // Always, so a label an earlier run left behind goes too.
         try {

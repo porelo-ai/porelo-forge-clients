@@ -43,12 +43,13 @@ Page<PullRequestSimple> open = github.pulls(token, "owner", "repo", "open", 1, 5
   repository's deploy keys. `commits` lists a repository's commits on its default branch; one per page proves a token
   reaches the code. `fork` forks a repository into the authenticated account or the organization the request
   names, within the repository's own organization under a new name; GitHub answers 202 with the fork and copies its
-  content afterwards. Recorded in an organization of its own: asked again under another name, GitHub made a second
-  fork under that name and answered it with 202, not the first; asked again under the first fork's name, it refused
-  with 403 and `Name already exists on this account`, which reads as `REFUSED`. The first fork's commits, read right
-  after its 202, already answered its default branch's commits in each recorded run; GitHub documents that a fork
-  still being copied may answer 404, 409 or an empty list, and no run saw one. `pulls` without a sort lists the newest
-  created first, as recorded with two pull requests opened in turn. `closePull` closes a pull request without merging it. `installationRepositories`
+  content afterwards. Recorded with an organization as the fork's target: asked again under another name, GitHub
+  made a second fork under that name and answered it with 202, not the first; asked again under the first fork's
+  name, it refused with 403 and `Name already exists on this account`, which reads as `REFUSED`. The first fork's
+  commits, read right after its 202, already answered its default branch's commit in each of four runs, of which the
+  recording keeps the last; GitHub documents that a fork still being copied may answer 404, 409 or an empty list, and
+  none of the four saw one. `pulls` without a sort listed two open pull requests opened in turn, a page of two
+  among the open ones, the newest created first; neither was updated after it was opened. `closePull` closes a pull request without merging it. `installationRepositories`
   lists the repositories a GitHub App installation token reaches, with their total, and is tested against GitHub's documented answer, not a recording: only an App installation token lists an
   installation's repositories. `repository` and
   `createRepository` read a repository and create one in an organization, and `status` reads a commit's combined
