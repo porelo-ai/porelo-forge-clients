@@ -35,6 +35,8 @@ enum GitHubOperations {
     jobLogs("GET", "/repos/{owner}/{repo}/actions/jobs/{job_id}/logs"),
     ref("GET", "/repos/{owner}/{repo}/git/ref/{ref}"),
     user("GET", "/user"),
+    // The repositories the App's installation reaches, one per page as porelo's reach probe asks.
+    installationRepositories("GET", "/installation/repositories"),
     membership("GET", "/user/memberships/orgs/{org}"),
     orgMembership("GET", "/orgs/{org}/memberships/{username}"),
     keys("GET", "/users/{login}/keys"),
@@ -177,6 +179,7 @@ enum GitHubOperations {
                             c.number(),
                             JSON.treeToValue(body, PullsCreateReviewRequest.class));
             case user -> client.user(token);
+            case installationRepositories -> client.installationRepositories(token, 1, 1);
             case membership -> client.membership(token, c.owner());
             case orgMembership -> client.orgMembership(token, c.owner(), c.username());
             case keys -> client.userKeys(c.keyAccount(), 1, 50);
@@ -251,6 +254,7 @@ enum GitHubOperations {
     String query(Context c) {
         return switch (this) {
             case pulls -> "state=open&page=1&per_page=50";
+            case installationRepositories -> "page=1&per_page=1";
             case pullsOfHead ->
                     "state=open&head=" + head(c).replace(":", "%3A") + "&page=1&per_page=50";
             case runs -> "head_sha=" + c.sha() + "&page=1&per_page=50";

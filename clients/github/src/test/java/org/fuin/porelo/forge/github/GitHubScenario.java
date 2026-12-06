@@ -110,7 +110,8 @@ final class GitHubScenario {
                     switch (operation) {
                         case createReview, createReviewComment, updateReviewComment ->
                                 fixture.reviewerToken();
-                        case createCheckRun, updateCheckRun, checkRuns -> fixture.appToken();
+                        case createCheckRun, updateCheckRun, checkRuns, installationRepositories ->
+                                fixture.appToken();
                         case ownKeys,
                                 addKey,
                                 deleteKey,
@@ -316,6 +317,17 @@ final class GitHubScenario {
                     .as("the fixture's commits include one by no account")
                     .anyMatch(commit -> commit.author() == null);
         }
+        if (operation == GitHubOperations.installationRepositories)
+            assertThat(((Page<?>) result).items())
+                    .as("a page of one names one repository the installation reaches")
+                    .singleElement()
+                    .extracting(
+                            repository ->
+                                    ((AppsListReposAccessibleToInstallation200ResponseRepositoriesInner)
+                                                    repository)
+                                            .fullName())
+                    .asString()
+                    .isNotBlank();
         if (operation == GitHubOperations.reviewCommentsFirstPage)
             assertThat(((Page<?>) result).more())
                     .as("a page with a next link says a further page follows")

@@ -51,9 +51,9 @@ Page<PullRequestSimple> open = github.pulls(token, "owner", "repo", "open", 1, 5
   commits, read right after its 202, already answered its default branch's commit in each of six runs, of which the
   recording keeps the last; GitHub documents that a fork still being copied may answer 404, 409 or an empty list, and
   none of the six saw one. `pulls` without a sort listed two open pull requests opened in turn, a page of two
-  among the open ones, the newest created first; neither was updated after it was opened. `closePull` closes a pull request without merging it. `installationRepositories`
-  lists the repositories a GitHub App installation token reaches, with their total, and is tested against GitHub's documented answer, not a recording: only an App installation token lists an
-  installation's repositories. `repository` and
+  among the open ones, the newest created first; neither was updated after it was opened. `closePull` closes a pull
+  request without merging it. `installationRepositories` lists the repositories a GitHub App installation token
+  reaches, with their total, as recorded with the App's installation token, a page of one. `repository` and
   `createRepository` read a repository and create one in an organization, and `status` reads a commit's combined
   status with a page of its statuses.
 - `issueComments` lists a pull request's general comments, those GitHub keeps on its issue, only those changed since a
