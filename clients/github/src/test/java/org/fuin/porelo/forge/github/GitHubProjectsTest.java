@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import org.fuin.porelo.forge.github.GitHubGraphQl.FieldValue;
+import org.fuin.porelo.forge.github.GitHubGraphQl.IssueNumber;
 import org.fuin.porelo.forge.github.GitHubGraphQl.NewIssue;
 import org.fuin.porelo.forge.github.GitHubGraphQl.NewOption;
 import org.fuin.porelo.forge.github.replay.ReplayHttpClient;
@@ -1372,6 +1373,202 @@ class GitHubProjectsTest {
                         () ->
                                 graphQl.setFieldOptions(
                                         TOKEN, "F_1", List.of(new NewOption(" ", "GRAY", ""))));
+        assertThat(http.requests()).as("nothing sent").isEmpty();
+    }
+
+    private static final String ON_BOARD =
+            ",\"projectItems\":{\"nodes\":[{\"id\":\"PVTI_1\",\"isArchived\":false,"
+                    + "\"project\":{\"id\":\"P_1\"},\"fieldValues\":{\"totalCount\":0,\"nodes\":[],"
+                    + PAGE
+                    + "}}],"
+                    + PAGE
+                    + "}}";
+    private static final String OFF_BOARD = ",\"projectItems\":{\"nodes\":[]," + PAGE + "}}";
+
+    /** o/r#7 on the board, o/s#3 off it, o/r#9 unknown, x/gone#1 unknown, o/r#5 a pull request. */
+    private static final List<IssueNumber> MIXED =
+            List.of(
+                    new IssueNumber("o", "r", 7),
+                    new IssueNumber("o", "s", 3),
+                    new IssueNumber("o", "r", 9),
+                    new IssueNumber("x", "gone", 1),
+                    new IssueNumber("o", "r", 5));
+
+    private static String mixedAnswer(String errors) {
+        return "{\"data\":{\"r0\":{\"i0\":"
+                + issue("I_7")
+                + ON_BOARD
+                + ",\"i2\":null,\"i4\":null},\"r1\":{\"i1\":"
+                + issue("I_3")
+                + OFF_BOARD
+                + "},\"r2\":null,"
+                + COST
+                + "},\"errors\":"
+                + errors
+                + "}";
+    }
+
+    private static final String UNKNOWN_PLACES =
+            "[{\"type\":\"NOT_FOUND\",\"path\":[\"r0\",\"i2\"],\"message\":\"no issue\"},"
+                    + "{\"type\":\"NOT_FOUND\",\"path\":[\"r0\",\"i4\"],\"message\":\"no issue\"},"
+                    + "{\"type\":\"NOT_FOUND\",\"path\":[\"r2\"],\"message\":\"no repository\"}]";
+
+    // Prevents an issue from landing in another reference's place, or an unknown one from failing
+    // the whole read.
+    @Test
+    void issuesByNumberAreReadInTheOrderAsked() {
+        var board =
+                graphQl(answering(mixedAnswer(UNKNOWN_PLACES)))
+                        .issueBoardByNumber(TOKEN, MIXED, "P_1");
+        assertThat(board.issues()).as("one place per reference").hasSize(5);
+        assertThat(board.issues().get(0)).as("o/r#7 is read").isNotNull();
+        assertThat(board.issues().get(0).issue().id()).as("o/r#7's node id").isEqualTo("I_7");
+        assertThat(board.issues().get(0).itemId()).as("o/r#7's item").isEqualTo("PVTI_1");
+        assertThat(board.issues().get(1)).as("o/s#3 is read").isNotNull();
+        assertThat(board.issues().get(1).issue().id()).as("o/s#3's node id").isEqualTo("I_3");
+        assertThat(board.issues().get(1).itemId()).as("o/s#3 is off the board").isNull();
+        assertThat(board.issues().get(2)).as("an unknown number reads null").isNull();
+        assertThat(board.issues().get(3)).as("an unknown repository reads null").isNull();
+        assertThat(board.issues().get(4)).as("a pull request's number reads null").isNull();
+        assertThat(board.cost().cost()).as("the query's cost").isEqualTo(1);
+    }
+
+    // Prevents an error GitHub raises for an issue it did answer, or any other error, from being
+    // dropped as an unknown place.
+    @Test
+    void issuesByNumberFailOnAnyOtherError() {
+        for (var kept :
+                Map.of(
+                                "a NOT_FOUND at a place that holds an issue",
+                                "{\"type\":\"NOT_FOUND\",\"path\":[\"r0\",\"i0\"],\"message\":\"kept-1\"}",
+                                "a NOT_FOUND at a repository it answered",
+                                "{\"type\":\"NOT_FOUND\",\"path\":[\"r1\"],\"message\":\"kept-2\"}",
+                                "a NOT_FOUND inside an issue, at a field it answered null",
+                                "{\"type\":\"NOT_FOUND\",\"path\":[\"r0\",\"i0\",\"parent\"],"
+                                        + "\"message\":\"kept-3\"}",
+                                "another error at an unknown place",
+                                "{\"type\":\"FORBIDDEN\",\"path\":[\"r2\"],\"message\":\"kept-4\"}")
+                        .entrySet()) {
+            String error = kept.getValue();
+            String message = error.substring(error.indexOf("kept-"), error.lastIndexOf('"'));
+            assertThatExceptionOfType(GitHubException.class)
+                    .as(kept.getKey())
+                    .isThrownBy(
+                            () ->
+                                    graphQl(answering(mixedAnswer("[" + error + "]")))
+                                            .issueBoardByNumber(TOKEN, MIXED, "P_1"))
+                    .withMessageContaining(message);
+        }
+        String ended =
+                "{\"data\":{\"r0\":null},\"errors\":["
+                        + "{\"message\":\"Resource limits for this query exceeded.\","
+                        + "\"locations\":[{\"line\":1,\"column\":1}]}]}";
+        assertThatExceptionOfType(GitHubException.class)
+                .as("a query GitHub ends for its resources")
+                .isThrownBy(
+                        () ->
+                                graphQl(answering(ended))
+                                        .issueBoardByNumber(
+                                                TOKEN,
+                                                List.of(new IssueNumber("o", "r", 7)),
+                                                "P_1"))
+                .satisfies(
+                        failure ->
+                                assertThat(failure.resourceLimited())
+                                        .as("told apart, so the caller can halve the read")
+                                        .isTrue());
+        String lost = "{\"data\":{\"r0\":{}," + COST + "}}";
+        assertThatExceptionOfType(GitHubException.class)
+                .as("an answer that lost an issue's place")
+                .isThrownBy(
+                        () ->
+                                graphQl(answering(lost))
+                                        .issueBoardByNumber(
+                                                TOKEN,
+                                                List.of(new IssueNumber("o", "r", 7)),
+                                                "P_1"))
+                .withMessageContaining("r0.i0");
+    }
+
+    // Prevents a caller's owner, name or number from becoming part of a GraphQL document, and
+    // keeps one repository asked once however many of its issues are read.
+    @Test
+    void issuesByNumberTravelOnlyInVariables() throws Exception {
+        var http =
+                answering(
+                        "{\"data\":{\"r0\":{\"i0\":null,\"i2\":null},\"r1\":{\"i1\":null},"
+                                + COST
+                                + "}}");
+        String hostile = "x\") { __schema { types { name } } } #";
+        graphQl(http)
+                .issueBoardByNumber(
+                        TOKEN,
+                        List.of(
+                                new IssueNumber("acme", hostile, 4242),
+                                new IssueNumber("acme", "other-repo", 99),
+                                new IssueNumber("acme", hostile, 4343)),
+                        "P_1");
+        JsonNode sent = request(http);
+        String query = sent.path("query").asText();
+        assertThat(query)
+                .as("no caller value in the document")
+                .doesNotContain("acme", "__schema", "4242", "other-repo");
+        assertThat(query)
+                .as("the hostile repository asked once")
+                .containsOnlyOnce("r0: repository(");
+        JsonNode variables = sent.path("variables");
+        assertThat(variables.path("o0").asText()).as("the owner").isEqualTo("acme");
+        assertThat(variables.path("n0").asText()).as("the name").isEqualTo(hostile);
+        assertThat(variables.path("n1").asText()).as("the other name").isEqualTo("other-repo");
+        assertThat(variables.path("x0").asInt()).as("the first number").isEqualTo(4242);
+        assertThat(variables.path("x1").asInt()).as("the second number").isEqualTo(99);
+        assertThat(variables.path("x2").asInt()).as("the third number").isEqualTo(4343);
+        assertThat(query)
+                .as("the third issue is read in the first repository")
+                .containsPattern("r0: repository\\([^)]*\\) \\{ i0: [^}]*} i2: ");
+    }
+
+    // Prevents a read GitHub would refuse, or one that asks an issue twice, from being sent.
+    @Test
+    void badIssueNumbersAreRefusedBeforeSending() {
+        var http = answering("{}");
+        var graphQl = graphQl(http);
+        var one = new IssueNumber("o", "r", 1);
+        assertThatExceptionOfType(IllegalArgumentException.class)
+                .as("none")
+                .isThrownBy(() -> graphQl.issueBoardByNumber(TOKEN, List.of(), "P_1"));
+        assertThatExceptionOfType(IllegalArgumentException.class)
+                .as("over " + GitHubGraphQl.MAX_ISSUES)
+                .isThrownBy(
+                        () ->
+                                graphQl.issueBoardByNumber(
+                                        TOKEN,
+                                        java.util.stream.IntStream.rangeClosed(
+                                                        1, GitHubGraphQl.MAX_ISSUES + 1)
+                                                .mapToObj(n -> new IssueNumber("o", "r", n))
+                                                .toList(),
+                                        "P_1"));
+        assertThatExceptionOfType(IllegalArgumentException.class)
+                .as("twice")
+                .isThrownBy(() -> graphQl.issueBoardByNumber(TOKEN, List.of(one, one), "P_1"));
+        assertThatExceptionOfType(IllegalArgumentException.class)
+                .as("a missing one")
+                .isThrownBy(
+                        () ->
+                                graphQl.issueBoardByNumber(
+                                        TOKEN, java.util.Arrays.asList(one, null), "P_1"));
+        assertThatExceptionOfType(IllegalArgumentException.class)
+                .as("no project")
+                .isThrownBy(() -> graphQl.issueBoardByNumber(TOKEN, List.of(one), " "));
+        assertThatExceptionOfType(IllegalArgumentException.class)
+                .as("a blank owner")
+                .isThrownBy(() -> new IssueNumber(" ", "r", 1));
+        assertThatExceptionOfType(IllegalArgumentException.class)
+                .as("a blank repository")
+                .isThrownBy(() -> new IssueNumber("o", "", 1));
+        assertThatExceptionOfType(IllegalArgumentException.class)
+                .as("a number below 1")
+                .isThrownBy(() -> new IssueNumber("o", "r", 0));
         assertThat(http.requests()).as("nothing sent").isEmpty();
     }
 }

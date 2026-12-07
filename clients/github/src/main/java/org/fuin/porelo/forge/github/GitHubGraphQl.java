@@ -458,6 +458,52 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
     }
 
     /**
+     * Reads issues by repository and number in one query, each with its item and field values in
+     * the given project, as {@link #issueBoard} reads them by id. A repository or number GitHub
+     * does not know or the token cannot see, or the number of a pull request, reads as null in its
+     * place.
+     *
+     * @param issues one to {@value #MAX_ISSUES} distinct issues
+     */
+    @Override
+    public IssueBoard issueBoardByNumber(String token, List<IssueNumber> issues, String projectId) {
+        ProjectBoard.requireIssues(issues, MAX_ISSUES);
+        ProjectBoard.requireId(projectId, "a project id");
+        var answer =
+                client.graphQlAnswer(
+                        token, ProjectBoard.issueBoardByNumber(issues, ItemLimits.DEFAULT));
+        dropUnknownPlaces(answer);
+        answer.failOnErrors();
+        return read(answer, data -> ProjectBoard.issueBoardByNumber(data, issues, projectId));
+    }
+
+    /**
+     * An unknown repository or number reads null in its place, with an error GitHub raises for that
+     * place alone; an error for a place that holds a value stays and fails the read.
+     */
+    private static void dropUnknownPlaces(GitHubClient.GraphQlAnswer answer) {
+        JsonNode data = answer.envelope().path("data");
+        if (answer.envelope().path("errors")
+                instanceof com.fasterxml.jackson.databind.node.ArrayNode errors) {
+            errors.removeIf(
+                    error ->
+                            error.path("type").asText().equals("NOT_FOUND")
+                                    && nullAt(data, error.path("path")));
+        }
+    }
+
+    /** Whether a path of one or two aliases leads to a null GitHub answered there. */
+    private static boolean nullAt(JsonNode data, JsonNode path) {
+        if (!path.isArray() || path.isEmpty() || path.size() > 2) return false;
+        JsonNode place = data;
+        for (JsonNode step : path) {
+            if (!step.isTextual() || !place.isObject() || !place.has(step.asText())) return false;
+            place = place.get(step.asText());
+        }
+        return place.isNull();
+    }
+
+    /**
      * An unknown id reads null in its place, with an error GitHub raises for that place alone; an
      * error for a place that holds a node stays and fails the read.
      */
@@ -1186,6 +1232,24 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
             fields = List.copyOf(fields);
             Objects.requireNonNull(pageInfo, "pageInfo");
             Objects.requireNonNull(cost, "cost");
+        }
+    }
+
+    /**
+     * An issue named by its repository and number.
+     *
+     * @param owner the repository's owner, an account or organization login
+     * @param repository the repository's name
+     * @param number the issue's number in it, 1 or more
+     */
+    public record IssueNumber(String owner, String repository, int number) {
+        /** Requires an owner and a repository that are not blank, and a number of 1 or more. */
+        public IssueNumber {
+            if (owner == null || owner.isBlank())
+                throw new IllegalArgumentException("Expected an owner");
+            if (repository == null || repository.isBlank())
+                throw new IllegalArgumentException("Expected a repository");
+            if (number < 1) throw new IllegalArgumentException("Expected a number of 1 or more");
         }
     }
 

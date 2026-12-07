@@ -212,8 +212,13 @@ variables; the document holds only fixed text and, in a batch, each part's index
   issues by node id at the default sizes, each with its item, whether that item is `archived`, and its values in the
   given project, null in the place of an id
   GitHub does not know or of no issue; as measured, 3 ids cost 2 points and 100 issues 54, as GitHub's published way of
-  counting gives for the default sizes. An issue on more than 50 projects whose item in the given one is not among its
-  first 50 fails the read rather than reading as off the board. `statusChanges` reads an issue's moves on a project's
+  counting gives for the default sizes. `issueBoardByNumber` reads the same for up to 100 issues named by owner,
+  repository and number (`IssueNumber`), in the order asked, in one query whose owners, names and numbers travel only as
+  variables; an unknown repository or one the token cannot see, an unknown number or a pull request's number reads null
+  in its place, as GitHub answers each with a `NOT_FOUND` error for that place alone, and any other error fails the
+  read. As measured, 76 issues in two repositories cost 43 points, as many as reading them by node id. An issue on more
+  than 50 projects whose item in the given one is not among its first 50 fails the read rather than reading as off the
+  board. `statusChanges` reads an issue's moves on a project's
   own `Status` field; a change of any other single-select field appears in no timeline. A variant of a union the board
   does not model, such as an iteration field or a date value, is left out. Each query's answer carries its
   `GraphQlCost`.

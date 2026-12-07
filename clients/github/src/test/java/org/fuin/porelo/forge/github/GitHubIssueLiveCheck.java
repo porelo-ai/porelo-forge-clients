@@ -213,6 +213,21 @@ public final class GitHubIssueLiveCheck {
         assertThat(kept.values())
                 .as("the kept issue has its values")
                 .hasSizeGreaterThanOrEqualTo(3);
+        var byNumber =
+                read(
+                        "issueBoardByNumber",
+                        () ->
+                                graphql.issueBoardByNumber(
+                                        token,
+                                        List.of(
+                                                new GitHubGraphQl.IssueNumber(
+                                                        GitHubFixture.OWNER,
+                                                        GitHubFixture.REPO,
+                                                        issue.number().intValue())),
+                                        projectId));
+        assertThat(required(byNumber.issues().getFirst(), "the kept issue by number").values())
+                .as("the kept issue read by number has the same values")
+                .isEqualTo(kept.values());
         read("statusChanges", () -> graphql.statusChanges(token, issue.nodeId(), null));
         // Only the project's own fields: REST refuses GitHub's built-in date fields by id.
         List<Long> fieldIds =

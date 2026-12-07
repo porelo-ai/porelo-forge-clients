@@ -74,6 +74,7 @@ final class GitHubIssueScenario implements AutoCloseable {
     private String issueB = "pending";
     private long subIssueId;
     private long thirdIssueId;
+    private long thirdNumber;
     private String etag = "pending";
     private String itemsEtag = "pending";
     private @Nullable JsonNode itemsBody;
@@ -128,6 +129,8 @@ final class GitHubIssueScenario implements AutoCloseable {
                 other,
                 subIssueId,
                 thirdIssueId,
+                OTHER_REPO,
+                thirdNumber,
                 since.toString(),
                 etag,
                 itemsEtag,
@@ -269,6 +272,7 @@ final class GitHubIssueScenario implements AutoCloseable {
                                                 newIssue("c")));
                 made(c);
                 thirdIssueId = c.id();
+                thirdNumber = c.number();
             }
             case issues -> awaitListed();
             case projectItems -> awaitBoardItems();
@@ -580,6 +584,10 @@ final class GitHubIssueScenario implements AutoCloseable {
                 report("issueBoard of 3 ids cost=" + ((IssueBoard) result).cost().cost());
                 measureBoardCost();
             }
+            case issueBoardByNumber -> {
+                report("issueBoardByNumber of 6 cost=" + ((IssueBoard) result).cost().cost());
+                measureBoardByNumberCost();
+            }
             case statusChanges -> {
                 int read = ((GitHubGraphQl.StatusChanges) result).changes().size();
                 report("status moves read: " + read);
@@ -714,6 +722,63 @@ final class GitHubIssueScenario implements AutoCloseable {
                         .toList();
         var board = setupGraphql.issueBoard(token, ids, projectId);
         report("issueBoard of " + ids.size() + " issues cost=" + board.cost().cost());
+    }
+
+    /**
+     * Says what reading up to 100 real issues of both fixture repositories by number costs in
+     * points and time, beside reading the same issues by id.
+     */
+    private void measureBoardByNumberCost() {
+        List<Issue> issues = new ArrayList<>();
+        for (String repository : List.of(GitHubFixture.REPO, OTHER_REPO))
+            setup
+                    .issues(token, GitHubFixture.OWNER, repository, "all", null, null, 1, 50)
+                    .items()
+                    .stream()
+                    .filter(i -> i.pullRequest() == null)
+                    .forEach(issues::add);
+        var numbers =
+                issues.stream()
+                        .map(
+                                i ->
+                                        new GitHubGraphQl.IssueNumber(
+                                                GitHubFixture.OWNER,
+                                                i.repositoryUrl()
+                                                        .getPath()
+                                                        .substring(
+                                                                i.repositoryUrl()
+                                                                                .getPath()
+                                                                                .lastIndexOf('/')
+                                                                        + 1),
+                                                i.number().intValue()))
+                        .toList();
+        long started = System.nanoTime();
+        var byNumber = setupGraphql.issueBoardByNumber(token, numbers, projectId);
+        long byNumberMillis = (System.nanoTime() - started) / 1_000_000;
+        started = System.nanoTime();
+        var byId =
+                setupGraphql.issueBoard(
+                        token, issues.stream().map(Issue::nodeId).toList(), projectId);
+        long byIdMillis = (System.nanoTime() - started) / 1_000_000;
+        report(
+                "issueBoardByNumber of "
+                        + numbers.size()
+                        + " issues in 2 repositories cost="
+                        + byNumber.cost().cost()
+                        + " in "
+                        + byNumberMillis
+                        + " ms; issueBoard of the same cost="
+                        + byId.cost().cost()
+                        + " in "
+                        + byIdMillis
+                        + " ms; same issues read="
+                        + byNumber.issues().stream()
+                                .map(b -> b == null ? null : b.issue().id())
+                                .toList()
+                                .equals(
+                                        byId.issues().stream()
+                                                .map(b -> b == null ? null : b.issue().id())
+                                                .toList()));
     }
 
     /**
@@ -1457,6 +1522,22 @@ final class GitHubIssueScenario implements AutoCloseable {
                     assertThat(((GitHubGraphQl.ProjectItems) result).items())
                             .as("the board has items")
                             .isNotEmpty();
+            case issueBoardByNumber -> {
+                var board = ((IssueBoard) result).issues();
+                assertThat(board).as("one place per reference").hasSize(6);
+                assertThat(board.get(0)).as("the first issue is read by number").isNotNull();
+                assertThat(board.get(0).itemId())
+                        .as("the first issue was taken off the board")
+                        .isNull();
+                assertThat(board.get(1)).as("the other repository's issue is read").isNotNull();
+                assertThat(board.get(2)).as("the second issue is read").isNotNull();
+                assertThat(board.get(2).itemId())
+                        .as("the second issue is on the board")
+                        .isNotNull();
+                assertThat(board.get(3)).as("an unknown number reads null").isNull();
+                assertThat(board.get(4)).as("an unknown repository reads null").isNull();
+                assertThat(board.get(5)).as("a pull request's number reads null").isNull();
+            }
             case issueBoard -> {
                 var board = ((IssueBoard) result).issues();
                 assertThat(board).as("one place per id").hasSize(3);

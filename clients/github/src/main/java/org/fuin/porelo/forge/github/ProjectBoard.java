@@ -19,6 +19,7 @@ import org.fuin.porelo.forge.github.GitHubGraphQl.FieldValue;
 import org.fuin.porelo.forge.github.GitHubGraphQl.IssueBoard;
 import org.fuin.porelo.forge.github.GitHubGraphQl.IssueComment;
 import org.fuin.porelo.forge.github.GitHubGraphQl.IssueFieldOption;
+import org.fuin.porelo.forge.github.GitHubGraphQl.IssueNumber;
 import org.fuin.porelo.forge.github.GitHubGraphQl.IssueOnBoard;
 import org.fuin.porelo.forge.github.GitHubGraphQl.IssueRef;
 import org.fuin.porelo.forge.github.GitHubGraphQl.IssueRefs;
@@ -130,16 +131,20 @@ final class ProjectBoard {
                     + COST
                     + " }";
 
-    static final String ISSUE_BOARD =
-            "query IssueBoard($ids: [ID!]!, "
-                    + LIMITS
-                    + ") { nodes(ids: $ids) { __typename ... on Issue { "
-                    + ISSUE
+    /** An issue with its items in its first projects, each with its field values. */
+    private static final String BOARD_ISSUE =
+            ISSUE
                     + " projectItems(first: 50) { nodes { id isArchived project { id } "
                     + VALUES
                     + " } "
                     + PAGE
-                    + " }"
+                    + " }";
+
+    static final String ISSUE_BOARD =
+            "query IssueBoard($ids: [ID!]!, "
+                    + LIMITS
+                    + ") { nodes(ids: $ids) { __typename ... on Issue { "
+                    + BOARD_ISSUE
                     + " } } "
                     + COST
                     + " }";
@@ -243,6 +248,70 @@ final class ProjectBoard {
             variables.put("v" + index, inputs.get(index));
         }
         return request(header.append(") {").append(body).append(" }").toString(), variables);
+    }
+
+    /**
+     * Issues by repository and number in one query: each distinct repository aliased {@code r<i>}
+     * with its owner in {@code $o<i>} and name in {@code $n<i>}, inside it each issue aliased
+     * {@code i<k>} by its place in the list asked, its number in {@code $x<k>}; only the indexes
+     * enter the document. The issue's selection is one fragment, so the document grows by a line
+     * per issue.
+     */
+    static Map<String, Object> issueBoardByNumber(List<IssueNumber> issues, ItemLimits limits) {
+        StringBuilder header = new StringBuilder("query IssueBoardByNumber(");
+        StringBuilder body = new StringBuilder();
+        Map<String, Object> variables = new LinkedHashMap<>();
+        List<List<String>> repositories = repositories(issues);
+        for (int repository = 0; repository < repositories.size(); repository++) {
+            List<String> key = repositories.get(repository);
+            header.append("$o").append(repository).append(": String!, ");
+            header.append("$n").append(repository).append(": String!, ");
+            variables.put("o" + repository, key.get(0));
+            variables.put("n" + repository, key.get(1));
+            body.append(" r")
+                    .append(repository)
+                    .append(": repository(owner: $o")
+                    .append(repository)
+                    .append(", name: $n")
+                    .append(repository)
+                    .append(") {");
+            for (int index = 0; index < issues.size(); index++) {
+                if (!repositoryKey(issues.get(index)).equals(key)) continue;
+                header.append("$x").append(index).append(": Int!, ");
+                variables.put("x" + index, issues.get(index).number());
+                body.append(" i")
+                        .append(index)
+                        .append(": issue(number: $x")
+                        .append(index)
+                        .append(") { __typename ...BoardIssueFields }");
+            }
+            body.append(" }");
+        }
+        String query =
+                header.append(LIMITS)
+                        .append(") {")
+                        .append(body)
+                        .append(' ')
+                        .append(COST)
+                        .append(" } fragment BoardIssueFields on Issue { ")
+                        .append(BOARD_ISSUE)
+                        .append(" }")
+                        .toString();
+        return request(query, withLimits(variables, limits));
+    }
+
+    /** Each distinct repository as owner and name, in the order first asked. */
+    private static List<List<String>> repositories(List<IssueNumber> issues) {
+        List<List<String>> repositories = new ArrayList<>();
+        for (IssueNumber issue : issues) {
+            List<String> key = repositoryKey(issue);
+            if (!repositories.contains(key)) repositories.add(key);
+        }
+        return repositories;
+    }
+
+    private static List<String> repositoryKey(IssueNumber issue) {
+        return List.of(issue.owner(), issue.repository());
     }
 
     /** One part of a mutation whose parts differ in kind: its input's type, field and input. */
@@ -396,6 +465,15 @@ final class ProjectBoard {
         }
     }
 
+    static void requireIssues(List<IssueNumber> issues, int max) {
+        requireSize(issues, max, "issue");
+        Set<IssueNumber> seen = new HashSet<>();
+        for (IssueNumber issue : issues) {
+            if (issue == null) throw new IllegalArgumentException("A missing issue");
+            if (!seen.add(issue)) throw new IllegalArgumentException("The same issue twice");
+        }
+    }
+
     static void requireSize(List<?> parts, int max, String what) {
         if (parts.isEmpty() || parts.size() > max) {
             throw new IllegalArgumentException("Expected 1 to " + max + " of " + what);
@@ -477,35 +555,53 @@ final class ProjectBoard {
         JsonNode nodes = data.path("nodes");
         if (!nodes.isArray() || nodes.size() != asked) throw new UnreadableAnswer("nodes");
         List<@Nullable IssueOnBoard> read = new ArrayList<>();
-        for (JsonNode node : nodes) {
-            if (!node.path("__typename").asText().equals("Issue")) {
+        for (JsonNode node : nodes) read.add(onBoard(node, projectId));
+        return new IssueBoard(read, cost(data));
+    }
+
+    /**
+     * Each reference's issue in its place, from the aliases {@link #issueBoardByNumber(List,
+     * ItemLimits)} asked; an unknown repository or number, or one of no issue, reads null.
+     */
+    static IssueBoard issueBoardByNumber(JsonNode data, List<IssueNumber> asked, String projectId) {
+        List<List<String>> repositories = repositories(asked);
+        List<@Nullable IssueOnBoard> read = new ArrayList<>();
+        for (int index = 0; index < asked.size(); index++) {
+            String alias = "r" + repositories.indexOf(repositoryKey(asked.get(index)));
+            if (!data.has(alias)) throw new UnreadableAnswer(alias);
+            JsonNode repository = data.get(alias);
+            if (repository.isNull()) {
                 read.add(null);
                 continue;
             }
-            String itemId = null;
-            boolean archived = false;
-            List<ItemValue> values = List.of();
-            PageInfo valuesPage = new PageInfo(false, null);
-            int valueCount = 0;
-            JsonNode projectItems = node.path("projectItems");
-            for (JsonNode item : nodes(projectItems, "projectItems")) {
-                if (projectId.equals(text(item.path("project"), "id"))) {
-                    itemId = text(item, "id");
-                    archived = flag(item, "isArchived");
-                    values = values(item);
-                    valuesPage = pageInfo(item.path("fieldValues"));
-                    valueCount = count(item.path("fieldValues"));
-                }
-            }
-            // Past its first projects the issue may still have an item here; it is not off the
-            // board.
-            if (itemId == null && pageInfo(projectItems).hasNextPage())
-                throw new UnreadableAnswer("projectItems past the first page");
-            read.add(
-                    new IssueOnBoard(
-                            issue(node), itemId, values, valuesPage, valueCount, archived));
+            if (!repository.has("i" + index)) throw new UnreadableAnswer(alias + ".i" + index);
+            read.add(onBoard(repository.get("i" + index), projectId));
         }
         return new IssueBoard(read, cost(data));
+    }
+
+    /** The issue a node holds with its item in the project; null when it holds no issue. */
+    private static @Nullable IssueOnBoard onBoard(JsonNode node, String projectId) {
+        if (!node.path("__typename").asText().equals("Issue")) return null;
+        String itemId = null;
+        boolean archived = false;
+        List<ItemValue> values = List.of();
+        PageInfo valuesPage = new PageInfo(false, null);
+        int valueCount = 0;
+        JsonNode projectItems = node.path("projectItems");
+        for (JsonNode item : nodes(projectItems, "projectItems")) {
+            if (projectId.equals(text(item.path("project"), "id"))) {
+                itemId = text(item, "id");
+                archived = flag(item, "isArchived");
+                values = values(item);
+                valuesPage = pageInfo(item.path("fieldValues"));
+                valueCount = count(item.path("fieldValues"));
+            }
+        }
+        // Past its first projects the issue may still have an item here; it is not off the board.
+        if (itemId == null && pageInfo(projectItems).hasNextPage())
+            throw new UnreadableAnswer("projectItems past the first page");
+        return new IssueOnBoard(issue(node), itemId, values, valuesPage, valueCount, archived);
     }
 
     /**

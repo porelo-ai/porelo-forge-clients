@@ -9,6 +9,7 @@ import org.fuin.porelo.forge.github.GitHubGraphQl.FieldValue;
 import org.fuin.porelo.forge.github.GitHubGraphQl.IssueBoard;
 import org.fuin.porelo.forge.github.GitHubGraphQl.IssueClose;
 import org.fuin.porelo.forge.github.GitHubGraphQl.IssueComment;
+import org.fuin.porelo.forge.github.GitHubGraphQl.IssueNumber;
 import org.fuin.porelo.forge.github.GitHubGraphQl.IssueRef;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ItemChange;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ItemLimits;
@@ -98,6 +99,16 @@ public interface GitHubProjects {
      * @param issueIds one to {@value GitHubGraphQl#MAX_ISSUES} distinct issue node ids
      */
     IssueBoard issueBoard(String token, List<String> issueIds, String projectId);
+
+    /**
+     * Reads issues by repository and number in one query, each with its item and field values in
+     * the given project, as {@link #issueBoard} reads them by id. A repository or number GitHub
+     * does not know or the token cannot see, or the number of a pull request, reads as null in its
+     * place.
+     *
+     * @param issues one to {@value GitHubGraphQl#MAX_ISSUES} distinct issues
+     */
+    IssueBoard issueBoardByNumber(String token, List<IssueNumber> issues, String projectId);
 
     /**
      * Adds issues to a project in one mutation; each saved part is the new item's id.

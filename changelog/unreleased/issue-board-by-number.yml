@@ -1,0 +1,2 @@
+title: Read up to 100 issues by repository and number in one GraphQL query, GitHubProjects.issueBoardByNumber, each with its item and field values in a project as issueBoard reads them by node id; an unknown repository or number, or a pull request's number, reads null in its place.
+type: added

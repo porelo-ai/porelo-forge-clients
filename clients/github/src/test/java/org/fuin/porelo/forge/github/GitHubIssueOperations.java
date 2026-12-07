@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.List;
 import org.fuin.porelo.forge.github.GitHubGraphQl.FieldValue;
 import org.fuin.porelo.forge.github.GitHubGraphQl.IssueClose;
+import org.fuin.porelo.forge.github.GitHubGraphQl.IssueNumber;
 import org.fuin.porelo.forge.github.GitHubGraphQl.NewComment;
 import org.fuin.porelo.forge.github.GitHubGraphQl.NewIssue;
 import org.fuin.porelo.forge.github.GitHubGraphQl.NewOption;
@@ -90,7 +91,16 @@ enum GitHubIssueOperations {
     forks("GET", "/repos/{owner}/{repo}/forks"),
     // The same repository forked again under the first fork's name.
     forkAgainSameName("POST", "/repos/{owner}/{repo}/forks"),
-    closePull("PATCH", "/repos/{owner}/{repo}/pulls/{pull}");
+    closePull("PATCH", "/repos/{owner}/{repo}/pulls/{pull}"),
+    // Issues by number in both repositories, one off the board, with an unknown number, an
+    // unknown repository and the closed pull request's number, each to read null in its place.
+    issueBoardByNumber("POST", "/graphql");
+
+    /** A repository the test organization does not hold. */
+    static final String ABSENT_REPO = "forge-clients-absent";
+
+    /** A number no issue of the fixture repository reaches. */
+    static final int ABSENT_NUMBER = 999_999;
 
     /** The options the recorder sets on its single-select field, in this order. */
     static final List<NewOption> OPTIONS =
@@ -217,6 +227,18 @@ enum GitHubIssueOperations {
                             50,
                             c.fieldDatabaseIds(),
                             c.itemsEtag());
+            case issueBoardByNumber ->
+                    graphql.issueBoardByNumber(
+                            token,
+                            List.of(
+                                    new IssueNumber(c.owner(), c.repo(), (int) c.number()),
+                                    new IssueNumber(
+                                            c.owner(), c.otherRepo(), (int) c.thirdNumber()),
+                                    new IssueNumber(c.owner(), c.repo(), (int) c.other()),
+                                    new IssueNumber(c.owner(), c.repo(), ABSENT_NUMBER),
+                                    new IssueNumber(c.owner(), ABSENT_REPO, 1),
+                                    new IssueNumber(c.owner(), c.repo(), (int) c.pull())),
+                            c.projectId());
             case issueBoard ->
                     graphql.issueBoard(
                             token,
@@ -370,6 +392,8 @@ enum GitHubIssueOperations {
             long other,
             long subIssueId,
             long thirdIssueId,
+            String otherRepo,
+            long thirdNumber,
             String since,
             String etag,
             String itemsEtag,
