@@ -225,9 +225,16 @@ public final class GitHubIssueLiveCheck {
                                                         GitHubFixture.REPO,
                                                         issue.number().intValue())),
                                         projectId));
-        assertThat(required(byNumber.issues().getFirst(), "the kept issue by number").values())
-                .as("the kept issue read by number has the same values")
-                .isEqualTo(kept.values());
+        var keptByNumber = required(byNumber.issues().getFirst(), "the kept issue by number");
+        assertThat(keptByNumber.issue().id())
+                .as("the kept issue read by number has the same node id")
+                .isEqualTo(kept.issue().id());
+        assertThat(keptByNumber.itemId())
+                .as("the kept issue read by number has the same item id")
+                .isEqualTo(kept.itemId());
+        assertThat(keptByNumber)
+                .as("the kept issue read by number is read as by node id")
+                .isEqualTo(kept);
         read("statusChanges", () -> graphql.statusChanges(token, issue.nodeId(), null));
         // Only the project's own fields: REST refuses GitHub's built-in date fields by id.
         List<Long> fieldIds =

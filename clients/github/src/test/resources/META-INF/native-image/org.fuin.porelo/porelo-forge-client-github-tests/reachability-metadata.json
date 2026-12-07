@@ -1,0 +1,15 @@
+{
+  "reflection": [
+    {
+      "type": "org.fuin.porelo.forge.github.GitHubIssueOperations$Context",
+      "allDeclaredFields": true,
+      "allDeclaredMethods": true,
+      "allDeclaredConstructors": true
+    }
+  ],
+  "resources": [
+    {
+      "glob": "org/fuin/porelo/forge/github/recordings/*.json"
+    }
+  ]
+}

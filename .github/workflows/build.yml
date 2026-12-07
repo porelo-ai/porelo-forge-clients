@@ -58,10 +58,11 @@ jobs:
               if: env.PUBLISH_ONLY != 'true'
               run: ./mvnw -B -U -s settings.xml verify
 
-            # Every model the GitHub client binds, read back in a native image that has no metadata but the jar's own.
-            - name: The GitHub client's models in a native image
+            # Every model the GitHub client binds, and every issue and project call replayed from its recording, in a
+            # native image that has no metadata for the client's types but the jar's own.
+            - name: The GitHub client's models and issue calls in a native image
               if: env.PUBLISH_ONLY != 'true'
-              run: ./mvnw -B -s settings.xml -pl clients/github -am -Pnative -Dtest=GitHubModelRoundTripTest -Dsurefire.failIfNoSpecifiedTests=false test
+              run: ./mvnw -B -s settings.xml -pl clients/github -am -Pnative -Dtest=GitHubModelRoundTripTest,GitHubIssueRecordingTest -Dsurefire.failIfNoSpecifiedTests=false test
 
             # Every model and webhook payload the Forgejo client binds, read back in a native image that has no metadata
             # but the jar's own.
