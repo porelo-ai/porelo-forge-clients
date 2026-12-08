@@ -1,0 +1,2 @@
+title: A release publishes each client and openapi-templates with its sources and javadoc jars, which Central requires; a snapshot is published without them.
+type: added
