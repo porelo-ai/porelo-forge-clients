@@ -1270,6 +1270,21 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
     }
 
     /**
+     * An issue's parent, named so that a caller needs no read of its own to know it.
+     *
+     * @param id its node id
+     * @param number its number in its repository
+     * @param repository its repository, {@code owner/name}, which may differ from its sub-issue's
+     */
+    public record IssueParent(String id, int number, String repository) {
+        /** Requires every part. */
+        public IssueParent {
+            Objects.requireNonNull(id, "id");
+            Objects.requireNonNull(repository, "repository");
+        }
+    }
+
+    /**
      * The first page of issues an issue names.
      *
      * @param nodes the issues
@@ -1315,7 +1330,7 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
      * @param updatedAt its last change
      * @param repository its repository, {@code owner/name}
      * @param labels the names of its first labels, as many as the read asked for
-     * @param parentId its parent's node id, or null when it has none
+     * @param parent its parent, or null when it has none
      * @param subIssues its first sub-issues, as many as the read asked for
      * @param blockedBy the first issues it is blocked by, as many as the read asked for
      * @param labelsPage whether more labels follow, and from where
@@ -1341,7 +1356,7 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
             Instant updatedAt,
             String repository,
             List<String> labels,
-            @Nullable String parentId,
+            @Nullable IssueParent parent,
             IssueRefs subIssues,
             IssueRefs blockedBy,
             PageInfo labelsPage,

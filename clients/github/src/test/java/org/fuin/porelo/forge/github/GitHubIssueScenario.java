@@ -1518,10 +1518,33 @@ final class GitHubIssueScenario implements AutoCloseable {
                     assertThat(((GitHubGraphQl.ListPage<?>) result).nodes())
                             .as("the item's values are read by its id")
                             .isNotEmpty();
-            case projectItems ->
-                    assertThat(((GitHubGraphQl.ProjectItems) result).items())
-                            .as("the board has items")
-                            .isNotEmpty();
+            case projectItems -> {
+                var issues =
+                        ((GitHubGraphQl.ProjectItems) result)
+                                .items().stream()
+                                        .map(GitHubGraphQl.ProjectItem::issue)
+                                        .filter(Objects::nonNull)
+                                        .toList();
+                assertThat(issues).as("the board has issues").isNotEmpty();
+                var named =
+                        issues.stream()
+                                .map(GitHubGraphQl.BoardIssue::parent)
+                                .filter(Objects::nonNull)
+                                .toList();
+                assertThat(named).as("a sub-issue on the board names its parent").isNotEmpty();
+                assertThat(
+                                issues.stream()
+                                        .map(
+                                                issue ->
+                                                        new GitHubGraphQl.IssueParent(
+                                                                issue.id(),
+                                                                issue.number(),
+                                                                issue.repository()))
+                                        .toList())
+                        .as(
+                                "each parent named is an issue on the board, by id, number and repository")
+                        .containsAll(named);
+            }
             case issueBoardByNumber -> {
                 var board = ((IssueBoard) result).issues();
                 assertThat(board).as("one place per reference").hasSize(6);
@@ -1537,6 +1560,12 @@ final class GitHubIssueScenario implements AutoCloseable {
                 assertThat(board.get(3)).as("an unknown number reads null").isNull();
                 assertThat(board.get(4)).as("an unknown repository reads null").isNull();
                 assertThat(board.get(5)).as("a pull request's number reads null").isNull();
+                var first = board.get(0).issue();
+                assertThat(board.get(2).issue().parent())
+                        .as("the second issue, the first's sub-issue, names its parent")
+                        .isEqualTo(
+                                new GitHubGraphQl.IssueParent(
+                                        first.id(), first.number(), first.repository()));
             }
             case issueBoard -> {
                 var board = ((IssueBoard) result).issues();
@@ -1550,6 +1579,13 @@ final class GitHubIssueScenario implements AutoCloseable {
                         .as("the first issue's author, the recording's account")
                         .isNotNull();
                 assertThat(board.get(0).archived()).as("its item is not archived").isFalse();
+                var first = board.get(0).issue();
+                assertThat(board.get(1).issue().parent())
+                        .as("the second issue, the first's sub-issue, names its parent")
+                        .isEqualTo(
+                                new GitHubGraphQl.IssueParent(
+                                        first.id(), first.number(), first.repository()));
+                assertThat(first.parent()).as("the first issue has no parent").isNull();
             }
             default -> {}
         }

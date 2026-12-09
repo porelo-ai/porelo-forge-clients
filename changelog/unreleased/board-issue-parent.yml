@@ -1,0 +1,2 @@
+title: Read a board issue's parent with its number and repository, as BoardIssue.parent in place of BoardIssue.parentId, so a caller names it without a read of its own.
+type: changed

@@ -21,6 +21,7 @@ import org.fuin.porelo.forge.github.GitHubGraphQl.IssueComment;
 import org.fuin.porelo.forge.github.GitHubGraphQl.IssueFieldOption;
 import org.fuin.porelo.forge.github.GitHubGraphQl.IssueNumber;
 import org.fuin.porelo.forge.github.GitHubGraphQl.IssueOnBoard;
+import org.fuin.porelo.forge.github.GitHubGraphQl.IssueParent;
 import org.fuin.porelo.forge.github.GitHubGraphQl.IssueRef;
 import org.fuin.porelo.forge.github.GitHubGraphQl.IssueRefs;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ItemChange;
@@ -69,7 +70,7 @@ final class ProjectBoard {
                     + " labels(first: $labels) { totalCount "
                     + LABEL_NODES
                     + " }"
-                    + " parent { id }"
+                    + " parent { id number repository { nameWithOwner } }"
                     + " subIssues(first: $subIssues) { totalCount "
                     + REF
                     + " }"
@@ -818,7 +819,7 @@ final class ProjectBoard {
                 instant(node, "updatedAt"),
                 text(node.path("repository"), "nameWithOwner"),
                 labels,
-                parent.isObject() ? text(parent, "id") : null,
+                parent.isObject() ? parent(parent) : null,
                 counted(node.path("subIssues")),
                 counted(node.path("blockedBy")),
                 pageInfo(node.path("labels")),
@@ -829,6 +830,13 @@ final class ProjectBoard {
                 assignees(node.path("assignees")),
                 node.path("author").isObject() ? text(node.path("author"), "login") : null,
                 text(node, "authorAssociation"));
+    }
+
+    private static IssueParent parent(JsonNode parent) {
+        return new IssueParent(
+                text(parent, "id"),
+                Math.toIntExact(number(parent, "number")),
+                text(parent.path("repository"), "nameWithOwner"));
     }
 
     /** An issue's assignees' logins; GitHub allows no more than fit in one read. */

@@ -213,6 +213,14 @@ public final class GitHubIssueLiveCheck {
         assertThat(kept.values())
                 .as("the kept issue has its values")
                 .hasSizeGreaterThanOrEqualTo(3);
+        var keptSub = required(board.issues().get(1), "the kept sub-issue on the board");
+        assertThat(keptSub.issue().parent())
+                .as("the sub-issue on the board names its parent")
+                .isEqualTo(
+                        new GitHubGraphQl.IssueParent(
+                                kept.issue().id(),
+                                issue.number().intValue(),
+                                GitHubFixture.OWNER + "/" + GitHubFixture.REPO));
         var byNumber =
                 read(
                         "issueBoardByNumber",

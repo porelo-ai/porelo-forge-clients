@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import org.fuin.porelo.forge.github.GitHubGraphQl.FieldValue;
 import org.fuin.porelo.forge.github.GitHubGraphQl.IssueNumber;
+import org.fuin.porelo.forge.github.GitHubGraphQl.IssueParent;
 import org.fuin.porelo.forge.github.GitHubGraphQl.NewIssue;
 import org.fuin.porelo.forge.github.GitHubGraphQl.NewOption;
 import org.fuin.porelo.forge.github.replay.ReplayHttpClient;
@@ -732,6 +733,58 @@ class GitHubProjectsTest {
                 .contains("issueType { name }");
         assertThat(issues.get(0).issue().issueType()).as("a typed issue").isEqualTo("Story");
         assertThat(issues.get(1).issue().issueType()).as("an untyped issue").isNull();
+    }
+
+    private static String withParent(String issue, String parent) {
+        return issue.replace("\"parent\":null", "\"parent\":" + parent);
+    }
+
+    // Prevents a caller from reading a parent anew only to name it: an issue read by its node id
+    // names its parent's node id, number and repository, which may be another than its own.
+    @Test
+    void anIssueReadByIdNamesItsParent() throws Exception {
+        String onBoard = ",\"projectItems\":{\"nodes\":[]," + PAGE + "}}";
+        String child =
+                withParent(
+                        UNTYPED,
+                        "{\"id\":\"I_9\",\"number\":12,"
+                                + "\"repository\":{\"nameWithOwner\":\"o/other\"}}");
+        var board =
+                answering(
+                        "{\"data\":{\"nodes\":["
+                                + child
+                                + onBoard
+                                + ","
+                                + TYPED
+                                + onBoard
+                                + "],"
+                                + COST
+                                + "}}");
+        var issues = graphQl(board).issueBoard(TOKEN, List.of("I_2", "I_1"), "P_1").issues();
+        assertThat(request(board).path("query").asText())
+                .as("the read by node id asks for the parent's number and repository")
+                .contains("parent { id number repository { nameWithOwner } }");
+        assertThat(issues.get(0).issue().parent())
+                .as("a sub-issue's parent in another repository")
+                .isEqualTo(new IssueParent("I_9", 12, "o/other"));
+        assertThat(issues.get(1).issue().parent()).as("an issue without a parent").isNull();
+    }
+
+    // Prevents a parent GitHub sent without its repository from being named wrong.
+    @Test
+    void aParentWithoutItsRepositoryFails() {
+        String body =
+                "{\"data\":{\"nodes\":["
+                        + withParent(UNTYPED, "{\"id\":\"I_9\",\"number\":12}")
+                        + ",\"projectItems\":{\"nodes\":[],"
+                        + PAGE
+                        + "}}],"
+                        + COST
+                        + "}}";
+        assertThatExceptionOfType(GitHubException.class)
+                .as("a parent without its repository")
+                .isThrownBy(() -> graphQl(answering(body)).issueBoard(TOKEN, List.of("I_2"), "P_1"))
+                .withMessageContaining("nameWithOwner");
     }
 
     // Prevents a blocker the token cannot read from passing as no blocker: an issue's lists carry
