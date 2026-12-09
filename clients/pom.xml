@@ -13,5 +13,6 @@
     <modules>
         <module>forgejo</module>
         <module>github</module>
+        <module>github-test</module>
     </modules>
 </project>

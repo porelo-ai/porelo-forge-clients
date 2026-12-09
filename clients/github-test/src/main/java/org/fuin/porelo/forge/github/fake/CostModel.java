@@ -1,0 +1,56 @@
+package org.fuin.porelo.forge.github.fake;
+
+import java.time.Duration;
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * The time GitHub would take for a request: a latency by its kind, plus its bytes at a bandwidth.
+ * The fake charges it as simulated time and, by default, does not wait, so a run over a board of
+ * real size takes seconds; a wait factor above zero makes it also wait that share of it.
+ *
+ * @param latencies the latency by request kind, as {@link Route#kind} names it
+ * @param otherLatency the latency of a kind not named
+ * @param bytesPerSecond the bandwidth the answer's bytes travel at
+ * @param waitFactor the share of the charged time the fake actually waits, 0 for none
+ */
+public record CostModel(
+        Map<String, Duration> latencies,
+        Duration otherLatency,
+        long bytesPerSecond,
+        double waitFactor) {
+    /** Requires a bandwidth and a factor of 0 or more. */
+    public CostModel {
+        latencies = Map.copyOf(latencies);
+        Objects.requireNonNull(otherLatency, "otherLatency");
+        if (bytesPerSecond <= 0) throw new IllegalArgumentException("Expected a bandwidth");
+        if (waitFactor < 0) throw new IllegalArgumentException("Expected a factor of 0 or more");
+    }
+
+    /**
+     * The model measured against github.com from the operator's line: the time to GitHub's first
+     * byte by request kind, and the rest at 1.5 MB/s.
+     */
+    public static CostModel measured() {
+        return new CostModel(
+                Map.of(
+                        "GraphQL ProjectItems", Duration.ofMillis(3000),
+                        "GraphQL ProjectItemStamps", Duration.ofMillis(1400),
+                        "GET /orgs/{org}/projectsV2/{number}/items", Duration.ofMillis(1000),
+                        "GET /repos/{owner}/{repo}/issues", Duration.ofMillis(1000)),
+                Duration.ofMillis(400),
+                1_500_000,
+                0);
+    }
+
+    /** Returns this model, waiting the given share of every charged time. */
+    public CostModel waiting(double factor) {
+        return new CostModel(latencies, otherLatency, bytesPerSecond, factor);
+    }
+
+    /** The time charged for an answer of the kind and size given. */
+    public Duration charge(String kind, long bytes) {
+        Duration latency = latencies.getOrDefault(kind, otherLatency);
+        return latency.plusNanos(bytes * 1_000_000_000L / bytesPerSecond);
+    }
+}

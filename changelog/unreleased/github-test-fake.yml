@@ -1,0 +1,2 @@
+title: Publish porelo-forge-client-github-test, a local fake GitHub on the HTTP level that answers as the GitHub client asks, with a record of every request, the time GitHub would have charged and planned faults, for other repositories' tests.
+type: added
