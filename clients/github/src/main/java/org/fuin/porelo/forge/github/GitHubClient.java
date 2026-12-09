@@ -194,6 +194,16 @@ public final class GitHubClient implements GitHub {
         }
     }
 
+    /** The deadline every request ends by, or null for none. */
+    @Nullable Instant deadline() {
+        return deadline;
+    }
+
+    /** How long to wait after a rate limit whose answer names no wait. */
+    Duration rateLimitDelay() {
+        return rateLimitDelay;
+    }
+
     /**
      * Returns a client whose every request ends by the deadline, or by this client's own when that
      * is earlier: each request's timeout is cut to the time left, and a request once the deadline

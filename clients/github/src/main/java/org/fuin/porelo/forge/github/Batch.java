@@ -49,49 +49,88 @@ public record Batch<T>(
         return rateLimited() ? RateLimit.delay(rateLimit, now, rateLimitDelay) : null;
     }
 
+    /** Returns whether any part may or may not have been saved, so the caller reads it back. */
+    public boolean unknown() {
+        return outcomes.stream().anyMatch(Outcome::isUnknown);
+    }
+
+    /** What became of one part. */
+    public enum Kind {
+        /** GitHub saved it. */
+        SAVED,
+        /** GitHub refused it; nothing of it was saved. */
+        REFUSED,
+        /** GitHub refused it for its rate limit, so a later try may pass. */
+        RATE_LIMITED,
+        /**
+         * Its request was sent and its answer failed or could not be read: GitHub may have saved
+         * it, so the caller reads it back before sending it again.
+         */
+        UNKNOWN,
+        /** It was not sent, so it may be sent again. */
+        NOT_SENT
+    }
+
     /**
-     * One part of a batch: what GitHub saved, or its message, scrubbed of credentials, saying why
-     * it refused the part.
+     * One part of a batch: what GitHub saved, or a message, scrubbed of credentials, saying why it
+     * was not saved, GitHub's own where it gave one.
      *
-     * @param value what GitHub answered for the part, null when it refused it
-     * @param error GitHub's message for a refused part, null when it saved it
-     * @param rateLimited whether GitHub refused the part for its rate limit, so a later try may
-     *     pass
+     * @param value what GitHub answered for the part, null unless it saved it
+     * @param error why the part was not saved, null when it was
+     * @param kind what became of the part
      */
-    public record Outcome<T>(@Nullable T value, @Nullable String error, boolean rateLimited) {
-        /** Holds exactly one of a value and an error, and a rate limit only with an error. */
+    public record Outcome<T>(@Nullable T value, @Nullable String error, Kind kind) {
+        /** Holds a value when saved, and an error otherwise. */
         public Outcome {
-            if ((value == null) == (error == null)) {
+            Objects.requireNonNull(kind, "kind");
+            if ((kind == Kind.SAVED) != (value != null) || (value == null) == (error == null)) {
                 throw new IllegalArgumentException("An outcome is a value or an error");
             }
-            if (rateLimited && error == null) {
-                throw new IllegalArgumentException("Only a refused part is rate-limited");
-            }
-        }
-
-        /** Holds a value or an error that is no rate limit. */
-        public Outcome(@Nullable T value, @Nullable String error) {
-            this(value, error, false);
         }
 
         /** Returns whether GitHub saved this part. */
         public boolean saved() {
-            return value != null;
+            return kind == Kind.SAVED;
+        }
+
+        /** Returns whether GitHub refused the part for its rate limit, so a later try may pass. */
+        public boolean rateLimited() {
+            return kind == Kind.RATE_LIMITED;
+        }
+
+        /** Returns whether GitHub may or may not have saved the part. */
+        public boolean isUnknown() {
+            return kind == Kind.UNKNOWN;
+        }
+
+        /** Returns whether the part was not sent. */
+        public boolean isNotSent() {
+            return kind == Kind.NOT_SENT;
         }
 
         /** Makes the outcome of a saved part. */
         public static <T> Outcome<T> of(T value) {
-            return new Outcome<>(Objects.requireNonNull(value, "value"), null);
+            return new Outcome<>(Objects.requireNonNull(value, "value"), null, Kind.SAVED);
         }
 
         /** Makes the outcome of a refused part. */
         public static <T> Outcome<T> refused(String error) {
-            return new Outcome<>(null, Objects.requireNonNull(error, "error"));
+            return new Outcome<>(null, Objects.requireNonNull(error, "error"), Kind.REFUSED);
         }
 
         /** Makes the outcome of a part refused for GitHub's rate limit. */
         public static <T> Outcome<T> rateLimited(String error) {
-            return new Outcome<>(null, Objects.requireNonNull(error, "error"), true);
+            return new Outcome<>(null, Objects.requireNonNull(error, "error"), Kind.RATE_LIMITED);
+        }
+
+        /** Makes the outcome of a part GitHub may or may not have saved. */
+        public static <T> Outcome<T> unknown(String error) {
+            return new Outcome<>(null, Objects.requireNonNull(error, "error"), Kind.UNKNOWN);
+        }
+
+        /** Makes the outcome of a part that was not sent. */
+        public static <T> Outcome<T> notSent(String error) {
+            return new Outcome<>(null, Objects.requireNonNull(error, "error"), Kind.NOT_SENT);
         }
     }
 }

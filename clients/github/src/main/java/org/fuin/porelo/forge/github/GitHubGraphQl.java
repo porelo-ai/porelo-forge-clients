@@ -749,6 +749,87 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
     }
 
     /**
+     * Writes any number of changes, as {@link GitHubProjects#changeIssues} says.
+     *
+     * @param changes one or more, no two of one target
+     */
+    @Override
+    public Batch<String> changeIssues(String token, String projectId, List<ItemChange> changes) {
+        List<ItemChange> sent = List.copyOf(changes);
+        if (sent.isEmpty()) throw new IllegalArgumentException("Expected a change");
+        ProjectBoard.requireId(projectId, "a project id");
+        java.util.Set<List<String>> targets = new java.util.HashSet<>();
+        for (ItemChange change : sent) {
+            ProjectBoard.requireChange(change);
+            List<String> target = ProjectBoard.target(change);
+            if (target != null && !targets.add(target))
+                throw new IllegalArgumentException("Two changes of one target");
+        }
+        List<Batch.Outcome<String>> outcomes = new java.util.ArrayList<>();
+        @Nullable RateLimit rateLimit = null;
+        @Nullable String stopped = null;
+        for (List<ItemChange> request : requests(sent)) {
+            Instant deadline = client.deadline();
+            if (stopped == null
+                    && deadline != null
+                    && Instant.now().plus(REQUEST_TIME).isAfter(deadline)) {
+                stopped = "Too little time left for another request";
+            }
+            if (stopped != null) {
+                for (int index = 0; index < request.size(); index++)
+                    outcomes.add(Batch.Outcome.notSent(stopped));
+                continue;
+            }
+            try {
+                Batch<String> batch = changeItems(token, projectId, request);
+                outcomes.addAll(batch.outcomes());
+                if (batch.rateLimit() != null) rateLimit = batch.rateLimit();
+                if (batch.rateLimited()) stopped = "An earlier request met GitHub's rate limit";
+            } catch (GitHubException failure) {
+                if (failure.rateLimit() != null) rateLimit = failure.rateLimit();
+                String message = failure.getMessage() != null ? failure.getMessage() : "failed";
+                Batch.Kind kind = kind(failure);
+                for (int index = 0; index < request.size(); index++)
+                    outcomes.add(new Batch.Outcome<>(null, message, kind));
+                if (kind != Batch.Kind.REFUSED) stopped = "An earlier request did not complete";
+            }
+        }
+        return new Batch<>(outcomes, rateLimit, client.rateLimitDelay());
+    }
+
+    /** GitHub cuts a request at about 10 s, so one is not started with less time than that. */
+    static final java.time.Duration REQUEST_TIME = java.time.Duration.ofSeconds(10);
+
+    /** The changes in requests of at most {@value #MAX_ITEM_CHANGES} and their weight's bound. */
+    static List<List<ItemChange>> requests(List<ItemChange> changes) {
+        List<List<ItemChange>> requests = new java.util.ArrayList<>();
+        List<ItemChange> request = new java.util.ArrayList<>();
+        for (ItemChange change : changes) {
+            List<ItemChange> grown = new java.util.ArrayList<>(request);
+            grown.add(change);
+            if (!request.isEmpty()
+                    && (grown.size() > MAX_ITEM_CHANGES || weight(grown) > MAX_REQUEST_WEIGHT)) {
+                requests.add(List.copyOf(request));
+                request = new java.util.ArrayList<>(List.of(change));
+            } else {
+                request = grown;
+            }
+        }
+        requests.add(List.copyOf(request));
+        return requests;
+    }
+
+    /** What a whole request's failure makes of its parts. */
+    private static Batch.Kind kind(GitHubException failure) {
+        if (failure.delivery() == Delivery.NOT_SENT) return Batch.Kind.NOT_SENT;
+        return switch (failure.kind()) {
+            case RATE_LIMITED -> Batch.Kind.RATE_LIMITED;
+            case CREDENTIAL_REFUSED, NOT_FOUND, REFUSED -> Batch.Kind.REFUSED;
+            case WRITE_OUTCOME_UNKNOWN, MALFORMED, UNAVAILABLE -> Batch.Kind.UNKNOWN;
+        };
+    }
+
+    /**
      * Replaces a single-select field's options with the given ones, in their order. GitHub gives
      * every option a new id, one whose name stays included, so a caller takes the ids from the
      * answer.

@@ -1,0 +1,2 @@
+title: Write any number of board and issue changes with changeIssues, sent as requests one after the other and answered with one outcome per change in order; each Batch outcome now names its kind, among them UNKNOWN for a part GitHub may have saved and NOT_SENT for one not sent after a request that did not complete.
+type: added

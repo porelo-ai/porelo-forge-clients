@@ -249,7 +249,7 @@ variables; the document holds only fixed text and, in a batch, each part's index
 - `addProjectItems`, `deleteProjectItems`, `createIssues`, `closeIssues`, `reopenIssues` and `addComments` send up to
   5 parts in one
   mutation, `setFieldValues` up to 10, each aliased `a<i>` with its input in `$v<i>`, and return a `Batch`: one
-  outcome per part, in order, the value GitHub saved or its message, scrubbed of credentials, for a part it refused;
+  outcome per part, in order, of its `kind()`, the value GitHub saved or its message, scrubbed of credentials, for a part it refused;
   `complete()` says whether every part was saved. A part refused with `RATE_LIMITED`, or with `UNPROCESSABLE` and "was
   submitted too quickly", is marked `rateLimited`, beside the parts GitHub saved, so a caller keeps their values and
   tries only the refused parts again; `Batch.rateLimited()` says whether any part was, and `delay()` how long to wait,
@@ -288,6 +288,17 @@ variables; the document holds only fixed text and, in a batch, each part's index
   7.6 s, and 20 values or 16 texts answered 502 after about 10 s with the first 17 values, or at least 15 texts,
   applied, so a caller reads each part back before sending it again. The recorded answers name their parts `a<i>`, as
   this client does, where the recorded requests chose other aliases.
+- `changeIssues` writes any number of changes of the kinds `changeItems` takes, in the order given, as requests of
+  `changeItems` sent one after the other, each as full as its 8 changes and its weight of 50 allow, and answers one
+  `Batch` with one outcome per change in that order. Every change is checked before the first request; once one was
+  sent, the call does not throw. Each outcome has its `kind()`: `SAVED`, `REFUSED`, `RATE_LIMITED`, `UNKNOWN` (sent,
+  and its answer failed or could not be read, so GitHub may have saved it) or `NOT_SENT`; each part not saved keeps its
+  message. A request GitHub refuses whole makes its parts `REFUSED` and the next request is sent. A request that meets
+  the rate limit, in whole or in a part, fails after it was sent or is not sent stops the call, and every later part
+  reads `NOT_SENT`, since GitHub may still apply a request it cut at 10 s and refuses everything past its rate limit;
+  so does a request the client's deadline leaves less than 10 s for. GitHub goes on past a refused part, so a change
+  that needs an earlier one to stand goes into a later call. `Batch.unknown()` says whether any part must be read back
+  before it is sent again; a comment sent again is a second comment.
 - `closeIssues` closes each issue with its `StateReason`, `COMPLETED` or `NOT_PLANNED`, and `reopenIssues` reopens
   them; each saved part is the issue's node id. As measured, closing a closed issue saves and takes the new reason,
   and reopening an open one saves, so either is safe to send again. `addComments` adds each `NewComment`'s body to

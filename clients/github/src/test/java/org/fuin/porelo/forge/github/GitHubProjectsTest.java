@@ -256,7 +256,13 @@ class GitHubProjectsTest {
         assertThat(batch.delay(java.time.Instant.EPOCH)).as("no wait").isNull();
         assertThatExceptionOfType(IllegalArgumentException.class)
                 .as("a saved part is never rate-limited")
-                .isThrownBy(() -> new Batch.Outcome<>("PVTI_1", null, true));
+                .isThrownBy(() -> new Batch.Outcome<>("PVTI_1", null, Batch.Kind.RATE_LIMITED));
+        assertThatExceptionOfType(IllegalArgumentException.class)
+                .as("a part not saved carries why")
+                .isThrownBy(() -> new Batch.Outcome<>(null, null, Batch.Kind.UNKNOWN));
+        assertThatExceptionOfType(IllegalArgumentException.class)
+                .as("a saved part carries its value")
+                .isThrownBy(() -> new Batch.Outcome<>(null, "no", Batch.Kind.SAVED));
     }
 
     // Prevents a rate limit on the whole request, or an unreadable batch, from reading as a batch.
