@@ -75,6 +75,9 @@ final class GitHubIssueScenario implements AutoCloseable {
     private long subIssueId;
     private long thirdIssueId;
     private long thirdNumber;
+    private String thirdIssue = "pending";
+    // The issues the batch made, which the board steps put on the board.
+    private final List<String> batchIssues = new ArrayList<>();
     private String etag = "pending";
     private String itemsEtag = "pending";
     private @Nullable JsonNode itemsBody;
@@ -204,6 +207,7 @@ final class GitHubIssueScenario implements AutoCloseable {
                 for (var outcome : batch.outcomes())
                     if (outcome.value() instanceof GitHubGraphQl.CreatedIssue created) {
                         madeIssues.add(created.id());
+                        batchIssues.add(created.id());
                         closableIssues.add(GitHubFixture.REPO + "#" + created.number());
                     }
             requireUsefulResult(operation, result);
@@ -227,6 +231,8 @@ final class GitHubIssueScenario implements AutoCloseable {
                         json.readTree(GitHubRecordingTest.requestBody(transport.lastRequest())));
             else recording.set("request_body", body);
             captures.add(new GitHubScenario.Capture(operation.name(), recording));
+            // Before the item delete, while both issues are on the board and open.
+            if (operation == GitHubIssueOperations.readIssueComments) captures.addAll(boardSteps());
         }
         measureOptionReplacement();
         return List.copyOf(captures);
@@ -273,6 +279,7 @@ final class GitHubIssueScenario implements AutoCloseable {
                 made(c);
                 thirdIssueId = c.id();
                 thirdNumber = c.number();
+                thirdIssue = c.nodeId();
             }
             case issues -> awaitListed();
             case projectItems -> awaitBoardItems();
@@ -609,6 +616,398 @@ final class GitHubIssueScenario implements AutoCloseable {
                                 + child.nodeId().equals(issueA));
             }
             default -> {}
+        }
+    }
+
+    /**
+     * Records the board steps, each its own recording: the REST item list's page tags across a
+     * removal and an add, a poll's look, and a write that reads its items back.
+     */
+    private List<GitHubScenario.Capture> boardSteps() throws Exception {
+        List<GitHubScenario.Capture> captures = new ArrayList<>();
+        captures.add(pageTagsStep());
+        captures.add(cursorGoneStep());
+        captures.add(lookStep());
+        captures.add(readBackStep());
+        return captures;
+    }
+
+    /** One recording of every exchange since the last, with the step's context. */
+    private GitHubScenario.Capture capture(String name, Object context, boolean graphQl)
+            throws Exception {
+        var exchanges = transport.take();
+        if (exchanges.isEmpty())
+            throw new IllegalStateException("The step exchanged no response: " + name);
+        var recording = exchanges.getLast().deepCopy();
+        recording.set("request_uri", exchanges.getFirst().path("request_uri"));
+        recording.set("exchanges", json.valueToTree(exchanges));
+        recording.set("context", json.valueToTree(context));
+        if (graphQl) {
+            if (exchanges.size() != 1)
+                throw new IllegalStateException(
+                        name + " exchanged " + exchanges.size() + " answers, not one");
+            recording.set(
+                    "request_body",
+                    json.readTree(GitHubRecordingTest.requestBody(transport.lastRequest())));
+        } else recording.set("request_body", json.createObjectNode());
+        return new GitHubScenario.Capture(name, recording);
+    }
+
+    /**
+     * Reads the REST item list in pages of {@value GitHubBoardSteps#PAGE_SIZE} and keeps each
+     * page's tag, takes the first page's first item off the board and reads every page again with
+     * its tag, then puts that issue back and reads every page again with the tags of the second
+     * read. Fails unless GitHub answers as measured: a removal changes the page that held the item
+     * alone, an add the last page alone.
+     */
+    private GitHubScenario.Capture pageTagsStep() throws Exception {
+        List<String> more = new ArrayList<>();
+        more.add(thirdIssue);
+        more.addAll(batchIssues);
+        checkedStep(
+                "put three more issues on the board",
+                () -> setupGraphql.addProjectItems(token, projectId, more));
+        awaitRestItems(itemIds.size() + more.size());
+        List<@Nullable String> cursors = new ArrayList<>();
+        List<Conditional<CursorPage<ProjectItemSummary>>> first = new ArrayList<>();
+        String after = null;
+        do {
+            cursors.add(after);
+            var page =
+                    GitHubBoardSteps.page(
+                            client,
+                            token,
+                            GitHubFixture.OWNER,
+                            projectNumber,
+                            GitHubBoardSteps.PAGE_SIZE,
+                            fieldDatabaseIds,
+                            after,
+                            null);
+            first.add(page);
+            after = Objects.requireNonNull(page.value(), "a first read's page").after();
+        } while (after != null && first.size() < 10);
+        if (first.size() < 3)
+            throw new IllegalStateException("The board read as " + first.size() + " pages, not 3");
+        var firstItems = Objects.requireNonNull(first.getFirst().value()).items();
+        // Not the page's last item, whose place the next page's cursor names.
+        if (firstItems.size() < 2)
+            throw new IllegalStateException("The first page holds fewer than two items");
+        var removed = firstItems.getFirst();
+        String content = Objects.requireNonNull(removed.issue(), "the removed item's issue").id();
+        var tagsRead = GitHubBoardSteps.tags(first);
+        var pending =
+                new GitHubBoardSteps.PagesContext(
+                        GitHubFixture.OWNER,
+                        projectNumber,
+                        projectId,
+                        GitHubBoardSteps.PAGE_SIZE,
+                        fieldDatabaseIds,
+                        cursors,
+                        1,
+                        removed.id(),
+                        content,
+                        "pending",
+                        tagsRead,
+                        List.of(),
+                        List.of(),
+                        List.of());
+        GitHubBoardSteps.saved(
+                graphql.deleteProjectItems(token, projectId, List.of(removed.id())), "The removal");
+        awaitPageChanged(cursors.getFirst(), tagsRead.getFirst());
+        var second = GitHubBoardSteps.pages(client, token, pending, tagsRead);
+        var tagsAfterRemoval = GitHubBoardSteps.tags(second);
+        String added =
+                GitHubBoardSteps.saved(
+                        graphql.addProjectItems(token, projectId, List.of(content)), "The add");
+        awaitPageChanged(cursors.getLast(), tagsAfterRemoval.getLast());
+        var third = GitHubBoardSteps.pages(client, token, pending, tagsAfterRemoval);
+        // The later operations address the issue's item by its new id.
+        List<String> ids = new ArrayList<>(itemIds);
+        ids.replaceAll(id -> id.equals(removed.id()) ? added : id);
+        itemIds = List.copyOf(ids);
+        var context =
+                new GitHubBoardSteps.PagesContext(
+                        GitHubFixture.OWNER,
+                        projectNumber,
+                        projectId,
+                        GitHubBoardSteps.PAGE_SIZE,
+                        fieldDatabaseIds,
+                        cursors,
+                        1,
+                        removed.id(),
+                        content,
+                        added,
+                        tagsRead,
+                        GitHubBoardSteps.statuses(second),
+                        tagsAfterRemoval,
+                        GitHubBoardSteps.statuses(third));
+        report(
+                "page tags of "
+                        + cursors.size()
+                        + " pages: after a removal from page 1 "
+                        + context.statusesAfterRemoval()
+                        + ", after the add "
+                        + context.statusesAfterAdd());
+        var capture = capture("projectItemsPageTags", context, false);
+        if (!context.statusesAfterRemoval().equals(GitHubBoardSteps.AFTER_REMOVAL)
+                || !context.statusesAfterAdd().equals(GitHubBoardSteps.AFTER_ADD))
+            throw new IllegalStateException(
+                    "GitHub's page tags differ from the measured "
+                            + GitHubBoardSteps.AFTER_REMOVAL
+                            + " and "
+                            + GitHubBoardSteps.AFTER_ADD);
+        return capture;
+    }
+
+    /**
+     * Reads the first page and the second at the cursor that names the first page's last item,
+     * takes that item off the board, and reads the second page at the same cursor with its tag and
+     * without. Fails unless GitHub answers as measured: the cursor keeps working as if the item
+     * were there, 304 with the tag, the same items and tag without it. Puts the issue back after.
+     */
+    private GitHubScenario.Capture cursorGoneStep() throws Exception {
+        var first = itemPage(null, null);
+        var firstPage = Objects.requireNonNull(first.value(), "the first page");
+        String cursor = Objects.requireNonNull(firstPage.after(), "the second page's cursor");
+        var removed = firstPage.items().getLast();
+        String content = Objects.requireNonNull(removed.issue(), "the removed item's issue").id();
+        var second = itemPage(cursor, null);
+        var secondPage = Objects.requireNonNull(second.value(), "the second page");
+        String pageTag = Objects.requireNonNull(second.etag(), "the second page's tag");
+        GitHubBoardSteps.saved(
+                graphql.deleteProjectItems(token, projectId, List.of(removed.id())), "The removal");
+        awaitPageChanged(null, Objects.requireNonNull(first.etag(), "the first page's tag"));
+        var withTag = itemPage(cursor, pageTag);
+        var without = itemPage(cursor, null);
+        var withoutPage = Objects.requireNonNull(without.value(), "the page read without a tag");
+        var context =
+                new GitHubBoardSteps.CursorGoneContext(
+                        GitHubFixture.OWNER,
+                        projectNumber,
+                        projectId,
+                        GitHubBoardSteps.PAGE_SIZE,
+                        fieldDatabaseIds,
+                        cursor,
+                        removed.id(),
+                        content,
+                        GitHubBoardSteps.ids(secondPage),
+                        pageTag,
+                        withTag.changed() ? 200 : 304,
+                        without.changed() ? 200 : 304,
+                        GitHubBoardSteps.ids(withoutPage),
+                        Objects.requireNonNull(without.etag(), "the tag read without one"),
+                        withoutPage.after() != null);
+        report(
+                "cursor of a removed item: with its tag "
+                        + context.statusWithTag()
+                        + ", without "
+                        + context.statusWithout()
+                        + ", same items="
+                        + context.itemsWithout().equals(context.pageItems())
+                        + ", same tag="
+                        + context.tagWithout().equals(pageTag)
+                        + ", next="
+                        + context.nextWithout());
+        var capture = capture("projectItemsCursorGone", context, false);
+        String added =
+                GitHubBoardSteps.saved(
+                        checkedStep(
+                                "put the issue back",
+                                () ->
+                                        setupGraphql.addProjectItems(
+                                                token, projectId, List.of(content))),
+                        "The add");
+        List<String> ids = new ArrayList<>(itemIds);
+        ids.replaceAll(id -> id.equals(removed.id()) ? added : id);
+        itemIds = List.copyOf(ids);
+        if (context.statusWithTag() != 304
+                || context.statusWithout() != 200
+                || !context.itemsWithout().equals(context.pageItems())
+                || !context.tagWithout().equals(pageTag)
+                || !context.nextWithout())
+            throw new IllegalStateException(
+                    "GitHub's cursor of a removed item answers otherwise than measured");
+        return capture;
+    }
+
+    /** One recorded page of the item list in pages of the board steps' size. */
+    private Conditional<CursorPage<ProjectItemSummary>> itemPage(
+            @Nullable String cursor, @Nullable String tag) {
+        return GitHubBoardSteps.page(
+                client,
+                token,
+                GitHubFixture.OWNER,
+                projectNumber,
+                GitHubBoardSteps.PAGE_SIZE,
+                fieldDatabaseIds,
+                cursor,
+                tag);
+    }
+
+    /**
+     * Waits until GitHub's REST item list holds the count given, which it may do a little later.
+     */
+    private void awaitRestItems(int count) throws Exception {
+        for (int attempt = 0; attempt < 30; attempt++) {
+            int listed =
+                    setupStep(
+                                    "read the item list",
+                                    () ->
+                                            setup.projectItemsIfChanged(
+                                                    token,
+                                                    GitHubFixture.OWNER,
+                                                    projectNumber,
+                                                    null,
+                                                    50,
+                                                    List.of(),
+                                                    null))
+                            .value()
+                            .items()
+                            .size();
+            if (listed >= count) {
+                report("item list held " + count + " items after about " + 2 * attempt + " s");
+                return;
+            }
+            Thread.sleep(2000);
+        }
+        throw new IllegalStateException("GitHub's item list did not hold " + count + " items");
+    }
+
+    /**
+     * Waits until a page read with its tag answers changed, so the recorded reads see the write;
+     * then waits once more as long, so every other page has caught up too.
+     */
+    private void awaitPageChanged(@Nullable String cursor, String tag) throws Exception {
+        for (int attempt = 0; attempt < 15; attempt++) {
+            var read =
+                    setupStep(
+                            "read a page with its tag",
+                            () ->
+                                    GitHubBoardSteps.page(
+                                            setup,
+                                            token,
+                                            GitHubFixture.OWNER,
+                                            projectNumber,
+                                            GitHubBoardSteps.PAGE_SIZE,
+                                            fieldDatabaseIds,
+                                            cursor,
+                                            tag));
+            if (read.changed()) {
+                report("page changed after about " + 2 * attempt + " s");
+                Thread.sleep(SETTLE_PAUSE_MILLIS);
+                return;
+            }
+            Thread.sleep(2000);
+        }
+        throw new IllegalStateException("The page did not change in 30 s");
+    }
+
+    /**
+     * Records one look at the project, both repositories of the recording and one it does not hold,
+     * the first issue and an id of no issue.
+     */
+    private GitHubScenario.Capture lookStep() throws Exception {
+        var context =
+                new GitHubBoardSteps.LookContext(
+                        projectId,
+                        List.of(
+                                GitHubFixture.OWNER + "/" + GitHubFixture.REPO,
+                                GitHubFixture.OWNER + "/" + OTHER_REPO),
+                        GitHubFixture.OWNER + "/" + GitHubIssueOperations.ABSENT_REPO,
+                        issueA,
+                        UNKNOWN_ISSUE);
+        long started = System.nanoTime();
+        var look = GitHubBoardSteps.look(graphql, token, context);
+        long millis = (System.nanoTime() - started) / 1_000_000;
+        report(
+                "look of 3 repositories and 2 issues cost="
+                        + look.cost().cost()
+                        + " in "
+                        + millis
+                        + " ms, read "
+                        + look.repositories().size()
+                        + " repositories and "
+                        + look.issues().size()
+                        + " issues");
+        if (look.repositories().size() != 2 || look.issues().size() != 1)
+            throw new IllegalStateException("The look read an unknown repository or issue");
+        return capture("look", context, true);
+    }
+
+    /**
+     * Records one write that reads its items back: a number on the second item, the first issue
+     * closed, a label on the second, the other repository's issue a sub-issue of the first. Puts
+     * the board back after: the issue reopened, the sub-issue and the label taken off.
+     */
+    private GitHubScenario.Capture readBackStep() throws Exception {
+        String labelId =
+                data(
+                                "query($o: String!, $r: String!) { repository(owner: $o, name: $r)"
+                                        + " { labels(first: 1) { nodes { id } } } }",
+                                Map.of("o", GitHubFixture.OWNER, "r", GitHubFixture.REPO))
+                        .path("repository")
+                        .path("labels")
+                        .path("nodes")
+                        .path(0)
+                        .path("id")
+                        .asText("");
+        if (labelId.isEmpty())
+            throw new IllegalStateException("The fixture repository has no label to set");
+        var context =
+                new GitHubBoardSteps.ReadBackContext(
+                        projectId,
+                        itemIds.get(1),
+                        numberFieldId,
+                        issueA,
+                        issueB,
+                        labelId,
+                        issueA,
+                        thirdIssue);
+        long started = System.nanoTime();
+        var written = GitHubBoardSteps.readBack(graphql, token, context);
+        long millis = (System.nanoTime() - started) / 1_000_000;
+        try {
+            var outcomes = written.batch().outcomes();
+            report(
+                    "changeIssuesReadBack of 4 parts took "
+                            + millis
+                            + " ms, outcomes "
+                            + outcomes.stream()
+                                    .map(
+                                            o ->
+                                                    o.error() != null
+                                                            ? "refused"
+                                                            : o.value() == null
+                                                                    ? "saved without"
+                                                                    : "item")
+                                    .toList()
+                            + ", project updatedAt read="
+                            + (written.projectUpdatedAt() != null));
+            if (outcomes.stream().anyMatch(o -> o.error() != null))
+                throw new IllegalStateException("A part of the read-back write was refused");
+            return capture("changeIssuesReadBack", context, true);
+        } finally {
+            checkedStep(
+                    "reopen the first issue",
+                    () -> setupGraphql.reopenIssues(token, List.of(issueA)));
+            checkedStep(
+                    "take the sub-issue off",
+                    () ->
+                            setup.removeSubIssue(
+                                    token,
+                                    GitHubFixture.OWNER,
+                                    GitHubFixture.REPO,
+                                    number,
+                                    thirdIssueId));
+            checkedStep(
+                    "take the label off",
+                    () ->
+                            setupGraphql.changeItems(
+                                    token,
+                                    projectId,
+                                    List.of(
+                                            new GitHubGraphQl.ItemChange.Labels(
+                                                    issueB, List.of()))));
         }
     }
 

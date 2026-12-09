@@ -80,6 +80,8 @@ try (var github = FakeGitHub.start(board, CostModel.measured())) {
   recorded.
 - **Entity tags:** a REST read's 200 carries a strong `ETag`, as GitHub's do, the same under either `Host`; an
   `If-None-Match` holding it, its weak form, a list naming it or `*` gets 304.
+- **Item cursors:** a page's cursor names the item it follows. Once that item is off the board, the cursor goes on
+  after the item that held its place, so the page after it is the same, as GitHub's is.
 - **Times:** every time the fake writes, in reads, writes and the control endpoint, is to the second, as GitHub
   writes it.
 

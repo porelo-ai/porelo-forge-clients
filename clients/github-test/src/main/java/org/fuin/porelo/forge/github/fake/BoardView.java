@@ -186,8 +186,13 @@ final class BoardView {
                                 .getBytes(StandardCharsets.UTF_8));
     }
 
-    /** The count of a selection's items an item cursor follows, or -1 for a cursor of no item. */
-    static int itemsBefore(List<Board.Item> selection, @Nullable String cursor) {
+    /**
+     * The count of a selection's items an item cursor follows, or -1 for a cursor of no item. A
+     * cursor of an item no longer selected goes on after the item that held its place: a removed
+     * item's predecessor when it was removed, an unselected one's on the board, in turn until one
+     * is selected; so the page after it is the one it named, as GitHub answers it.
+     */
+    static int itemsBefore(Board board, List<Board.Item> selection, @Nullable String cursor) {
         if (cursor == null) return 0;
         String[] parts;
         try {
@@ -200,9 +205,23 @@ final class BoardView {
         if (parts.length != 4 || !parts[0].equals("cursor") || !parts[1].equals("v2")) return -1;
         try {
             long databaseId = Long.parseLong(parts[2]);
-            for (int index = 0; index < selection.size(); index++)
-                if (selection.get(index).databaseId == databaseId) return index + 1;
-            return Math.min(selection.size(), Math.max(0, Integer.parseInt(parts[3])));
+            int place = Integer.parseInt(parts[3]);
+            java.util.Set<Long> seen = new java.util.HashSet<>();
+            while (databaseId != 0 && seen.add(databaseId)) {
+                for (int index = 0; index < selection.size(); index++)
+                    if (selection.get(index).databaseId == databaseId) return index + 1;
+                Long before = board.removedAfter.get(databaseId);
+                if (before == null) {
+                    int at = -1;
+                    for (int index = 0; index < board.items.size(); index++)
+                        if (board.items.get(index).databaseId == databaseId) at = index;
+                    // A cursor of an item this board never held: its place alone is left.
+                    if (at < 0) return Math.min(selection.size(), Math.max(0, place));
+                    before = at == 0 ? 0L : board.items.get(at - 1).databaseId;
+                }
+                databaseId = before;
+            }
+            return 0;
         } catch (NumberFormatException unreadable) {
             return -1;
         }

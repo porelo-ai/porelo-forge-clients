@@ -175,7 +175,7 @@ final class RestReads {
         List<Board.Item> selection = GraphQlReads.selection(read.view, null);
         int perPage = read.perPage();
         String after = read.request.parameter("after");
-        int start = BoardView.itemsBefore(selection, after);
+        int start = BoardView.itemsBefore(board, selection, after);
         if (start < 0) return invalid("after");
         int end = Math.min(selection.size(), start + perPage);
         List<Long> fields = new ArrayList<>();

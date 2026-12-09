@@ -515,7 +515,7 @@ final class GraphQlReads {
         ObjectNode items = project.putObject("items");
         List<Board.Item> selection = selection(answer.view, answer.optional("query"));
         int first = Math.max(1, asked);
-        int start = BoardView.itemsBefore(selection, answer.optional("after"));
+        int start = BoardView.itemsBefore(answer.view.board, selection, answer.optional("after"));
         if (start < 0) {
             answer.error("`after` does not name a cursor of this list");
             start = selection.size();
@@ -839,6 +839,8 @@ final class GraphQlReads {
         final BoardView view;
         final JsonNode variables;
         private final GraphQlDocument.@Nullable Parsed parsed;
+        // The document's text, where an error names the place of the field it refuses.
+        private final String document;
         final ObjectNode data = JSON.objectNode();
         final ArrayNode errors = JSON.arrayNode();
 
@@ -846,7 +848,8 @@ final class GraphQlReads {
         Answer(BoardView view, Request request) {
             this.view = view;
             String text = request.document();
-            this.parsed = GraphQlDocument.read(text == null ? "" : text);
+            this.document = text == null ? "" : text;
+            this.parsed = GraphQlDocument.read(document);
             this.variables = parsed.variables(request.variables());
         }
 
@@ -855,6 +858,7 @@ final class GraphQlReads {
             this.view = view;
             this.variables = variables;
             this.parsed = null;
+            this.document = "";
         }
 
         GraphQlDocument.Parsed parsed() {
@@ -876,12 +880,36 @@ final class GraphQlReads {
         void notFound(String message, Object... path) {
             ObjectNode error = errors.addObject();
             error.put("type", "NOT_FOUND");
-            ArrayNode at = error.putArray("path");
+            ArrayNode steps = error.putArray("path");
             for (Object step : path) {
-                if (step instanceof Integer index) at.add(index);
-                else at.add(step.toString());
+                if (step instanceof Integer index) steps.add(index);
+                else steps.add(step.toString());
             }
+            int at = place(path);
+            ObjectNode location = error.putArray("locations").addObject();
+            location.put(
+                    "line",
+                    1 + (int) document.substring(0, at).chars().filter(c -> c == '\n').count());
+            location.put("column", at - document.lastIndexOf('\n', at - 1));
             error.put("message", message);
+        }
+
+        /**
+         * Where GitHub places a refusal: the offset in the document of the field the path ends in,
+         * found by its alias or name, or 0 when the document does not name it so.
+         */
+        private int place(Object... path) {
+            for (int step = path.length - 1; step >= 0; step--) {
+                if (!(path[step] instanceof String name)) continue;
+                java.util.regex.Matcher at =
+                        java.util.regex.Pattern.compile(
+                                        "(?<![A-Za-z0-9_$])"
+                                                + java.util.regex.Pattern.quote(name)
+                                                + "\\s*[:({]")
+                                .matcher(document);
+                if (at.find()) return at.start();
+            }
+            return 0;
         }
 
         void error(String message) {

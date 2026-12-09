@@ -350,6 +350,8 @@ final class BoardWrites {
 
     static void deleteItem(Board board, String itemId) {
         Board.Item item = item(board, itemId);
+        int at = board.items.indexOf(item);
+        board.removedAfter.put(item.databaseId, at == 0 ? 0L : board.items.get(at - 1).databaseId);
         board.items.remove(item);
         board.touch();
     }

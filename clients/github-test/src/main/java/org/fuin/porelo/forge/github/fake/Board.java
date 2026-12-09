@@ -42,6 +42,13 @@ public final class Board {
     final Map<String, Issue> issues = new LinkedHashMap<>();
     final List<Item> items = new ArrayList<>();
 
+    /**
+     * Each removed item's database id, with the database id of the item before it when it was
+     * removed, 0 when it was first: a cursor naming a removed item goes on after the item that held
+     * its place, as GitHub's does.
+     */
+    final Map<Long, Long> removedAfter = new java.util.HashMap<>();
+
     /** Makes an empty board of the organization's project. */
     public Board(String org, int projectNumber, Clock clock) {
         this.org = Objects.requireNonNull(org, "org");
