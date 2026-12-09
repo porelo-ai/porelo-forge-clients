@@ -21,6 +21,10 @@ try (var github = FakeGitHub.start(board, CostModel.measured())) {
 - **Time:** `CostModel` charges each answer a latency by its kind, plus its bytes at a bandwidth. `measured()` holds
   the times measured against github.com. The fake does not wait unless `waiting(factor)` asks it to, so a run over a
   board of real size takes seconds while its charged time says what GitHub would have taken.
+- **Fields:** `BoardGenerator.generate(org, number, shape, seed, clock, fields)` makes the project's fields from a list
+  of `FieldSpec` (`singleSelect(name, options...)`, `text(name)`, `number(name)`), answered in that order, in place
+  of the shape's generated ones. One must be a single-select field named `Status`, which places the items; every other
+  field holds a value on about half the items, a single-select one of its own options.
 - **Elapsed time:** `charged()` sums every request; `elapsed()` is what a program would have waited, the longest
   chain. Each request starts, as charged, where the latest answer already sent when it arrived ended, and ends its
   charge later; `Served.start()` and `end()` hold both. Requests sent at once share a start and overlap, a request sent

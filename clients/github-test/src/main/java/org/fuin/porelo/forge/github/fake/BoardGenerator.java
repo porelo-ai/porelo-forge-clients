@@ -112,47 +112,102 @@ public final class BoardGenerator {
 
     private BoardGenerator() {}
 
+    /**
+     * A board of the organization's project, of the shape given, with the fields named, made from
+     * the seed: the shape's counts of status options and extra fields give way to the fields given.
+     * Their first single-select field named {@code Status} is the board's status; the others are
+     * filled on about half the items, each single-select with one of its options.
+     */
+    public static Board generate(
+            String org,
+            int projectNumber,
+            BoardShape shape,
+            long seed,
+            Clock clock,
+            List<FieldSpec> fields) {
+        List<FieldSpec> ordered = new ArrayList<>();
+        java.util.Set<String> names = new java.util.HashSet<>();
+        for (FieldSpec field : fields) {
+            if (!names.add(field.name()))
+                throw new IllegalArgumentException("Expected each field once: " + field.name());
+            // The status goes first, where the generator places every item by it.
+            if (ordered.isEmpty() && isStatus(field)) ordered.add(field);
+        }
+        if (ordered.isEmpty())
+            throw new IllegalArgumentException("Expected a single-select field named Status");
+        for (FieldSpec field : fields) if (field != ordered.getFirst()) ordered.add(field);
+        return generate(org, projectNumber, shape, seed, clock, ordered, fields);
+    }
+
+    private static boolean isStatus(FieldSpec field) {
+        return field.name().equals("Status") && field.dataType().equals("SINGLE_SELECT");
+    }
+
     /** A board of the organization's project, of the shape given, made from the seed. */
     public static Board generate(
             String org, int projectNumber, BoardShape shape, long seed, Clock clock) {
+        List<FieldSpec> fields = new ArrayList<>();
+        List<String> options = new ArrayList<>();
+        for (int index = 0; index < shape.statusOptions(); index++)
+            options.add(
+                    index < STATUS_NAMES.length ? STATUS_NAMES[index] : "Status " + (index + 1));
+        fields.add(new FieldSpec("Status", "SINGLE_SELECT", options));
+        for (int index = 0; index < shape.extraFields(); index++)
+            fields.add(
+                    index % 2 == 0
+                            ? FieldSpec.text("Text " + (index / 2 + 1))
+                            : FieldSpec.number("Number " + (index / 2 + 1)));
+        return generate(org, projectNumber, shape, seed, clock, fields, fields);
+    }
+
+    // The board with its fields in the board's order, the status first, and their order as
+    // asked, which the project answers.
+    private static Board generate(
+            String org,
+            int projectNumber,
+            BoardShape shape,
+            long seed,
+            Clock clock,
+            List<FieldSpec> ordered,
+            List<FieldSpec> asked) {
         SplittableRandom random = new SplittableRandom(seed);
         Board board = new Board(org, projectNumber, clock);
         Instant now = clock.instant().truncatedTo(ChronoUnit.SECONDS);
         board.projectUpdatedAt = now;
-        fields(board, shape, random);
+        fields(board, ordered, random);
         List<Board.Repo> repos = repositories(board, shape, random);
         List<Board.Issue> issues = issues(board, shape, random, repos, now);
         subIssues(shape, random, issues);
         blockers(shape, random, issues);
         items(board, shape, random, issues, now);
+        // The project answers its fields in the order asked; the status stays found by name.
+        List<Board.Field> answered = new ArrayList<>();
+        for (FieldSpec field : asked)
+            for (Board.Field made : board.fields)
+                if (made.name.equals(field.name())) answered.add(made);
+        board.fields.clear();
+        board.fields.addAll(answered);
         return board;
     }
 
-    private static void fields(Board board, BoardShape shape, SplittableRandom random) {
-        long statusId = board.next();
-        Board.Field status =
-                new Board.Field(
-                        Board.nodeId("PVTSSF", statusId), statusId, "Status", "SINGLE_SELECT");
-        for (int index = 0; index < shape.statusOptions(); index++) {
-            String name =
-                    index < STATUS_NAMES.length ? STATUS_NAMES[index] : "Status " + (index + 1);
-            status.options.add(
-                    new Board.Option(
-                            String.format("%08x", random.nextInt()),
-                            name,
-                            COLORS[index % COLORS.length],
-                            words(random, 4, 30)));
-        }
-        board.fields.add(status);
-        for (int index = 0; index < shape.extraFields(); index++) {
-            boolean text = index % 2 == 0;
+    private static void fields(Board board, List<FieldSpec> fields, SplittableRandom random) {
+        for (FieldSpec spec : fields) {
             long id = board.next();
-            board.fields.add(
+            boolean select = spec.dataType().equals("SINGLE_SELECT");
+            Board.Field field =
                     new Board.Field(
-                            Board.nodeId("PVTF", id),
+                            Board.nodeId(select ? "PVTSSF" : "PVTF", id),
                             id,
-                            (text ? "Text " : "Number ") + (index / 2 + 1),
-                            text ? "TEXT" : "NUMBER"));
+                            spec.name(),
+                            spec.dataType());
+            for (int index = 0; index < spec.options().size(); index++)
+                field.options.add(
+                        new Board.Option(
+                                String.format("%08x", random.nextInt()),
+                                spec.options().get(index),
+                                COLORS[index % COLORS.length],
+                                words(random, 4, 30)));
+            board.fields.add(field);
         }
     }
 
@@ -329,9 +384,20 @@ public final class BoardGenerator {
                 if (random.nextBoolean()) continue;
                 Instant at = between(random, from, now);
                 Board.Value value =
-                        field.dataType.equals("TEXT")
-                                ? new Board.Value(null, words(random, 1, 20), null, at)
-                                : new Board.Value(null, null, (double) random.nextInt(1, 1000), at);
+                        switch (field.dataType) {
+                            case "TEXT" -> new Board.Value(null, words(random, 1, 20), null, at);
+                            case "SINGLE_SELECT" ->
+                                    new Board.Value(
+                                            field.options
+                                                    .get(random.nextInt(field.options.size()))
+                                                    .id(),
+                                            null,
+                                            null,
+                                            at);
+                            default ->
+                                    new Board.Value(
+                                            null, null, (double) random.nextInt(1, 1000), at);
+                        };
                 item.values.put(field.id, value);
                 if (at.isAfter(last)) last = at;
             }
