@@ -1,0 +1,779 @@
+package org.fuin.porelo.forge.github.fake;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.net.http.HttpClient;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import org.fuin.porelo.forge.github.Batch;
+import org.fuin.porelo.forge.github.GitHubClient;
+import org.fuin.porelo.forge.github.GitHubException;
+import org.fuin.porelo.forge.github.GitHubGraphQl;
+import org.fuin.porelo.forge.github.GitHubGraphQl.FieldValue;
+import org.fuin.porelo.forge.github.GitHubGraphQl.IssueClose;
+import org.fuin.porelo.forge.github.GitHubGraphQl.ItemChange;
+import org.fuin.porelo.forge.github.GitHubGraphQl.NewComment;
+import org.fuin.porelo.forge.github.GitHubGraphQl.NewIssue;
+import org.fuin.porelo.forge.github.GitHubGraphQl.NewOption;
+import org.fuin.porelo.forge.github.GitHubGraphQl.StateReason;
+import org.fuin.porelo.forge.github.Strictness;
+import org.fuin.porelo.forge.github.model.IssuesCreateLabelRequest;
+import org.fuin.porelo.forge.github.model.IssuesCreateRequest;
+import org.fuin.porelo.forge.github.model.IssuesUpdateCommentRequest;
+import org.fuin.porelo.forge.github.model.IssuesUpdateLabelRequest;
+import org.fuin.porelo.forge.github.model.IssuesUpdateRequest;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/** The fake's writes, through the real client: what each changes, refuses and moves in time. */
+class WriteRoutesTest {
+    private static final String TOKEN = "synthetic-access-token";
+    private static final Instant T0 = Instant.parse("2026-01-01T00:00:00Z");
+    private static final Instant T1 = Instant.parse("2026-01-01T01:00:00Z");
+    private static final Instant T2 = Instant.parse("2026-01-01T02:00:00Z");
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    private Board board;
+    private Board.Repo repo;
+    private Board.Label bug;
+    private Board.Field status;
+    private Board.Field note;
+    private Board.Field size;
+    private final List<Board.Issue> issues = new ArrayList<>();
+    private final List<Board.Item> items = new ArrayList<>();
+    private FakeGitHub github;
+    private GitHubGraphQl graphQl;
+    private GitHubClient rest;
+
+    // A board of one repository, four issues of which the first three are on the board, a
+    // single-select, a text and a number field, and a label; built by hand, not generated.
+    @BeforeEach
+    void start() throws Exception {
+        board = new Board("fake-org", 1, Clock.fixed(T0, ZoneOffset.UTC));
+        long repoId = board.next();
+        repo = new Board.Repo(Board.nodeId("R", repoId), repoId, "fake-org", "alpha");
+        board.repos.put(repo.fullName(), repo);
+        long labelId = board.next();
+        bug = new Board.Label(Board.nodeId("LA", labelId), labelId, "bug", "d73a4a", "Broken");
+        repo.labels.put(bug.name, bug);
+        status = field("Status", "SINGLE_SELECT");
+        status.options.add(new Board.Option("0000aaaa", "Todo", "GRAY", ""));
+        status.options.add(new Board.Option("0000bbbb", "Done", "GREEN", "Finished"));
+        note = field("Note", "TEXT");
+        size = field("Size", "NUMBER");
+        for (int index = 0; index < 4; index++) {
+            long id = board.next();
+            Board.Issue issue =
+                    new Board.Issue(
+                            Board.nodeId("I", id),
+                            id,
+                            ++repo.lastNumber,
+                            repo,
+                            "Issue " + index,
+                            "",
+                            T0);
+            board.issues.put(issue.id, issue);
+            issues.add(issue);
+            if (index < 3) {
+                long itemId = board.next();
+                Board.Item item =
+                        new Board.Item(Board.nodeId("PVTI", itemId), itemId, issue.id, T0);
+                board.items.add(item);
+                items.add(item);
+            }
+        }
+        github = FakeGitHub.start(board, CostModel.measured());
+        HttpClient http =
+                HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
+        graphQl = new GitHubGraphQl(github.base(), http, Strictness.STRICT);
+        rest = new GitHubClient(github.base(), http, Strictness.STRICT);
+    }
+
+    @AfterEach
+    void stop() {
+        github.close();
+    }
+
+    private Board.Field field(String name, String type) {
+        long id = board.next();
+        Board.Field field = new Board.Field(Board.nodeId("PVTF", id), id, name, type);
+        board.fields.add(field);
+        return field;
+    }
+
+    private void at(Instant instant) {
+        board.clock(Clock.fixed(instant, ZoneOffset.UTC));
+    }
+
+    private Board.Issue issue(int index) {
+        return issues.get(index);
+    }
+
+    private Board.Item item(int index) {
+        return items.get(index);
+    }
+
+    private String projectId() {
+        return board.projectId();
+    }
+
+    // GraphQL: every kind
+
+    // Prevents a field value, set or cleared, from landing on another field or item, or in the
+    // wrong kind.
+    @Test
+    void fieldValuesAreSetAndCleared() {
+        item(1).values.put(note.id, new Board.Value(null, "old", null, T0));
+
+        Batch<String> batch =
+                graphQl.setFieldValues(
+                        TOKEN,
+                        projectId(),
+                        List.of(
+                                FieldValue.option(item(0).id, status.id, "0000bbbb"),
+                                FieldValue.text(item(0).id, note.id, "echo marker"),
+                                FieldValue.number(item(2).id, size.id, 3),
+                                FieldValue.clear(item(1).id, note.id)));
+
+        assertThat(batch.outcomes())
+                .extracting(Batch.Outcome::value)
+                .containsExactly(item(0).id, item(0).id, item(2).id, item(1).id);
+        assertThat(item(0).values.get(status.id).optionId()).isEqualTo("0000bbbb");
+        assertThat(item(0).values.get(note.id).text()).isEqualTo("echo marker");
+        assertThat(item(2).values.get(size.id).number()).isEqualTo(3.0);
+        assertThat(item(1).values).as("the cleared value is gone").doesNotContainKey(note.id);
+        assertThat(github.served())
+                .extracting(Served::kind)
+                .containsExactly("GraphQL mutation SetFieldValues");
+    }
+
+    // Prevents an issue's own changes from being dropped or written to another issue.
+    @Test
+    void anIssuesOwnChangesAreWritten() {
+        issue(1).labels.add(bug.id);
+        Batch<String> batch =
+                graphQl.changeItems(
+                        TOKEN,
+                        projectId(),
+                        List.of(
+                                new ItemChange.Text(issue(0).id, "Renamed", "New body"),
+                                new ItemChange.Labels(issue(0).id, List.of(bug.id)),
+                                new ItemChange.Labels(issue(1).id, List.of()),
+                                new ItemChange.Assignees(issue(2).id, List.of("octo-cat", "other")),
+                                new ItemChange.IssueType(
+                                        issue(0).id, BoardWrites.issueTypeId("Bug")),
+                                new ItemChange.Close(issue(3).id, StateReason.NOT_PLANNED)));
+
+        assertThat(batch.complete()).isTrue();
+        assertThat(batch.outcomes())
+                .extracting(Batch.Outcome::value)
+                .containsExactly(
+                        issue(0).id,
+                        issue(0).id,
+                        issue(1).id,
+                        issue(2).id,
+                        issue(0).id,
+                        issue(3).id);
+        assertThat(issue(0).title).isEqualTo("Renamed");
+        assertThat(issue(0).body).isEqualTo("New body");
+        assertThat(issue(0).labels).containsExactly(bug.id);
+        assertThat(issue(1).labels).as("an empty list clears the labels").isEmpty();
+        assertThat(issue(2).assignees).containsExactly("octo-cat", "other");
+        assertThat(issue(0).issueType).isEqualTo("Bug");
+        assertThat(issue(3).open).isFalse();
+        assertThat(issue(3).stateReason).isEqualTo("NOT_PLANNED");
+        assertThat(issue(3).closedAt).isEqualTo(T0);
+
+        Batch<String> cleared =
+                graphQl.changeItems(
+                        TOKEN,
+                        projectId(),
+                        List.of(
+                                new ItemChange.IssueType(issue(0).id, null),
+                                new ItemChange.Reopen(issue(3).id)));
+        assertThat(cleared.complete()).isTrue();
+        assertThat(issue(0).issueType).as("a null type clears it").isNull();
+        assertThat(issue(3).open).isTrue();
+        assertThat(issue(3).closedAt).as("closedAt keeps the last close").isEqualTo(T0);
+    }
+
+    // Prevents links from being made the wrong way round, kept after their removal, or a
+    // sub-issue's place from being lost.
+    @Test
+    void linksAreMadeRemovedAndOrdered() {
+        Board.Issue parent = issue(0);
+        Batch<String> made =
+                graphQl.changeItems(
+                        TOKEN,
+                        projectId(),
+                        List.of(
+                                new ItemChange.AddSub(parent.id, issue(1).id, false),
+                                new ItemChange.AddSub(parent.id, issue(2).id, false),
+                                new ItemChange.AddSub(parent.id, issue(3).id, false),
+                                new ItemChange.SubOrder(parent.id, issue(3).id, null, issue(1).id),
+                                new ItemChange.AddBlocker(issue(1).id, issue(2).id)));
+
+        assertThat(made.outcomes())
+                .extracting(Batch.Outcome::value)
+                .containsExactly(parent.id, parent.id, parent.id, parent.id, issue(1).id);
+        assertThat(parent.subIssues)
+                .as("the last sub-issue moved before the first")
+                .containsExactly(issue(3).id, issue(1).id, issue(2).id);
+        assertThat(issue(3).parentId).isEqualTo(parent.id);
+        assertThat(issue(1).blockedBy).containsExactly(issue(2).id);
+        assertThat(issue(2).blockedBy).as("the blocker is not blocked").isEmpty();
+
+        Batch<String> removed =
+                graphQl.changeItems(
+                        TOKEN,
+                        projectId(),
+                        List.of(
+                                new ItemChange.RemoveSub(parent.id, issue(1).id),
+                                new ItemChange.RemoveBlocker(issue(1).id, issue(2).id),
+                                new ItemChange.RemoveBlocker(issue(0).id, issue(3).id)));
+
+        assertThat(removed.complete()).as("removing a link not there is saved").isTrue();
+        assertThat(parent.subIssues).containsExactly(issue(3).id, issue(2).id);
+        assertThat(issue(1).parentId).isNull();
+        assertThat(issue(1).blockedBy).isEmpty();
+    }
+
+    // Prevents a sub-issue under another parent from moving without replaceParent, or staying
+    // under its old parent with it.
+    @Test
+    void aSubIssueMovesOnlyWithReplaceParent() {
+        Batch<String> first =
+                graphQl.changeItems(
+                        TOKEN,
+                        projectId(),
+                        List.of(new ItemChange.AddSub(issue(0).id, issue(2).id, false)));
+        assertThat(first.complete()).isTrue();
+
+        Batch<String> refused =
+                graphQl.changeItems(
+                        TOKEN,
+                        projectId(),
+                        List.of(new ItemChange.AddSub(issue(1).id, issue(2).id, false)));
+        assertThat(refused.outcomes().getFirst().error())
+                .as("GitHub's words, as recorded in changeItemsSubs")
+                .isEqualTo(
+                        "Failed to add sub-issue #3 to parent #2. Sub issue may only have one parent");
+        assertThat(issue(2).parentId).isEqualTo(issue(0).id);
+
+        Batch<String> moved =
+                graphQl.changeItems(
+                        TOKEN,
+                        projectId(),
+                        List.of(new ItemChange.AddSub(issue(1).id, issue(2).id, true)));
+        assertThat(moved.complete()).isTrue();
+        assertThat(issue(2).parentId).isEqualTo(issue(1).id);
+        assertThat(issue(0).subIssues).isEmpty();
+        assertThat(issue(1).subIssues).containsExactly(issue(2).id);
+    }
+
+    // Prevents items added, placed, commented on or deleted from changing the wrong item, and an
+    // issue already on the board from getting a second item.
+    @Test
+    void theBoardsItemsAreAddedPlacedAndDeleted() {
+        Batch<String> batch =
+                graphQl.changeItems(
+                        TOKEN,
+                        projectId(),
+                        List.of(
+                                new ItemChange.AddToBoard(issue(3).id),
+                                new ItemChange.AddToBoard(issue(0).id),
+                                new ItemChange.Position(item(2).id, null),
+                                new ItemChange.Position(item(0).id, item(1).id),
+                                new ItemChange.Comment(issue(1).id, "echo marker")));
+
+        assertThat(batch.complete()).isTrue();
+        String added = batch.outcomes().get(0).value();
+        assertThat(batch.outcomes().get(1).value())
+                .as("an issue already on the board answers its item")
+                .isEqualTo(item(0).id);
+        assertThat(board.items)
+                .extracting(item -> item.id)
+                .containsExactly(item(2).id, item(1).id, item(0).id, added);
+        assertThat(board.itemOf(issue(3).id)).isNotNull();
+        assertThat(issue(1).comments)
+                .singleElement()
+                .satisfies(
+                        comment -> {
+                            assertThat(comment.id()).isEqualTo(batch.outcomes().get(4).value());
+                            assertThat(comment.body()).isEqualTo("echo marker");
+                        });
+
+        Batch<String> deleted =
+                graphQl.deleteProjectItems(TOKEN, projectId(), List.of(item(1).id, "PVTI_unknown"));
+        assertThat(deleted.outcomes())
+                .extracting(Batch.Outcome::kind)
+                .containsExactly(Batch.Kind.SAVED, Batch.Kind.REFUSED);
+        assertThat(deleted.outcomes().get(1).error())
+                .isEqualTo("Could not resolve to a node with the global id of 'PVTI_unknown'.");
+        assertThat(board.items).extracting(item -> item.id).doesNotContain(item(1).id);
+        assertThat(board.issues).as("the issue stays in its repository").containsKey(issue(1).id);
+    }
+
+    // Prevents the batch calls of their own from answering parts the client cannot read, or
+    // writing elsewhere than asked.
+    @Test
+    void theBatchCallsWriteTheirParts() {
+        Batch<String> added = graphQl.addProjectItems(TOKEN, projectId(), List.of(issue(3).id));
+        assertThat(board.itemOf(issue(3).id))
+                .extracting(item -> item.id)
+                .isEqualTo(added.outcomes().getFirst().value());
+
+        Batch<String> closed =
+                graphQl.closeIssues(
+                        TOKEN,
+                        List.of(
+                                new IssueClose(issue(0).id, StateReason.COMPLETED),
+                                new IssueClose(issue(1).id, StateReason.NOT_PLANNED)));
+        assertThat(closed.complete()).isTrue();
+        assertThat(issue(0).stateReason).isEqualTo("COMPLETED");
+        assertThat(issue(1).stateReason).isEqualTo("NOT_PLANNED");
+
+        Batch<String> reopened = graphQl.reopenIssues(TOKEN, List.of(issue(0).id, issue(2).id));
+        assertThat(reopened.complete()).as("reopening an open issue is saved").isTrue();
+        assertThat(issue(0).open).isTrue();
+
+        Batch<String> comments =
+                graphQl.addComments(
+                        TOKEN,
+                        List.of(
+                                new NewComment(issue(2).id, "echo marker one"),
+                                new NewComment(issue(2).id, "echo marker two")));
+        assertThat(issue(2).comments)
+                .extracting(Board.Comment::id)
+                .containsExactly(
+                        comments.outcomes().get(0).value(), comments.outcomes().get(1).value());
+
+        var created =
+                graphQl.createIssues(
+                        TOKEN,
+                        List.of(
+                                new NewIssue(repo.id, "Made", "echo marker", null, List.of(bug.id)),
+                                new NewIssue(repo.id, "Child", null, issue(0).id, List.of())));
+        assertThat(created.complete()).isTrue();
+        var made = created.outcomes().get(0).value();
+        var child = created.outcomes().get(1).value();
+        assertThat(made.number()).as("the repository's next number").isEqualTo(5);
+        assertThat(child.number()).isEqualTo(6);
+        assertThat(board.issues.get(made.id()).labels).containsExactly(bug.id);
+        assertThat(board.issues.get(child.id()).parentId).isEqualTo(issue(0).id);
+        assertThat(issue(0).subIssues).containsExactly(child.id());
+    }
+
+    // Prevents new options from keeping old ids, or an item's value from losing an option whose
+    // name stays.
+    @Test
+    void fieldOptionsAreReplaced() {
+        item(0).values.put(status.id, new Board.Value("0000bbbb", null, null, T0));
+        item(1).values.put(status.id, new Board.Value("0000aaaa", null, null, T0));
+
+        var options =
+                graphQl.setFieldOptions(
+                        TOKEN,
+                        status.id,
+                        List.of(
+                                new NewOption("Done", "GREEN", "Finished"),
+                                new NewOption("Doing", "BLUE", "")));
+
+        assertThat(options.options()).extracting(o -> o.name()).containsExactly("Done", "Doing");
+        assertThat(options.options())
+                .extracting(o -> o.id())
+                .doesNotContain("0000aaaa", "0000bbbb");
+        assertThat(status.options)
+                .extracting(Board.Option::id)
+                .containsExactlyElementsOf(options.options().stream().map(o -> o.id()).toList());
+        assertThat(item(0).values.get(status.id).optionId())
+                .isEqualTo(options.options().getFirst().id());
+        assertThat(item(1).values)
+                .as("an option gone takes its values")
+                .doesNotContainKey(status.id);
+    }
+
+    // Refusals, order and time
+
+    // Prevents a refused part from stopping or undoing the parts beside it, or from reading in
+    // other words than GitHub's.
+    @Test
+    void aRefusedPartLeavesTheOthersSaved() {
+        Batch<String> batch =
+                graphQl.changeItems(
+                        TOKEN,
+                        projectId(),
+                        List.of(
+                                new ItemChange.Text(issue(0).id, "Kept", null),
+                                new ItemChange.Labels(issue(1).id, List.of("LA_unknown")),
+                                new ItemChange.Assignees(issue(2).id, List.of("not a login")),
+                                new ItemChange.AddBlocker(issue(3).id, issue(3).id),
+                                new ItemChange.Position("PVTI_unknown", null),
+                                new ItemChange.SubOrder(
+                                        issue(0).id, issue(1).id, "I_unknown", null),
+                                new ItemChange.Value(
+                                        FieldValue.text(item(1).id, note.id, "Kept too"))));
+
+        assertThat(batch.outcomes())
+                .extracting(Batch.Outcome::kind)
+                .containsExactly(
+                        Batch.Kind.SAVED,
+                        Batch.Kind.REFUSED,
+                        Batch.Kind.REFUSED,
+                        Batch.Kind.REFUSED,
+                        Batch.Kind.REFUSED,
+                        Batch.Kind.REFUSED,
+                        Batch.Kind.SAVED);
+        assertThat(batch.outcomes())
+                .extracting(Batch.Outcome::error)
+                .as(
+                        "GitHub's words, as recorded in changeItemsKindsRefused and changeItemsBlockers")
+                .containsExactly(
+                        null,
+                        "Could not resolve to a node with the global id of 'LA_unknown'",
+                        "Could not resolve to a user or bot with the login 'not a login'.",
+                        "An error occurred while adding the blocking issue to the issue. Validation"
+                                + " failed: Target issue cannot be the same as the source issue",
+                        "Could not resolve to a node with the global id of 'PVTI_unknown'.",
+                        "Provided positional argument is not a sub-issue of the provided parent.",
+                        null);
+        assertThat(issue(0).title).isEqualTo("Kept");
+        assertThat(item(1).values.get(note.id).text()).isEqualTo("Kept too");
+        assertThat(issue(2).assignees).isEmpty();
+        assertThat(issue(3).blockedBy).isEmpty();
+        assertThat(board.items).containsExactlyElementsOf(items);
+    }
+
+    // Prevents a blocker or sub-issue already in place from being made twice.
+    @Test
+    void aLinkAlreadyInPlaceIsRefused() {
+        graphQl.changeItems(
+                TOKEN,
+                projectId(),
+                List.of(
+                        new ItemChange.AddSub(issue(0).id, issue(1).id, false),
+                        new ItemChange.AddBlocker(issue(2).id, issue(3).id)));
+
+        Batch<String> again =
+                graphQl.changeItems(
+                        TOKEN,
+                        projectId(),
+                        List.of(
+                                new ItemChange.AddSub(issue(0).id, issue(1).id, true),
+                                new ItemChange.AddBlocker(issue(2).id, issue(3).id)));
+
+        assertThat(again.outcomes())
+                .extracting(Batch.Outcome::kind)
+                .containsExactly(Batch.Kind.REFUSED, Batch.Kind.REFUSED);
+        assertThat(issue(0).subIssues).containsExactly(issue(1).id);
+        assertThat(issue(2).blockedBy).containsExactly(issue(3).id);
+    }
+
+    // Prevents parts from being applied out of the order sent: each part here holds only when
+    // the one before it stood.
+    @Test
+    void thePartsAreAppliedInOrder() {
+        Batch<String> batch =
+                graphQl.changeItems(
+                        TOKEN,
+                        projectId(),
+                        List.of(
+                                new ItemChange.AddSub(issue(0).id, issue(1).id, false),
+                                new ItemChange.AddSub(issue(0).id, issue(2).id, false),
+                                new ItemChange.SubOrder(
+                                        issue(0).id, issue(2).id, null, issue(1).id),
+                                new ItemChange.Position(item(2).id, null),
+                                new ItemChange.Position(item(1).id, null)));
+
+        assertThat(batch.complete()).isTrue();
+        assertThat(issue(0).subIssues).containsExactly(issue(2).id, issue(1).id);
+        assertThat(board.items).containsExactly(item(1), item(2), item(0));
+    }
+
+    // Prevents a write from moving updatedAt where GitHub does not, or leaving it where GitHub
+    // moves it: a value or an issue's own change moves the issue's, the item's and the
+    // project's; a link none; an item's place only the project's order.
+    @Test
+    void updatedAtMovesAsOnGitHub() {
+        at(T1);
+        graphQl.changeItems(
+                TOKEN,
+                projectId(),
+                List.of(
+                        new ItemChange.Text(issue(0).id, "Renamed", null),
+                        new ItemChange.Value(FieldValue.text(item(1).id, note.id, "echo marker"))));
+        assertThat(issue(0).updatedAt).isEqualTo(T1);
+        assertThat(item(0).updatedAt).isEqualTo(T1);
+        assertThat(issue(1).updatedAt).as("a value moves its issue's").isEqualTo(T1);
+        assertThat(item(1).updatedAt).isEqualTo(T1);
+        assertThat(item(1).values.get(note.id).updatedAt()).isEqualTo(T1);
+        assertThat(issue(2).updatedAt).as("an issue not written stays").isEqualTo(T0);
+        assertThat(item(2).updatedAt).isEqualTo(T0);
+        assertThat(board.projectUpdatedAt).isEqualTo(T1);
+
+        at(T2);
+        Batch<String> links =
+                graphQl.changeItems(
+                        TOKEN,
+                        projectId(),
+                        List.of(
+                                new ItemChange.AddSub(issue(2).id, issue(1).id, false),
+                                new ItemChange.AddBlocker(issue(2).id, issue(0).id),
+                                new ItemChange.Position(item(2).id, null)));
+        assertThat(links.complete()).isTrue();
+        assertThat(List.of(issue(0).updatedAt, issue(1).updatedAt, issue(2).updatedAt))
+                .as("a link moves no issue")
+                .containsExactly(T1, T1, T0);
+        assertThat(List.of(item(0).updatedAt, item(1).updatedAt, item(2).updatedAt))
+                .as("a link or a place moves no item")
+                .containsExactly(T1, T1, T0);
+        assertThat(board.projectUpdatedAt).as("nor the project").isEqualTo(T1);
+        assertThat(board.items.getFirst()).isSameAs(item(2));
+
+        graphQl.changeItems(
+                TOKEN, projectId(), List.of(new ItemChange.RemoveSub(issue(2).id, issue(1).id)));
+        assertThat(issue(2).updatedAt).as("removing a link moves none either").isEqualTo(T0);
+
+        graphQl.closeIssues(TOKEN, List.of(new IssueClose(issue(2).id, StateReason.COMPLETED)));
+        assertThat(issue(2).updatedAt).isEqualTo(T2);
+        assertThat(item(2).updatedAt).isEqualTo(T2);
+        assertThat(board.projectUpdatedAt).isEqualTo(T2);
+    }
+
+    // Faults
+
+    // Prevents a 502 from reading as nothing applied, or the call from going on past it: GitHub
+    // has applied the first part, the client reads the request as unknown and sends no more.
+    @Test
+    void aBadGatewayAppliesTheFirstPartOnly() {
+        List<ItemChange> changes = new ArrayList<>();
+        for (int index = 0; index < 3; index++) {
+            changes.add(
+                    new ItemChange.Value(FieldValue.option(item(index).id, status.id, "0000aaaa")));
+            changes.add(
+                    new ItemChange.Value(FieldValue.text(item(index).id, note.id, "echo marker")));
+            changes.add(new ItemChange.Value(FieldValue.number(item(index).id, size.id, index)));
+        }
+        github.faults().next(1, "GraphQL mutation ChangeItems", Fault.BAD_GATEWAY);
+
+        Batch<String> batch = graphQl.changeIssues(TOKEN, projectId(), changes);
+
+        List<Batch.Kind> expected = new ArrayList<>();
+        for (int index = 0; index < 8; index++) expected.add(Batch.Kind.UNKNOWN);
+        expected.add(Batch.Kind.NOT_SENT);
+        assertThat(batch.outcomes())
+                .extracting(Batch.Outcome::kind)
+                .containsExactlyElementsOf(expected);
+        assertThat(item(0).values).as("the first part was applied").containsOnlyKeys(status.id);
+        assertThat(item(1).values).isEmpty();
+        assertThat(item(2).values).as("the part not sent").isEmpty();
+        assertThat(github.served())
+                .singleElement()
+                .satisfies(
+                        served -> {
+                            assertThat(served.status()).isEqualTo(502);
+                            assertThat(served.fault()).isEqualTo("BAD_GATEWAY");
+                        });
+    }
+
+    // Prevents GraphQL's rate limit on a mutation from reading as anything else, or applying a
+    // part.
+    @Test
+    void aGraphQlRateLimitReadsAsRateLimited() {
+        github.faults().next(1, "GraphQL mutation", Fault.GRAPHQL_RATE_LIMIT);
+
+        Batch<String> batch =
+                graphQl.changeIssues(
+                        TOKEN,
+                        projectId(),
+                        List.of(
+                                new ItemChange.Text(issue(0).id, "Not kept", null),
+                                new ItemChange.Reopen(issue(1).id)));
+
+        assertThat(batch.outcomes())
+                .extracting(Batch.Outcome::kind)
+                .containsExactly(Batch.Kind.RATE_LIMITED, Batch.Kind.RATE_LIMITED);
+        assertThat(batch.rateLimited()).isTrue();
+        assertThat(issue(0).title).isEqualTo("Issue 0");
+
+        github.faults().next(1, "GraphQL mutation", Fault.GRAPHQL_RATE_LIMIT);
+        assertThatExceptionOfType(GitHubException.class)
+                .isThrownBy(
+                        () ->
+                                graphQl.closeIssues(
+                                        TOKEN,
+                                        List.of(
+                                                new IssueClose(
+                                                        issue(0).id, StateReason.COMPLETED))))
+                .satisfies(failure -> assertThat(failure.rateLimited()).isTrue());
+        assertThat(issue(0).open).isTrue();
+    }
+
+    // Prevents a mutation the fake does not know from passing as answered.
+    @Test
+    void anUnknownMutationIsAGap() {
+        assertThatExceptionOfType(GitHubException.class)
+                .isThrownBy(() -> graphQl.resolveReviewThread(TOKEN, "PRRT_unknown"))
+                .satisfies(failure -> assertThat(failure.status()).isEqualTo(501));
+        assertThat(github.served()).extracting(Served::kind).containsExactly("unknown");
+    }
+
+    // REST
+
+    // Prevents a REST issue write from answering a shape the client refuses, or changing another
+    // issue than its path names.
+    @Test
+    void restWritesAnIssue() throws Exception {
+        var created =
+                rest.createIssue(
+                        TOKEN,
+                        "fake-org",
+                        "alpha",
+                        JSON.readValue(
+                                "{\"title\":\"Made\",\"body\":\"echo marker\",\"labels\":[\"bug\",\"new one\"],"
+                                        + "\"assignees\":[\"octo-cat\"],\"type\":\"Task\"}",
+                                IssuesCreateRequest.class));
+        assertThat(created.number()).isEqualTo(5);
+        Board.Issue made = board.issues.get(created.nodeId());
+        assertThat(made.title).isEqualTo("Made");
+        assertThat(made.issueType).isEqualTo("Task");
+        assertThat(made.assignees).containsExactly("octo-cat");
+        assertThat(made.labels).hasSize(2).startsWith(bug.id);
+        assertThat(BoardWrites.labelByName(repo, "new one"))
+                .as("a label name the repository lacks is made")
+                .isNotNull();
+
+        at(T1);
+        var closed =
+                rest.updateIssue(
+                        TOKEN,
+                        "fake-org",
+                        "alpha",
+                        issue(0).number,
+                        JSON.readValue(
+                                "{\"title\":\"Closed\",\"state\":\"closed\",\"state_reason\":\"not_planned\"}",
+                                IssuesUpdateRequest.class));
+        assertThat(closed.state()).isEqualTo("closed");
+        assertThat(issue(0).title).isEqualTo("Closed");
+        assertThat(issue(0).open).isFalse();
+        assertThat(issue(0).stateReason).isEqualTo("NOT_PLANNED");
+        assertThat(issue(0).updatedAt).isEqualTo(T1);
+        assertThat(item(0).updatedAt).isEqualTo(T1);
+        assertThat(issue(1).open).isTrue();
+
+        var comment =
+                rest.createIssueComment(
+                        TOKEN,
+                        "fake-org",
+                        "alpha",
+                        issue(1).number,
+                        new IssuesUpdateCommentRequest("echo marker"));
+        assertThat(issue(1).comments)
+                .extracting(Board.Comment::id)
+                .containsExactly(comment.nodeId());
+
+        assertThatExceptionOfType(GitHubException.class)
+                .isThrownBy(
+                        () ->
+                                rest.updateIssue(
+                                        TOKEN,
+                                        "fake-org",
+                                        "alpha",
+                                        99,
+                                        JSON.readValue(
+                                                "{\"title\":\"x\"}", IssuesUpdateRequest.class)))
+                .satisfies(failure -> assertThat(failure.status()).isEqualTo(404));
+        assertThat(github.served())
+                .extracting(Served::kind)
+                .containsExactly(
+                        "POST /repos/{owner}/{repo}/issues",
+                        "PATCH /repos/{owner}/{repo}/issues/{number}",
+                        "POST /repos/{owner}/{repo}/issues/{number}/comments",
+                        "PATCH /repos/{owner}/{repo}/issues/{number}");
+    }
+
+    // Prevents a label named with a slash, a space or a dot from missing its path, or a deleted
+    // label from staying on its issues.
+    @Test
+    void restWritesALabel() {
+        var label =
+                rest.createLabel(
+                        TOKEN,
+                        "fake-org",
+                        "alpha",
+                        new IssuesCreateLabelRequest("topic a/b.c", "0e8a16", "Topic"));
+        assertThat(label.name()).isEqualTo("topic a/b.c");
+        Board.Label made = BoardWrites.labelByName(repo, "topic a/b.c");
+        assertThat(made).isNotNull();
+        issue(0).labels.add(made.id);
+
+        var renamed =
+                rest.updateLabel(
+                        TOKEN,
+                        "fake-org",
+                        "alpha",
+                        "topic a/b.c",
+                        new IssuesUpdateLabelRequest("topic renamed", "b60205", null, null));
+        assertThat(renamed.name()).isEqualTo("topic renamed");
+        assertThat(made.color).isEqualTo("b60205");
+        assertThat(repo.labels.keySet())
+                .as("its place stays")
+                .containsExactly("bug", "topic renamed");
+
+        rest.deleteLabel(TOKEN, "fake-org", "alpha", "topic renamed");
+        assertThat(repo.labels.values()).containsExactly(bug);
+        assertThat(issue(0).labels).isEmpty();
+        assertThatExceptionOfType(GitHubException.class)
+                .isThrownBy(() -> rest.deleteLabel(TOKEN, "fake-org", "alpha", "topic renamed"))
+                .satisfies(failure -> assertThat(failure.status()).isEqualTo(404));
+    }
+
+    // Prevents REST links from being made by number in place of id, or moving updatedAt.
+    @Test
+    void restWritesLinks() {
+        Board.Issue parent = issue(0);
+        rest.addSubIssue(TOKEN, "fake-org", "alpha", parent.number, issue(1).databaseId, false);
+        rest.addSubIssue(TOKEN, "fake-org", "alpha", parent.number, issue(2).databaseId, false);
+        var reordered =
+                rest.reprioritizeSubIssue(
+                        TOKEN,
+                        "fake-org",
+                        "alpha",
+                        parent.number,
+                        issue(2).databaseId,
+                        null,
+                        issue(1).databaseId);
+        assertThat(reordered.nodeId()).as("the parent is answered").isEqualTo(parent.id);
+        assertThat(parent.subIssues).containsExactly(issue(2).id, issue(1).id);
+        rest.removeSubIssue(TOKEN, "fake-org", "alpha", parent.number, issue(2).databaseId);
+        assertThat(parent.subIssues).containsExactly(issue(1).id);
+
+        var blocked =
+                rest.addBlockedBy(TOKEN, "fake-org", "alpha", issue(3).number, issue(1).databaseId);
+        assertThat(blocked.nodeId())
+                .as("the path's issue is answered, as recorded")
+                .isEqualTo(issue(3).id);
+        assertThat(issue(3).blockedBy).containsExactly(issue(1).id);
+        assertThatExceptionOfType(GitHubException.class)
+                .isThrownBy(
+                        () ->
+                                rest.addBlockedBy(
+                                        TOKEN,
+                                        "fake-org",
+                                        "alpha",
+                                        issue(3).number,
+                                        issue(1).databaseId))
+                .satisfies(failure -> assertThat(failure.status()).isEqualTo(422));
+        rest.removeBlockedBy(TOKEN, "fake-org", "alpha", issue(3).number, issue(1).databaseId);
+        assertThat(issue(3).blockedBy).isEmpty();
+
+        assertThat(board.issues.values()).extracting(issue -> issue.updatedAt).containsOnly(T0);
+        assertThat(board.projectUpdatedAt).isEqualTo(T0);
+    }
+}
