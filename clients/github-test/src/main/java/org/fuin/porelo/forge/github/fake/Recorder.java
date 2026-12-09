@@ -162,6 +162,8 @@ public final class Recorder {
                             + failed.getClass().getSimpleName()
                             + ": "
                             + message.replace(token, "[token]"));
+            if (failed instanceof GitHubException)
+                new Diagnosis(base, http).print(token, required(options, "--org"), project, err);
             return 1;
         }
     }

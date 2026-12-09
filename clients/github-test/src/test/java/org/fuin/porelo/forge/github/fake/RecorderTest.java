@@ -295,6 +295,46 @@ class RecorderTest {
         }
     }
 
+    // Prevents a project GitHub answers as null without an error, as a token that may not see it
+    // gets, from stopping the run with no hint: the run then asks what the token sees and prints
+    // it, the permissions GitHub wanted included, without the token or any name.
+    @Test
+    void aProjectAnsweredAsNullIsDiagnosed() throws Exception {
+        Path out = temp.resolve("out");
+        var err = new ByteArrayOutputStream();
+        var json = Map.of("content-type", List.of("application/json"));
+        var replay =
+                replay(
+                        List.of(
+                                new Answer(200, json, "{\"data\":{\"organization\":null}}"),
+                                new Answer(
+                                        200,
+                                        Map.of(
+                                                "content-type",
+                                                List.of("application/json"),
+                                                "x-accepted-github-permissions",
+                                                List.of("organization_projects=read")),
+                                        "{\"data\":{\"viewer\":{\"login\":\"fixture-login\"},"
+                                                + "\"organization\":null}}"),
+                                new Answer(
+                                        404, json, "{\"message\":\"Not Found " + TOKEN + "\"}")));
+
+        assertThat(run(replay, out, err)).isEqualTo(1);
+
+        assertThat(err.toString())
+                .contains("token's account found: yes")
+                .contains("organization found: no (null)")
+                .contains("GitHub's errors: none")
+                .contains("x-accepted-github-permissions: organization_projects=read")
+                .contains("REST project: HTTP 404")
+                .doesNotContain(TOKEN)
+                .doesNotContain("fixture-login");
+        assertThat(replay.requests())
+                .as("the diagnosis asks once by GraphQL and once by REST, reading only")
+                .hasSize(3)
+                .allSatisfy(r -> assertThat(r.method()).isIn("GET", "POST"));
+    }
+
     // Prevents a page GitHub ends for its resources from stopping the read of a large board: the
     // page is asked again at half its size.
     @Test
