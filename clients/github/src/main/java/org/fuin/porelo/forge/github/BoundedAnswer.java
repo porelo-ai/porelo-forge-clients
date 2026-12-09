@@ -19,6 +19,7 @@ final class BoundedAnswer implements HttpResponse.BodyHandler<String> {
     private final int mostAnswerBytes;
     private volatile @Nullable BoundedBytes bytes;
     private volatile @Nullable GitHubException exceeded;
+    private volatile int status;
 
     private BoundedAnswer(boolean log, Duration rateLimitDelay, int mostAnswerBytes) {
         this.log = log;
@@ -41,6 +42,17 @@ final class BoundedAnswer implements HttpResponse.BodyHandler<String> {
         return exceeded;
     }
 
+    /** Returns the status of the answer read, or 0 while none came. */
+    int status() {
+        return status;
+    }
+
+    /** Returns how many bytes of the answer's body were read. */
+    long read() {
+        BoundedBytes current = bytes;
+        return current == null ? 0 : current.read();
+    }
+
     /** Returns whether a log was longer than what was kept. */
     boolean cut() {
         BoundedBytes current = bytes;
@@ -51,6 +63,7 @@ final class BoundedAnswer implements HttpResponse.BodyHandler<String> {
     public HttpResponse.BodySubscriber<String> apply(HttpResponse.ResponseInfo info) {
         // A transport that retries may call again; only this answer's verdict counts.
         exceeded = null;
+        status = info.statusCode();
         boolean success = info.statusCode() >= 200 && info.statusCode() < 300;
         int bound = success ? mostAnswerBytes : ERROR_BYTES;
         Runnable overflow =

@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -179,6 +180,16 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
     @Override
     public GitHubGraphQl withMostAnswerBytes(int mostAnswerBytes) {
         return new GitHubGraphQl(client.withMostAnswerBytes(mostAnswerBytes));
+    }
+
+    /**
+     * Returns a copy that tells the listener of every answer it reads, keeping every other setting,
+     * as {@link GitHubClient#withListener} says.
+     *
+     * @param listener what is told of each answer, replacing any listener this client has
+     */
+    public GitHubGraphQl withListener(Consumer<Exchange> listener) {
+        return new GitHubGraphQl(client.withListener(listener));
     }
 
     /** Reads a page of threads; a null cursor requests the first page. */

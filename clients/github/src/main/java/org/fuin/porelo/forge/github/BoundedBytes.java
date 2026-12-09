@@ -26,7 +26,7 @@ final class BoundedBytes implements HttpResponse.BodySubscriber<byte[]> {
     private final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
     private final CompletableFuture<byte[]> result = new CompletableFuture<>();
     private volatile Flow.@Nullable Subscription subscription;
-    private long read;
+    private volatile long read;
 
     private BoundedBytes(long bound, int keep, Runnable overflow, boolean refusing) {
         this.bound = bound;
@@ -48,6 +48,11 @@ final class BoundedBytes implements HttpResponse.BodySubscriber<byte[]> {
     /** Reads nothing, for an answer whose verdict is already given. */
     static BoundedBytes refusing() {
         return new BoundedBytes(0, 0, () -> {}, true);
+    }
+
+    /** Returns how many bytes were read, kept or not. */
+    long read() {
+        return read;
     }
 
     /** Returns whether more was read than was kept. */

@@ -29,6 +29,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiFunction;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.fuin.porelo.forge.github.model.*;
@@ -77,6 +78,7 @@ public final class GitHubClient implements GitHub {
     private final Duration rateLimitDelay;
     private final int mostAnswerBytes;
     private final @Nullable Instant deadline;
+    private final @Nullable Consumer<Exchange> listener;
 
     /** Creates a lenient reader with an API base such as {@code https://api.github.com/}. */
     public GitHubClient(URI base, HttpClient http) {
@@ -124,9 +126,18 @@ public final class GitHubClient implements GitHub {
         json = GitHubJson.mapper(strictness);
         deadline = null;
         mostAnswerBytes = DEFAULT_MOST_ANSWER_BYTES;
+        listener = null;
     }
 
     private GitHubClient(GitHubClient from, @Nullable Instant deadline, int mostAnswerBytes) {
+        this(from, deadline, mostAnswerBytes, from.listener);
+    }
+
+    private GitHubClient(
+            GitHubClient from,
+            @Nullable Instant deadline,
+            int mostAnswerBytes,
+            @Nullable Consumer<Exchange> listener) {
         base = from.base;
         web = from.web;
         http = from.http;
@@ -135,6 +146,49 @@ public final class GitHubClient implements GitHub {
         rateLimitDelay = from.rateLimitDelay;
         this.deadline = deadline;
         this.mostAnswerBytes = mostAnswerBytes;
+        this.listener = listener;
+    }
+
+    /**
+     * Returns a copy that tells the listener of every answer it reads, REST and GraphQL, keeping
+     * every other setting; {@link #within} and {@link #withMostAnswerBytes} keep the listener. The
+     * listener is called on the calling thread once the answer is read, before the call returns or
+     * fails, so it is called from several threads at once when the client serves several. An
+     * exception it throws fails the call, unless the answer already failed it while it was read:
+     * that failure stands, carrying the listener's exception as suppressed.
+     *
+     * @param listener what is told of each answer, replacing any listener this client has
+     */
+    public GitHubClient withListener(Consumer<Exchange> listener) {
+        return new GitHubClient(
+                this, deadline, mostAnswerBytes, Objects.requireNonNull(listener, "listener"));
+    }
+
+    /**
+     * Tells the listener of an answer that failed the call while it was read; the failure stands,
+     * carrying any exception of the listener's as suppressed.
+     */
+    private GitHubException told(
+            GitHubException failure, String method, URI uri, int status, long bytes, long started) {
+        try {
+            answered(method, uri, status, bytes, started);
+        } catch (RuntimeException listenerFailure) {
+            failure.addSuppressed(listenerFailure);
+        }
+        return failure;
+    }
+
+    /** Tells the listener of an answer, if one came. */
+    private void answered(String method, URI uri, int status, long bytes, long started) {
+        Consumer<Exchange> current = listener;
+        if (current == null || status == 0) return;
+        current.accept(
+                new Exchange(
+                        method,
+                        uri.getRawPath(),
+                        status,
+                        bytes,
+                        Duration.ofNanos(System.nanoTime() - started)));
     }
 
     /**
@@ -694,6 +748,7 @@ public final class GitHubClient implements GitHub {
         URI uri = web.resolve(segment(login) + ".keys");
         GitHubKeyPage page = new GitHubKeyPage(rateLimitDelay);
         byte[] bytes;
+        long started = System.nanoTime();
         try {
             // The body is read inside send, so the request timeout covers it too.
             bytes =
@@ -711,12 +766,19 @@ public final class GitHubClient implements GitHub {
         } catch (IOException | IllegalArgumentException ex) {
             // A transport may fail the exchange once the page stops reading; its verdict stands.
             GitHubException verdict = page.verdict;
-            throw verdict != null ? verdict : failed(ex);
+            throw told(
+                    verdict != null ? verdict : failed(ex),
+                    "GET",
+                    uri,
+                    page.status(),
+                    page.read(),
+                    started);
         }
         GitHubException verdict = page.verdict;
         if (verdict != null) {
-            throw verdict;
+            throw told(verdict, "GET", uri, page.status(), page.read(), started);
         }
+        answered("GET", uri, page.status(), page.read(), started);
         return new String(bytes, StandardCharsets.UTF_8)
                 .lines()
                 .map(String::strip)
@@ -1873,6 +1935,7 @@ public final class GitHubClient implements GitHub {
             throw new IllegalArgumentException("Invalid entity tag");
         }
         HttpResponse<String> response;
+        long started = System.nanoTime();
         try {
             HttpRequest.Builder request =
                     HttpRequest.newBuilder(uri)
@@ -1902,12 +1965,19 @@ public final class GitHubClient implements GitHub {
         } catch (IOException | IllegalArgumentException ex) {
             // A transport may fail the exchange once the answer stops reading; its verdict stands.
             GitHubException exceeded = answer.exceeded();
-            throw exceeded != null ? exceeded.malformed() : failed(ex);
+            throw told(
+                    exceeded != null ? exceeded.malformed() : failed(ex),
+                    method,
+                    uri,
+                    answer.status(),
+                    answer.read(),
+                    started);
         }
         GitHubException exceeded = answer.exceeded();
         if (exceeded != null) {
-            throw exceeded.malformed();
+            throw told(exceeded.malformed(), method, uri, answer.status(), answer.read(), started);
         }
+        answered(method, uri, answer.status(), answer.read(), started);
         return response;
     }
 

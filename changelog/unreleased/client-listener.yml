@@ -1,0 +1,2 @@
+title: Tell a listener of every answer GitHubClient and GitHubGraphQl read, set with withListener, as an Exchange with the method, the path, the status, the body's bytes and the time.
+type: added

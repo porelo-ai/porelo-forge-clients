@@ -13,13 +13,33 @@ final class GitHubKeyPage implements HttpResponse.BodyHandler<byte[]> {
 
     private final Duration rateLimitDelay;
     volatile @Nullable GitHubException verdict;
+    private volatile int status;
+    private volatile @Nullable BoundedBytes bytes;
 
     GitHubKeyPage(Duration rateLimitDelay) {
         this.rateLimitDelay = rateLimitDelay;
     }
 
+    /** Returns the status of the answer read, or 0 while none came. */
+    int status() {
+        return status;
+    }
+
+    /** Returns how many bytes of the answer's body were read. */
+    long read() {
+        BoundedBytes current = bytes;
+        return current == null ? 0 : current.read();
+    }
+
     @Override
     public HttpResponse.BodySubscriber<byte[]> apply(HttpResponse.ResponseInfo info) {
+        status = info.statusCode();
+        BoundedBytes current = subscriber(info);
+        bytes = current;
+        return current;
+    }
+
+    private BoundedBytes subscriber(HttpResponse.ResponseInfo info) {
         if (info.statusCode() != 200) {
             verdict =
                     GitHubClient.refusal(
