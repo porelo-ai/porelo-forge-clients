@@ -141,6 +141,25 @@ class EditsTest {
         assertThat(board.projectUpdatedAt).isEqualTo(LATER);
     }
 
+    // Prevents a comment by someone else from leaving the issue as it was, where GitHub moves the
+    // issue's updatedAt and its comment count, and so the repository's open-issue list tag and
+    // the look's newest time, while the project's updatedAt is not shown to move.
+    @Test
+    void aCommentMovesTheIssueAndCountsOnIt() {
+        Board board = movedOn();
+        Board.Issue issue = HandBuiltBoard.issue(board, 2);
+        int comments = issue.comments.size();
+        Instant project = board.projectUpdatedAt;
+
+        Edits.comment(board, "fake-org/one#2", "echo marker");
+
+        assertThat(issue.comments).hasSize(comments + 1);
+        assertThat(issue.comments.getLast().body()).isEqualTo("echo marker");
+        assertThat(issue.comments.getLast().author()).isEqualTo(Edits.EDITOR);
+        assertThat(issue.updatedAt).isEqualTo(LATER);
+        assertThat(board.projectUpdatedAt).isEqualTo(project);
+    }
+
     // Prevents a link from moving any stamp, so a program that finds new sub-issues only through
     // a stamp is caught by the test that links.
     @Test

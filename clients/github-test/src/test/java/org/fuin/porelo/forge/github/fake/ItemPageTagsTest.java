@@ -153,6 +153,52 @@ class ItemPageTagsTest {
                 .isEqualTo(statuses(recording, "statusesAfterAdd", MEASURED_AFTER_ADD));
     }
 
+    // Prevents a comment by someone else from leaving the open-issue list's tag or changing pages
+    // but the commented issue's, as GitHub was measured to: its list 200, its page alone 200.
+    @Test
+    void aCommentChangesTheOpenListAndTheIssuesPageAlone() throws Exception {
+        List<@Nullable String> cursors = new ArrayList<>();
+        List<String> tags = new ArrayList<>();
+        String after = null;
+        do {
+            cursors.add(after);
+            var read = page(after, null);
+            tags.add(read.etag());
+            after = read.value().after();
+        } while (after != null);
+        var list = rest.issuesIfChanged(TOKEN, "fake-org", "one", "open", null, null, 1, 100, null);
+        String commented = board.items.get(2).contentId;
+        int number =
+                board.issues.values().stream()
+                        .filter(issue -> issue.id.equals(commented))
+                        .findFirst()
+                        .orElseThrow()
+                        .number;
+
+        Edits.comment(board, "fake-org/one#" + number, "echo marker");
+
+        assertThat(
+                        rest.issuesIfChanged(
+                                        TOKEN,
+                                        "fake-org",
+                                        "one",
+                                        "open",
+                                        null,
+                                        null,
+                                        1,
+                                        100,
+                                        list.etag())
+                                .changed())
+                .as("the repository's open-issue list after a comment")
+                .isTrue();
+        List<Integer> statuses = new ArrayList<>();
+        for (int index = 0; index < cursors.size(); index++)
+            statuses.add(page(cursors.get(index), tags.get(index)).changed() ? 200 : 304);
+        assertThat(statuses)
+                .as("the second page holds the commented issue's item")
+                .containsExactly(304, 200, 304);
+    }
+
     // Prevents a cursor whose item was removed from failing, skipping an item or shifting the page
     // after it, where GitHub answers that page as if the item were still there.
     @Test

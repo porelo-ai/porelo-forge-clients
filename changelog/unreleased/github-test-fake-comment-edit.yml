@@ -1,0 +1,2 @@
+title: The fake GitHub's edits comment on an issue as someone else, moving the issue's updatedAt and comment count as GitHub does, so its repository's open-issue list and the item-list page holding it change and no other page.
+type: added

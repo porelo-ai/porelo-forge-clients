@@ -14,13 +14,14 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Changes of a board as a person makes them on GitHub, outside the programs under test: moving an
- * item to a status, closing an issue, opening one, retitling one, linking a sub-issue, and moving
- * the board's clock on. Each takes the board's lock, so a script of them applies as one change.
+ * item to a status, closing an issue, opening one, retitling one, commenting on one, linking a
+ * sub-issue, and moving the board's clock on. Each takes the board's lock, so a script of them
+ * applies as one change.
  *
  * <p>Each moves {@code updatedAt}: a value, a close or a new issue on the board moves the item's,
  * the issue's and the project's; a title moves the issue's, and the item's and the project's when
- * it is on the board; a link moves none. Issues are named {@code owner/repo#number}, items by their
- * index on the board or their node id.
+ * it is on the board; a comment moves the issue's alone; a link moves none. Issues are named {@code
+ * owner/repo#number}, items by their index on the board or their node id.
  */
 public final class Edits {
     /** The project field whose single-select value {@code move} sets. */
@@ -160,6 +161,27 @@ public final class Edits {
                 });
     }
 
+    /**
+     * Comments on an issue as someone else: GitHub moves the issue's updatedAt and its comment
+     * count, so its repository's open-issue list and the page of items holding it, not the others.
+     */
+    public static void comment(Board board, String issueRef, String body) {
+        Objects.requireNonNull(body, "body");
+        board.change(
+                b -> {
+                    Board.Issue issue = issue(b, issueRef);
+                    long databaseId = b.next();
+                    issue.comments.add(
+                            new Board.Comment(
+                                    Board.nodeId("IC", databaseId),
+                                    databaseId,
+                                    EDITOR,
+                                    body,
+                                    b.now()));
+                    issue.updatedAt = b.now();
+                });
+    }
+
     /** Makes one issue a sub-issue of another, at the end of its sub-issues. */
     public static void link(Board board, String parentRef, String subRef) {
         board.change(
@@ -237,6 +259,7 @@ public final class Edits {
             }
             case "title" -> title(board, text(edit, "issue"), text(edit, "title"));
             case "link" -> link(board, text(edit, "parent"), text(edit, "sub"));
+            case "comment" -> comment(board, text(edit, "issue"), text(edit, "body"));
             default -> throw new IllegalArgumentException("Unknown edit " + kind);
         }
         return null;
