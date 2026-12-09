@@ -247,6 +247,18 @@ public interface GitHubProjects {
     Batch<String> changeIssues(String token, String projectId, List<ItemChange> changes);
 
     /**
+     * Makes the changes as {@link #changeIssues} does, and answers each saved part with the project
+     * item it changed, as a page of items reads it, and the project's last change. A part saved
+     * reads null when it reads nothing back: a comment, an item's place, or an issue with no item
+     * on the project among its first {@value ProjectBoard#READ_BACK_PROJECTS} projects. A part
+     * GitHub answered without its payload reads {@link Batch.Kind#UNKNOWN}.
+     *
+     * @param changes one or more, no two of one target
+     */
+    GitHubGraphQl.Written changeIssuesReadBack(
+            String token, String projectId, List<ItemChange> changes);
+
+    /**
      * Replaces a single-select field's options with the given ones, in their order. GitHub gives
      * every option a new id, one whose name stays included, so a caller takes the ids from the
      * answer.
