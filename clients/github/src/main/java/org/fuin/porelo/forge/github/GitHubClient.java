@@ -1706,24 +1706,47 @@ public final class GitHubClient implements GitHub {
         }
 
         /**
+         * The codes GraphQL's validation gives a document before anything of it runs; another code,
+         * such as a timeout, says nothing of whether it ran.
+         */
+        private static final java.util.Set<String> DOCUMENT_FAULTS =
+                java.util.Set.of(
+                        "argumentLiteralsIncompatible",
+                        "argumentNotAccepted",
+                        "missingRequiredArguments",
+                        "missingRequiredInputObjectAttribute",
+                        "undefinedField",
+                        "undefinedType",
+                        "variableMismatch",
+                        "variableNotDefined",
+                        "variableNotUsed");
+
+        /**
          * Whether a request with no data may have run: no error positively says GitHub refused it
          * before it ran, by a type, a path, a place in the document or a code in {@code
          * extensions}. GitHub's "Something went wrong while executing your query" names none of
          * them, and a mutation so ended may have run in part. A variable of invalid value and a
          * document that does not parse name their place in the document, and nothing of them ran.
          * Details in {@code extensions} without a code or a place say nothing of whether it ran, so
-         * they read as possibly applied.
+         * they read as possibly applied; so does a code that is no fault of the document, such as a
+         * timeout, and so does any one error that names nothing, whatever the others name.
          */
         private boolean endedUnnamed() {
             JsonNode data = envelope.path("data");
             if (!data.isMissingNode() && !data.isNull()) return false;
-            for (JsonNode error : envelope.path("errors")) {
-                if (error.path("type").isTextual()
-                        || error.path("path").isArray() && !error.path("path").isEmpty()
-                        || error.path("locations").isArray() && !error.path("locations").isEmpty()
-                        || error.path("extensions").path("code").isTextual()) return false;
+            JsonNode errors = envelope.path("errors");
+            if (!errors.isArray() || errors.isEmpty()) return false;
+            for (JsonNode error : errors) {
+                boolean named =
+                        error.path("type").isTextual()
+                                || error.path("path").isArray() && !error.path("path").isEmpty()
+                                || error.path("locations").isArray()
+                                        && !error.path("locations").isEmpty()
+                                || DOCUMENT_FAULTS.contains(
+                                        error.path("extensions").path("code").asText());
+                if (!named) return true;
             }
-            return envelope.path("errors").isArray() && !envelope.path("errors").isEmpty();
+            return false;
         }
 
         /** Whether the answer's data is an object holding any field that is not null. */

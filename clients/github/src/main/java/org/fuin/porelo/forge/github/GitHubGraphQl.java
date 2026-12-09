@@ -1121,7 +1121,9 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
                                 request.size(),
                                 GitHubJson.safe(
                                         "The request was refused before it was sent: "
-                                                + refused.getMessage(),
+                                                + (refused.getMessage() != null
+                                                        ? refused.getMessage()
+                                                        : refused.getClass().getSimpleName()),
                                         credentials)),
                         null,
                         "An earlier request was not sent");

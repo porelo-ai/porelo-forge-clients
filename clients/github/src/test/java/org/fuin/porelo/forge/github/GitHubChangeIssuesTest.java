@@ -13,6 +13,8 @@ import org.fuin.porelo.forge.github.GitHubGraphQl.FieldValue;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ItemChange;
 import org.fuin.porelo.forge.github.replay.ReplayHttpClient;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** Any number of changes, split into requests GitHub finishes, with one outcome per change. */
 class GitHubChangeIssuesTest {
@@ -320,6 +322,32 @@ class GitHubChangeIssuesTest {
                                                         ? Batch.Kind.UNKNOWN
                                                         : Batch.Kind.NOT_SENT)
                                 .toList());
+    }
+
+    // Prevents one named error from covering another that names nothing: GitHub ended the request
+    // on its side as FC-1's case shows, and the named error beside it says nothing of the rest; nor
+    // may a code that is no refusal of the document, such as a timeout, read as refused.
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "{\"data\":null,\"errors\":[{\"message\":\"Not found\",\"type\":\"NOT_FOUND\","
+                        + "\"path\":[\"x\"]},{\"message\":\"Something went wrong while executing"
+                        + " your query.\"}]}",
+                "{\"data\":null,\"errors\":[{\"message\":\"Timeout\","
+                        + "\"extensions\":{\"code\":\"TIMEOUT\"}}]}"
+            })
+    void anErrorNamingNothingKnownReadsAsUnknownBesideAnother(String answer) {
+        var http =
+                new ReplayHttpClient()
+                        .answer(200, Map.of(), answer)
+                        .answer(200, Map.of(), savedValues(8, 2));
+
+        var batch = graphQl(http).changeIssues(TOKEN, "P_1", values(10));
+
+        assertThat(http.requests()).as("the second request is not sent").hasSize(1);
+        assertThat(batch.outcomes().subList(0, 8))
+                .extracting(Batch.Outcome::kind)
+                .containsOnly(Batch.Kind.UNKNOWN);
     }
 
     // Prevents an error that names a path, a type or a code alone from reading as unknown: each

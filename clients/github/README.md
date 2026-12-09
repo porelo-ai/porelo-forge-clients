@@ -312,10 +312,11 @@ variables; the document holds only fixed text and, in a batch, each part's index
   sent, the call does not throw. Each outcome has its `kind()`: `SAVED`, `REFUSED`, `RATE_LIMITED`, `UNKNOWN` (sent,
   and its answer failed or could not be read, so GitHub may have saved it) or `NOT_SENT`; each part not saved keeps its
   message, scrubbed of the token. A request GitHub refuses whole makes its parts `REFUSED` and the next request is
-  sent, unless GitHub refused the token. An answer with no data reads as refused only when an error names a type, a
-  path, a place in the document (`locations`) or a code (`extensions.code`), as a variable of invalid value and a
-  document that does not parse do; any other, its "Something went wrong" or details in `extensions` alone, may have
-  been applied in part, so its parts read `UNKNOWN`. A request refused while it is written, before it went on the wire,
+  sent, unless GitHub refused the token. An answer with no data reads as refused only when every error names a type,
+  a path, a place in the document (`locations`) or a code GraphQL's validation gives a document (`extensions.code`,
+  such as `argumentNotAccepted`), as a variable of invalid value and a document that does not parse do; any other,
+  its "Something went wrong", a code such as a timeout, or details in `extensions` alone, may have been applied in
+  part, so its parts read `UNKNOWN`, even beside an error that names its place. A request refused while it is written, before it went on the wire,
   reads `NOT_SENT`. A request that meets the rate limit, in whole or in a part, fails after it was sent (an interrupt
   included, since its bytes may have left) or is not sent stops the call, and every later part reads `NOT_SENT`, since GitHub may still apply a request it cut at 10 s and refuses everything past its rate limit;
   so does a request the client's deadline leaves less than 10 s for. GitHub goes on past a refused part, so a change
