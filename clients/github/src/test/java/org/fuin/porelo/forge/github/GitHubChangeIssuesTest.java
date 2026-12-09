@@ -239,6 +239,58 @@ class GitHubChangeIssuesTest {
                                 .toList());
     }
 
+    // Prevents GitHub's answer to a request it ended on its side (HTTP 200, no data, an error
+    // naming neither a part nor a type) from reading as refused: some of its parts may be saved,
+    // so they are unknown and nothing more is sent.
+    @Test
+    void anErrorNamingNoPartReadsAsUnknownAndStopsTheCall() {
+        var http =
+                new ReplayHttpClient()
+                        .answer(
+                                200,
+                                Map.of(),
+                                "{\"data\":null,\"errors\":[{\"message\":\"Something went wrong"
+                                        + " while executing your query. This may be the result of a"
+                                        + " timeout, or it could be a GitHub bug.\"}]}")
+                        .answer(200, Map.of(), savedValues(8, 2));
+
+        var batch = graphQl(http).changeIssues(TOKEN, "P_1", values(10));
+
+        assertThat(http.requests()).as("the second request is not sent").hasSize(1);
+        assertThat(batch.outcomes())
+                .extracting(Batch.Outcome::kind)
+                .containsExactlyElementsOf(
+                        IntStream.range(0, 10)
+                                .mapToObj(
+                                        index ->
+                                                index < 8
+                                                        ? Batch.Kind.UNKNOWN
+                                                        : Batch.Kind.NOT_SENT)
+                                .toList());
+    }
+
+    // Prevents a document GitHub refused before running it, an error that names where in the
+    // document it lies, from reading as unknown: nothing of it ran, so the call goes on.
+    @Test
+    void aDocumentRefusedBeforeItRanReadsAsRefusedAndTheCallGoesOn() {
+        var http =
+                new ReplayHttpClient()
+                        .answer(
+                                200,
+                                Map.of(),
+                                "{\"errors\":[{\"path\":[\"mutation\",\"a0\",\"input\"],"
+                                        + "\"extensions\":{\"code\":\"argumentLiteralsIncompatible\"},"
+                                        + "\"locations\":[{\"line\":1,\"column\":40}],"
+                                        + "\"message\":\"Argument 'input' has an invalid value\"}]}")
+                        .answer(200, Map.of(), savedValues(8, 2));
+
+        var batch = graphQl(http).changeIssues(TOKEN, "P_1", values(10));
+
+        assertThat(http.requests()).hasSize(2);
+        assertThat(batch.outcomes().subList(0, 8))
+                .allSatisfy(o -> assertThat(o.kind()).isEqualTo(Batch.Kind.REFUSED));
+    }
+
     // Prevents a clash or a bad change in a later request from throwing after earlier ones were
     // saved, and an empty call from reading as done.
     @Test

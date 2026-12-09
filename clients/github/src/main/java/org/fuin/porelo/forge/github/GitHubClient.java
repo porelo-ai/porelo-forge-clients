@@ -1699,7 +1699,23 @@ public final class GitHubClient implements GitHub {
 
         private GitHubException failure(String message, GitHubWords words) {
             var failure = failureOnly(message, words);
-            return write && answeredData() ? failure.mayHaveApplied() : failure;
+            return write && (answeredData() || endedUnnamed()) ? failure.mayHaveApplied() : failure;
+        }
+
+        /**
+         * Whether GitHub ended the request on its side: no data, and an error that names no type,
+         * no place in the answer and no fault of the document, as its "Something went wrong while
+         * executing your query" does. A mutation so ended may have run in part.
+         */
+        private boolean endedUnnamed() {
+            JsonNode data = envelope.path("data");
+            if (!data.isMissingNode() && !data.isNull()) return false;
+            for (JsonNode error : envelope.path("errors")) {
+                if (error.path("type").isTextual()
+                        || error.path("path").isArray() && !error.path("path").isEmpty()
+                        || error.path("extensions").path("code").isTextual()) return false;
+            }
+            return envelope.path("errors").isArray() && !envelope.path("errors").isEmpty();
         }
 
         /** Whether the answer's data is an object holding any field that is not null. */
