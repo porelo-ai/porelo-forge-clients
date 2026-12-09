@@ -1381,10 +1381,11 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
      * @param repository its repository, {@code owner/name}, which may differ from its sub-issue's
      */
     public record IssueParent(String id, int number, String repository) {
-        /** Requires every part. */
+        /** Requires every part, and a number of 1 or more. */
         public IssueParent {
             Objects.requireNonNull(id, "id");
             Objects.requireNonNull(repository, "repository");
+            if (number < 1) throw new IllegalArgumentException("Expected a number of 1 or more");
         }
     }
 
@@ -1397,11 +1398,13 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
      *     nodes} shows, so a caller can see when GitHub leaves an issue out of them
      */
     public record IssueRefs(List<IssueRef> nodes, PageInfo pageInfo, int totalCount) {
-        /** Requires every part, and a count of 0 or more. */
+        /** Requires every part, and a count of at least the issues shown. */
         public IssueRefs {
             nodes = List.copyOf(nodes);
             Objects.requireNonNull(pageInfo, "pageInfo");
-            if (totalCount < 0) throw new IllegalArgumentException("Expected a count of 0 or more");
+            if (totalCount < nodes.size()) {
+                throw new IllegalArgumentException("Expected a count of at least the issues shown");
+            }
         }
     }
 

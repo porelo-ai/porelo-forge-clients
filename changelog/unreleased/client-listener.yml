@@ -1,2 +1,2 @@
-title: Tell a listener of every answer GitHubClient and GitHubGraphQl read, set with withListener, as an Exchange with the method, the path, the status, the body's bytes and the time.
+title: Tell a listener of every answer GitHubClient and GitHubGraphQl read, set with withListener, as an Exchange with the method, the path, the status, the body's bytes and the time; an exception the listener throws goes to the calling thread's uncaught exception handler and changes no call.
 type: added

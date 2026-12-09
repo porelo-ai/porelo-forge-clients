@@ -78,6 +78,25 @@ class GitHubListenerTest {
                                 "POST", "/graphql", 200, (long) bytes(body)));
     }
 
+    // Prevents a GraphQL answer that carries errors, which fails the call after it was read, from
+    // being left uncounted.
+    @Test
+    void aGraphQlAnswerWithErrorsIsTold() {
+        String body = "{\"errors\":[{\"message\":\"refused\"}]}";
+        var http = new ReplayHttpClient().answer(200, Map.of(), body);
+        var graphQl = new GitHubGraphQl(BASE, http).withListener(told::add);
+
+        assertThatExceptionOfType(GitHubException.class)
+                .isThrownBy(() -> graphQl.reviewThreads(TOKEN, "o", "r", 1, null));
+
+        assertThat(told)
+                .extracting(Exchange::method, Exchange::path, Exchange::status, Exchange::bytes)
+                .as("the GraphQL answer with its errors")
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(
+                                "POST", "/graphql", 200, (long) bytes(body)));
+    }
+
     // Prevents an answer past its bound from being told as empty, or not at all.
     @Test
     void anAnswerPastItsBoundIsToldWithWhatWasRead() {
@@ -124,39 +143,72 @@ class GitHubListenerTest {
         assertThat(told).as("nothing told").isEmpty();
     }
 
-    // Prevents a listener's own failure from hiding why a read failed, and a read that succeeded
-    // from passing while its listener failed.
+    // Prevents a listener's own failure from changing what a call did: a read that succeeded
+    // returns its value, a write that GitHub saved is not reported as failed and retried, a
+    // refusal keeps its GitHubException, and the failure still reaches the thread's handler.
     @Test
-    void aListenerFailureFailsOnlyACallTheAnswerDidNot() {
+    void aListenerFailureChangesNoCall() {
         var failing = new IllegalStateException("listener");
-        var http = new ReplayHttpClient().answer(200, Map.of(), "[]");
-        var client =
-                new GitHubClient(BASE, http)
-                        .withListener(
-                                exchange -> {
-                                    throw failing;
-                                });
-        assertThatExceptionOfType(IllegalStateException.class)
-                .as("a read that succeeded fails with the listener's exception")
-                .isThrownBy(() -> client.ownKeys(TOKEN, 1, 1))
-                .isSameAs(failing);
+        var handled = new ArrayList<Throwable>();
+        Thread thread = Thread.currentThread();
+        Thread.UncaughtExceptionHandler before = thread.getUncaughtExceptionHandler();
+        thread.setUncaughtExceptionHandler((t, ex) -> handled.add(ex));
+        try {
+            var http =
+                    new ReplayHttpClient()
+                            .answer(200, Map.of(), "[]")
+                            .answer(204, Map.of(), "")
+                            .answer(404, Map.of(), "{\"message\":\"Not Found\"}");
+            var client =
+                    new GitHubClient(BASE, http)
+                            .withListener(
+                                    exchange -> {
+                                        throw failing;
+                                    });
 
-        var bounded =
-                new GitHubClient(BASE, new ChunkedTransport(200, Map.of(), " []"))
-                        .withMostAnswerBytes(2)
-                        .withListener(
-                                exchange -> {
-                                    throw failing;
-                                });
+            assertThat(client.ownKeys(TOKEN, 1, 1).items()).as("the read's value").isEmpty();
+            client.deleteKey(TOKEN, 1);
+            assertThatExceptionOfType(GitHubException.class)
+                    .as("a refusal keeps its own failure")
+                    .isThrownBy(() -> client.ownKeys(TOKEN, 1, 1))
+                    .satisfies(ex -> assertThat(ex.status()).isEqualTo(404));
+
+            var bounded =
+                    new GitHubClient(BASE, new ChunkedTransport(200, Map.of(), " []"))
+                            .withMostAnswerBytes(2)
+                            .withListener(
+                                    exchange -> {
+                                        throw failing;
+                                    });
+            assertThatExceptionOfType(GitHubException.class)
+                    .as("an answer past its bound keeps its own failure")
+                    .isThrownBy(() -> bounded.ownKeys(TOKEN, 1, 1))
+                    .withMessage("GitHub answer exceeds 2 bytes");
+        } finally {
+            thread.setUncaughtExceptionHandler(before);
+        }
+        assertThat(handled)
+                .as("each of the listener's failures reaches the thread's handler")
+                .containsExactly(failing, failing, failing, failing);
+    }
+
+    // Prevents a refused key page from being left uncounted.
+    @Test
+    void aRefusedKeyPageIsTold() {
+        String refused = "Not Found";
+        var http =
+                new ReplayHttpClient()
+                        .answer(404, Map.of("Content-Type", List.of("text/plain")), refused);
+        var client =
+                new GitHubClient(BASE, GitHubClient.WEB, http, Strictness.LENIENT)
+                        .withListener(told::add);
+
         assertThatExceptionOfType(GitHubException.class)
-                .as("an answer past its bound keeps its own failure")
-                .isThrownBy(() -> bounded.ownKeys(TOKEN, 1, 1))
-                .withMessage("GitHub answer exceeds 2 bytes")
-                .satisfies(
-                        ex ->
-                                assertThat(ex.getSuppressed())
-                                        .as("the listener's exception rides along")
-                                        .containsExactly(failing));
+                .isThrownBy(() -> client.plainKeys("someone"));
+
+        assertThat(told)
+                .extracting(Exchange::method, Exchange::path, Exchange::status)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("GET", "/someone.keys", 404));
     }
 
     // Prevents GraphQL copies made for a deadline or a bound from losing the listener.

@@ -9,7 +9,8 @@ import java.util.Objects;
  * interrupted while it waited or read, does not.
  *
  * @param method the request's method, such as {@code GET} or {@code POST}
- * @param path the request's path, without its query, such as {@code /graphql}
+ * @param path the request's path, without its host or query, such as {@code /graphql}; each step of
+ *     a followed redirect is told on its own, with the path it asked for
  * @param status the answer's status
  * @param bytes how many bytes of the answer's body were read, as GitHub sent them; the client asks
  *     for no compression, so they are the body's own. An answer past its bound counts what was read

@@ -98,11 +98,12 @@ Page<PullRequestSimple> open = github.pulls(token, "owner", "repo", "open", 1, 5
   last 1 MiB, with `cut` saying whether it was longer.
 - `withListener(Consumer<Exchange>)` of `GitHubClient` or `GitHubGraphQl` returns a copy that tells the listener of
   every answer it reads, REST, GraphQL and the key page alike, a 304, a refusal and an answer past its bound included:
-  an `Exchange` with the method, the path without its query, the status, the body's bytes as read and the time from
+  an `Exchange` with the method, the path without its host or query, the status, the body's bytes as read and the time from
   sending to the end of reading. The client asks for no compression, so the bytes are the body's own; a request that
   got no answer, or was interrupted, is not told. The listener runs on the calling thread before the call returns or
-  fails, so from several threads at once when the client serves several. An exception it throws fails the call, unless
-  the answer already failed it while being read: that failure stands, carrying the listener's as suppressed. `within` and
+  fails, so from several threads at once when the client serves several. An exception it throws changes no call: it goes
+  to the calling thread's uncaught exception handler, so a read still returns its value, a saved write is not reported
+  as failed and a refusal keeps its own failure. `within` and
   `withMostAnswerBytes` keep the listener. The interfaces leave it out: the caller sets it where it builds the client.
 
 - `acceptedPermissions()` of a refusal is GitHub's `X-Accepted-GitHub-Permissions` header, such as `issues=write`,

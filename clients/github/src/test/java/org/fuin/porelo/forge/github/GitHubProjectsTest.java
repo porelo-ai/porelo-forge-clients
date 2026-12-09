@@ -682,6 +682,30 @@ class GitHubProjectsTest {
                 .isNull();
     }
 
+    // Prevents a list whose count is below the issues it shows, which a caller comparing counts
+    // would read as nothing removed, and a parent without a number GitHub can give.
+    @Test
+    void aListCountsAtLeastWhatItShowsAndAParentHasANumber() {
+        var ref = new GitHubGraphQl.IssueRef("I_1", 1, 1, "o/r");
+        var end = new GitHubGraphQl.PageInfo(false, null);
+        assertThatExceptionOfType(IllegalArgumentException.class)
+                .as("two issues counted as one")
+                .isThrownBy(
+                        () ->
+                                new GitHubGraphQl.IssueRefs(
+                                        List.of(
+                                                ref,
+                                                new GitHubGraphQl.IssueRef("I_2", 2, 2, "o/r")),
+                                        end,
+                                        1));
+        assertThat(new GitHubGraphQl.IssueRefs(List.of(ref), end, 3).totalCount())
+                .as("more counted than shown")
+                .isEqualTo(3);
+        assertThatExceptionOfType(IllegalArgumentException.class)
+                .as("a parent numbered 0")
+                .isThrownBy(() -> new GitHubGraphQl.IssueParent("I_1", 0, "o/r"));
+    }
+
     // Prevents an item read without its time from passing as unchanged.
     @Test
     void anItemStampWithoutItsTimeFails() {

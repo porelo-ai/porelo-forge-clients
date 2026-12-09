@@ -154,8 +154,9 @@ public final class GitHubClient implements GitHub {
      * every other setting; {@link #within} and {@link #withMostAnswerBytes} keep the listener. The
      * listener is called on the calling thread once the answer is read, before the call returns or
      * fails, so it is called from several threads at once when the client serves several. An
-     * exception it throws fails the call, unless the answer already failed it while it was read:
-     * that failure stands, carrying the listener's exception as suppressed.
+     * exception it throws changes no call: it goes to the calling thread's uncaught exception
+     * handler, so a read still returns its value, a saved write is not reported as failed and a
+     * refusal keeps its own failure.
      *
      * @param listener what is told of each answer, replacing any listener this client has
      */
@@ -164,31 +165,33 @@ public final class GitHubClient implements GitHub {
                 this, deadline, mostAnswerBytes, Objects.requireNonNull(listener, "listener"));
     }
 
-    /**
-     * Tells the listener of an answer that failed the call while it was read; the failure stands,
-     * carrying any exception of the listener's as suppressed.
-     */
+    /** Tells the listener of an answer that failed the call while it was read. */
     private GitHubException told(
             GitHubException failure, String method, URI uri, int status, long bytes, long started) {
-        try {
-            answered(method, uri, status, bytes, started);
-        } catch (RuntimeException listenerFailure) {
-            failure.addSuppressed(listenerFailure);
-        }
+        answered(method, uri, status, bytes, started);
         return failure;
     }
 
-    /** Tells the listener of an answer, if one came. */
+    /**
+     * Tells the listener of an answer, if one came; the listener's own failure goes to the calling
+     * thread's uncaught exception handler, never to the call.
+     */
     private void answered(String method, URI uri, int status, long bytes, long started) {
         Consumer<Exchange> current = listener;
         if (current == null || status == 0) return;
-        current.accept(
+        Exchange exchange =
                 new Exchange(
                         method,
                         uri.getRawPath(),
                         status,
                         bytes,
-                        Duration.ofNanos(System.nanoTime() - started)));
+                        Duration.ofNanos(System.nanoTime() - started));
+        try {
+            current.accept(exchange);
+        } catch (RuntimeException listenerFailure) {
+            Thread thread = Thread.currentThread();
+            thread.getUncaughtExceptionHandler().uncaughtException(thread, listenerFailure);
+        }
     }
 
     /**
