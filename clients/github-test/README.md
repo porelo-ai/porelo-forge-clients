@@ -72,3 +72,37 @@ applied. Issues are named `owner/repo#number`, items by their index in the board
 Each moves `updatedAt`: a value, a close or a new issue on the board moves the item's, the issue's and
 the project's; a close or a new issue off the board moves only the issue's; a title moves the issue's alone; a link
 moves none.
+
+## Recording the real board's shape
+
+`org.fuin.porelo.forge.github.fake.Recorder` reads a real organization project once, so that generated boards and
+the cost model can match it. It uses only read calls of `porelo-forge-client-github` against
+`https://api.github.com/`:
+
+- the project's fields, every page of its items (a page GitHub ends for its resources is asked again at half its
+  size) and every page of its item stamps;
+- the first REST page of its items twice, the second with the first's entity tag, to time a 304;
+- for each repository the board's issues lie in, the first page of its issues twice in the same way, and its labels;
+- up to 100 of the board's issues by number, and the comments of up to 20.
+
+It writes two files into the output directory:
+
+- `shape.json`: a `BoardShape`, read back with `Shapes.read(Path)`. It holds counts and distributions only:
+  repositories, items, drafts (items without an issue), the closed share, stories and their mean sub-issues, the
+  blocked share, the mean labels of a repository and of an issue, the mean comments of the issues sampled, body sizes
+  at percentiles 50, 90 and 99, the mean title size, the status field's options, the other fields, and the issues on
+  the repositories' first issue pages that are not on the board, a lower bound where a repository has more.
+- `times.json`: per request kind, such as `GraphQL ProjectItems` or `GET /repos/{owner}/{repo}/issues` and the same
+  with ` 304`, the count, the body bytes and the minimum, median, 90th percentile and maximum milliseconds.
+
+**Neither file holds content**: no title, body, login, label name, repository name or id; paths appear only as
+templates. The directory must not lie inside a git checkout and must be new or empty; it is made readable by its
+owner alone, and so are its files. The token is read as the first line of standard input, never from an argument,
+and is written nowhere.
+
+```shell
+java -cp <jars> org.fuin.porelo.forge.github.fake.Recorder --org <login> --project <number> --out <directory> < <token file>
+```
+
+`<jars>` are this module's jar, `porelo-forge-client-github`, Jackson and jspecify. The run exits 0 when both files
+are written, 2 for unusable arguments, input or output directory, and 1 when a read fails, saying why.
