@@ -13,6 +13,7 @@ import org.fuin.porelo.forge.github.GitHubGraphQl.IssueNumber;
 import org.fuin.porelo.forge.github.GitHubGraphQl.IssueRef;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ItemChange;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ItemLimits;
+import org.fuin.porelo.forge.github.GitHubGraphQl.ItemStamps;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ItemValue;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ListPage;
 import org.fuin.porelo.forge.github.GitHubGraphQl.NewComment;
@@ -131,6 +132,26 @@ public interface GitHubProjects {
             @Nullable String after,
             int first,
             ItemLimits limits,
+            @Nullable String query);
+
+    /**
+     * Reads a page of an organization project's items with only what tells whether one changed:
+     * each item's id, whether GitHub archived it and when it changed, and for an issue its id, when
+     * it changed and its first 100 sub-issues and blockers, whose counts say whether a list was
+     * cut. A page GitHub ends for the resources it used fails with {@link
+     * GitHubException#resourceLimited()}, and a smaller one may pass.
+     *
+     * @param after the cursor of the page to read, null for the first
+     * @param first how many items the page holds, 1 to {@value GitHubGraphQl#MAX_ITEMS}
+     * @param query GitHub's item filter, passed unchanged, as {@link #projectItems(String, String,
+     *     int, String, int, String)} takes it; null for every item
+     */
+    ItemStamps projectItemStamps(
+            String token,
+            String org,
+            int projectNumber,
+            @Nullable String after,
+            int first,
             @Nullable String query);
 
     /**

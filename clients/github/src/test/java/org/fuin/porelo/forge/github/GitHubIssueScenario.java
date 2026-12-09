@@ -1563,6 +1563,24 @@ final class GitHubIssueScenario implements AutoCloseable {
                         .as("counted under the filter")
                         .isEqualTo(page.items().size());
             }
+            case projectItemStamps -> {
+                var page = (GitHubGraphQl.ItemStamps) result;
+                assertThat(page.items()).as("the board's stamps").isNotEmpty();
+                assertThat(page.totalCount()).as("all of them").isEqualTo(page.items().size());
+                assertThat(page.items())
+                        .as("each the stamp of an issue, with its time and relations")
+                        .allSatisfy(
+                                stamp -> {
+                                    assertThat(stamp.issueId()).isNotNull();
+                                    assertThat(stamp.issueUpdatedAt()).isNotNull();
+                                    assertThat(stamp.subIssues()).isNotNull();
+                                    assertThat(stamp.blockedBy()).isNotNull();
+                                });
+                assertThat(page.items())
+                        .as("an issue names its sub-issue")
+                        .anySatisfy(
+                                stamp -> assertThat(stamp.subIssues().totalCount()).isPositive());
+            }
             case projectItemsUnknownFilter -> {
                 var page = (GitHubGraphQl.ProjectItems) result;
                 assertThat(page.items()).as("no item for a filter GitHub does not know").isEmpty();

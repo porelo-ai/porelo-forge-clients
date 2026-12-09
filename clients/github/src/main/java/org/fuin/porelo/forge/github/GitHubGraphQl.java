@@ -426,6 +426,50 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
     }
 
     /**
+     * Reads a page of an organization project's items with only what tells whether one changed:
+     * each item's id, whether GitHub archived it and when it changed, and for an issue its id, when
+     * it changed and its first {@value ProjectBoard#STAMP_RELATIONS} sub-issues and blockers, whose
+     * counts say whether a list was cut. A page GitHub ends for the resources it used fails with
+     * {@link GitHubException#resourceLimited()}, and a smaller one may pass.
+     *
+     * @param after the cursor of the page to read, null for the first
+     * @param first how many items the page holds, 1 to {@value GitHubGraphQl#MAX_ITEMS}
+     * @param query GitHub's item filter, passed unchanged, as {@link #projectItems(String, String,
+     *     int, String, int, String)} takes it; null for every item
+     */
+    @Override
+    public ItemStamps projectItemStamps(
+            String token,
+            String org,
+            int projectNumber,
+            @Nullable String after,
+            int first,
+            @Nullable String query) {
+        ProjectBoard.requireId(org, "an organization");
+        positive(projectNumber);
+        if (first < 1 || first > MAX_ITEMS)
+            throw new IllegalArgumentException("Expected a page of 1 to " + MAX_ITEMS + " items");
+        return query(
+                token,
+                ProjectBoard.request(
+                        ProjectBoard.PROJECT_ITEM_STAMPS,
+                        ProjectBoard.variables(
+                                "org",
+                                org,
+                                "number",
+                                projectNumber,
+                                "first",
+                                first,
+                                "after",
+                                after,
+                                "query",
+                                query,
+                                "relations",
+                                ProjectBoard.STAMP_RELATIONS)),
+                ProjectBoard::itemStamps);
+    }
+
+    /**
      * Reads a page of those of an organization project's items that GitHub's filter selects, as
      * {@link #projectItems(String, String, int, String, int)} does; the total counts only the
      * selected items, and each filter has its own cursors.
@@ -1488,7 +1532,8 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
      * A project's item.
      *
      * @param id the item's id, which a field value names
-     * @param archived whether GitHub archived it, so it no longer shows on the board
+     * @param archived whether GitHub archived it, so it no longer shows on the board; GitHub's item
+     *     list leaves an archived item out, so every item it lists reads false
      * @param issue its issue, or null for a draft or a pull request
      * @param values its first single-select, text and number field values, as many as the read
      *     asked for
@@ -1509,6 +1554,59 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
             Objects.requireNonNull(valuesPage, "valuesPage");
             values = List.copyOf(values);
             if (valueCount < 0) throw new IllegalArgumentException("Expected a count of 0 or more");
+        }
+    }
+
+    /**
+     * What tells whether a project's item changed. GitHub's item list leaves an archived item out,
+     * filtered or not, so a walk finds an archived item only as missing, as it finds a removed one;
+     * an issue's own items, as {@link #issueBoard} reads them, tell the two apart.
+     *
+     * @param id the item's id
+     * @param archived whether GitHub archived it, false as GitHub's item list answers it
+     * @param updatedAt when the item last changed
+     * @param issueId its issue's node id, or null for a draft or a pull request
+     * @param issueUpdatedAt when its issue last changed, or null without an issue
+     * @param subIssues its issue's first sub-issues, or null without an issue
+     * @param blockedBy the first issues its issue is blocked by, or null without an issue
+     */
+    public record ItemStamp(
+            String id,
+            boolean archived,
+            Instant updatedAt,
+            @Nullable String issueId,
+            @Nullable Instant issueUpdatedAt,
+            @Nullable IssueRefs subIssues,
+            @Nullable IssueRefs blockedBy) {
+        /** Requires the item's parts, and its issue's all present or all absent. */
+        public ItemStamp {
+            Objects.requireNonNull(id, "id");
+            Objects.requireNonNull(updatedAt, "updatedAt");
+            boolean issue = issueId != null;
+            if ((issueUpdatedAt != null) != issue
+                    || (subIssues != null) != issue
+                    || (blockedBy != null) != issue)
+                throw new IllegalArgumentException("Expected an issue's parts together");
+        }
+    }
+
+    /**
+     * A page of a project's item stamps.
+     *
+     * @param items the stamps
+     * @param pageInfo the cursor of the next page
+     * @param cost what the query cost
+     * @param totalCount how many items the whole project holds, or its filter selects, on every
+     *     page
+     */
+    public record ItemStamps(
+            List<ItemStamp> items, PageInfo pageInfo, GraphQlCost cost, int totalCount) {
+        /** Requires every part. */
+        public ItemStamps {
+            items = List.copyOf(items);
+            Objects.requireNonNull(pageInfo, "pageInfo");
+            Objects.requireNonNull(cost, "cost");
+            if (totalCount < 0) throw new IllegalArgumentException("Expected a count of 0 or more");
         }
     }
 

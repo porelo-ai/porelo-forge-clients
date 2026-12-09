@@ -57,6 +57,8 @@ enum GitHubIssueOperations {
     projectItemsUpdatedSince("POST", "/graphql"),
     // A filter GitHub does not understand, which it answers with no items and no error.
     projectItemsUnknownFilter("POST", "/graphql"),
+    // The same board with only what tells whether an item changed.
+    projectItemStamps("POST", "/graphql"),
     projectItemsIfChanged("GET", "/orgs/{owner}/projectsV2/{projectNumber}/items"),
     projectItemsNotModified("GET", "/orgs/{owner}/projectsV2/{projectNumber}/items"),
     issueBoard("POST", "/graphql"),
@@ -234,6 +236,8 @@ enum GitHubIssueOperations {
                             null,
                             100,
                             "updated:>=" + since.atZone(java.time.ZoneOffset.UTC).toLocalDate());
+            case projectItemStamps ->
+                    graphql.projectItemStamps(token, c.owner(), c.projectNumber(), null, 100, null);
             case projectItemsUnknownFilter ->
                     graphql.projectItems(
                             token, c.owner(), c.projectNumber(), null, 100, UNKNOWN_FILTER);

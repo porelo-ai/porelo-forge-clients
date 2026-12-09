@@ -26,6 +26,8 @@ import org.fuin.porelo.forge.github.GitHubGraphQl.IssueRef;
 import org.fuin.porelo.forge.github.GitHubGraphQl.IssueRefs;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ItemChange;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ItemLimits;
+import org.fuin.porelo.forge.github.GitHubGraphQl.ItemStamp;
+import org.fuin.porelo.forge.github.GitHubGraphQl.ItemStamps;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ItemValue;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ListPage;
 import org.fuin.porelo.forge.github.GitHubGraphQl.NewIssue;
@@ -129,6 +131,26 @@ final class ProjectBoard {
                     + " } } "
                     + VALUES
                     + " } "
+                    + PAGE
+                    + " } } } "
+                    + COST
+                    + " }";
+
+    /** The most of an issue's sub-issues and blockers a stamp names. */
+    static final int STAMP_RELATIONS = 100;
+
+    static final String PROJECT_ITEM_STAMPS =
+            "query ProjectItemStamps($org: String!, $number: Int!, $first: Int!, $after: String,"
+                    + " $query: String, $relations: Int!) {"
+                    + " organization(login: $org) { projectV2(number: $number) {"
+                    + " items(first: $first, after: $after, query: $query) { totalCount nodes {"
+                    + " id isArchived updatedAt content { __typename ... on Issue { id updatedAt"
+                    + " subIssues(first: $relations) { totalCount "
+                    + REF
+                    + " }"
+                    + " blockedBy(first: $relations) { totalCount "
+                    + REF
+                    + " } } } } "
                     + PAGE
                     + " } } } "
                     + COST
@@ -531,6 +553,26 @@ final class ProjectBoard {
                 read,
                 pageInfo(fields),
                 cost(data));
+    }
+
+    static ItemStamps itemStamps(JsonNode data) {
+        JsonNode items = data.path("organization").path("projectV2").path("items");
+        if (!items.isObject()) throw new UnreadableAnswer("organization.projectV2.items");
+        List<ItemStamp> read = new ArrayList<>();
+        for (JsonNode node : nodes(items, "items")) {
+            JsonNode content = node.path("content");
+            boolean issue = content.path("__typename").asText().equals("Issue");
+            read.add(
+                    new ItemStamp(
+                            text(node, "id"),
+                            flag(node, "isArchived"),
+                            instant(node, "updatedAt"),
+                            issue ? text(content, "id") : null,
+                            issue ? instant(content, "updatedAt") : null,
+                            issue ? counted(content.path("subIssues")) : null,
+                            issue ? counted(content.path("blockedBy")) : null));
+        }
+        return new ItemStamps(read, pageInfo(items), cost(data), count(items));
     }
 
     static ProjectItems projectItems(JsonNode data) {

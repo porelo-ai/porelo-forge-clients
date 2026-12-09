@@ -580,6 +580,127 @@ class GitHubProjectsTest {
                 .isFalse();
     }
 
+    // Prevents a slim walk from missing what tells a change: each item's id, archived flag and
+    // time, its issue's id and time and its relations with their counts, and nothing for a draft.
+    @Test
+    void itemStampsReadWhatTellsAChange() throws Exception {
+        String ref =
+                "{\"id\":\"I_9\",\"databaseId\":9,\"number\":9,"
+                        + "\"repository\":{\"nameWithOwner\":\"o/r\"}}";
+        var stamps =
+                answering(
+                        "{\"data\":{\"organization\":{\"projectV2\":{\"items\":{\"totalCount\":7,"
+                                + "\"nodes\":["
+                                + "{\"id\":\"PVTI_1\",\"isArchived\":true,"
+                                + "\"updatedAt\":\"2026-01-02T00:00:00Z\",\"content\":"
+                                + "{\"__typename\":\"Issue\",\"id\":\"I_1\","
+                                + "\"updatedAt\":\"2026-01-03T00:00:00Z\","
+                                + "\"subIssues\":{\"totalCount\":2,\"nodes\":["
+                                + ref
+                                + "],"
+                                + PAGE
+                                + "},\"blockedBy\":{\"totalCount\":0,\"nodes\":[],"
+                                + PAGE
+                                + "}}},"
+                                + "{\"id\":\"PVTI_2\",\"isArchived\":false,"
+                                + "\"updatedAt\":\"2026-01-04T00:00:00Z\","
+                                + "\"content\":{\"__typename\":\"DraftIssue\"}},"
+                                + "{\"id\":\"PVTI_3\",\"isArchived\":false,"
+                                + "\"updatedAt\":\"2026-01-05T00:00:00Z\","
+                                + "\"content\":{\"__typename\":\"PullRequest\"}},"
+                                + "{\"id\":\"PVTI_4\",\"isArchived\":false,"
+                                + "\"updatedAt\":\"2026-01-06T00:00:00Z\",\"content\":null}],"
+                                + PAGE
+                                + "}}},"
+                                + COST
+                                + "}}");
+        var page = graphQl(stamps).projectItemStamps(TOKEN, "o", 1, "C1", 100, "repo:o/r");
+        JsonNode sent = request(stamps);
+        assertThat(sent.path("variables").path("query").asText())
+                .as("the filter as a variable")
+                .isEqualTo("repo:o/r");
+        assertThat(sent.path("variables").path("after").asText()).as("the cursor").isEqualTo("C1");
+        assertThat(sent.path("query").asText())
+                .as("no title, body, label or value asked")
+                .doesNotContain("title", "body", "labels", "fieldValues");
+        assertThat(page.totalCount()).as("the count under the filter").isEqualTo(7);
+        var issue = page.items().get(0);
+        assertThat(issue)
+                .as("an archived issue's stamp")
+                .extracting(
+                        GitHubGraphQl.ItemStamp::id,
+                        GitHubGraphQl.ItemStamp::archived,
+                        GitHubGraphQl.ItemStamp::updatedAt,
+                        GitHubGraphQl.ItemStamp::issueId,
+                        GitHubGraphQl.ItemStamp::issueUpdatedAt)
+                .containsExactly(
+                        "PVTI_1",
+                        true,
+                        Instant.parse("2026-01-02T00:00:00Z"),
+                        "I_1",
+                        Instant.parse("2026-01-03T00:00:00Z"));
+        assertThat(issue.subIssues().totalCount())
+                .as("a cut list says so by its count")
+                .isEqualTo(2);
+        assertThat(issue.subIssues().nodes())
+                .extracting(GitHubGraphQl.IssueRef::id)
+                .containsExactly("I_9");
+        assertThat(issue.blockedBy().totalCount()).as("no blocker").isZero();
+        var draft = page.items().get(1);
+        assertThat(draft.issueId()).as("a draft has no issue").isNull();
+        assertThat(draft.issueUpdatedAt()).isNull();
+        assertThat(draft.subIssues()).isNull();
+        assertThat(draft.blockedBy()).isNull();
+        assertThat(draft.updatedAt()).isEqualTo(Instant.parse("2026-01-04T00:00:00Z"));
+        assertThat(page.items().subList(2, 4))
+                .as("a pull request, and an item whose content the token cannot see, have no issue")
+                .allSatisfy(stamp -> assertThat(stamp.issueId()).isNull());
+    }
+
+    // Prevents a stamp from naming an issue without its time or relations, or the reverse.
+    @Test
+    void anItemStampKeepsItsIssuesPartsTogether() {
+        var none =
+                new GitHubGraphQl.IssueRefs(List.of(), new GitHubGraphQl.PageInfo(false, null), 0);
+        Instant now = Instant.parse("2026-01-01T00:00:00Z");
+        assertThatExceptionOfType(IllegalArgumentException.class)
+                .as("an issue without its time")
+                .isThrownBy(
+                        () ->
+                                new GitHubGraphQl.ItemStamp(
+                                        "PVTI_1", false, now, "I_1", null, none, none));
+        assertThatExceptionOfType(IllegalArgumentException.class)
+                .as("relations without an issue")
+                .isThrownBy(
+                        () ->
+                                new GitHubGraphQl.ItemStamp(
+                                        "PVTI_1", false, now, null, null, none, null));
+        assertThat(
+                        new GitHubGraphQl.ItemStamp("PVTI_1", false, now, null, null, null, null)
+                                .issueId())
+                .as("an item without an issue")
+                .isNull();
+    }
+
+    // Prevents an item read without its time from passing as unchanged.
+    @Test
+    void anItemStampWithoutItsTimeFails() {
+        String body =
+                "{\"data\":{\"organization\":{\"projectV2\":{\"items\":{\"totalCount\":1,"
+                        + "\"nodes\":[{\"id\":\"PVTI_2\",\"isArchived\":false,"
+                        + "\"content\":{\"__typename\":\"DraftIssue\"}}],"
+                        + PAGE
+                        + "}}},"
+                        + COST
+                        + "}}";
+        assertThatExceptionOfType(GitHubException.class)
+                .isThrownBy(
+                        () ->
+                                graphQl(answering(body))
+                                        .projectItemStamps(TOKEN, "o", 1, null, 100, null))
+                .withMessageContaining("updatedAt");
+    }
+
     // Prevents a story from being known only by its label: a project's items read each issue's
     // type name, or null when the issue has none.
     @Test
