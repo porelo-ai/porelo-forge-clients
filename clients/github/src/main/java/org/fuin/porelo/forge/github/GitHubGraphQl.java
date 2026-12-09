@@ -116,6 +116,7 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
             java.util.regex.Pattern.compile("[0-9a-f]{40}|[0-9a-f]{64}");
 
     private final GitHubClient client;
+    private final int sideBySide;
 
     /** Creates a lenient GraphQL reader using the supplied API base and transport. */
     public GitHubGraphQl(URI base, HttpClient http) {
@@ -150,7 +151,30 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
     }
 
     private GitHubGraphQl(GitHubClient client) {
+        this(client, 1);
+    }
+
+    private GitHubGraphQl(GitHubClient client, int sideBySide) {
         this.client = client;
+        this.sideBySide = sideBySide;
+    }
+
+    /** At most this many of {@link #changeIssues}' requests are in flight at once. */
+    public static final int MAX_SIDE_BY_SIDE = 8;
+
+    /**
+     * Returns a copy whose {@link #changeIssues} sends up to this many requests at once, keeping
+     * every other setting; 1, the default, sends them one after the other. A request still waits
+     * for every earlier one that touches an issue, item or other node it touches, so changes of one
+     * issue keep their order.
+     *
+     * @param requests 1 to {@value #MAX_SIDE_BY_SIDE}
+     */
+    public GitHubGraphQl withRequestsSideBySide(int requests) {
+        if (requests < 1 || requests > MAX_SIDE_BY_SIDE)
+            throw new IllegalArgumentException(
+                    "Expected 1 to " + MAX_SIDE_BY_SIDE + " requests side by side");
+        return new GitHubGraphQl(client, requests);
     }
 
     /**
@@ -166,7 +190,7 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
     /** Returns a GraphQL client whose every request ends by the deadline. */
     @Override
     public GitHubGraphQl within(java.time.Instant deadline) {
-        return new GitHubGraphQl(client.within(deadline));
+        return new GitHubGraphQl(client.within(deadline), sideBySide);
     }
 
     /**
@@ -179,7 +203,7 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
      */
     @Override
     public GitHubGraphQl withMostAnswerBytes(int mostAnswerBytes) {
-        return new GitHubGraphQl(client.withMostAnswerBytes(mostAnswerBytes));
+        return new GitHubGraphQl(client.withMostAnswerBytes(mostAnswerBytes), sideBySide);
     }
 
     /**
@@ -189,7 +213,7 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
      * @param listener what is told of each answer, replacing any listener this client has
      */
     public GitHubGraphQl withListener(Consumer<Exchange> listener) {
-        return new GitHubGraphQl(client.withListener(listener));
+        return new GitHubGraphQl(client.withListener(listener), sideBySide);
     }
 
     /** Reads a page of threads; a null cursor requests the first page. */
@@ -775,38 +799,205 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
             if (target != null && !targets.add(target))
                 throw new IllegalArgumentException("Two changes of one target");
         }
-        List<Batch.Outcome<String>> outcomes = new java.util.ArrayList<>();
-        @Nullable RateLimit rateLimit = null;
-        @Nullable String stopped = null;
-        for (List<ItemChange> request : requests(sent)) {
-            Instant deadline = client.deadline();
-            if (stopped == null
-                    && deadline != null
-                    && Instant.now().plus(REQUEST_TIME).isAfter(deadline)) {
-                stopped = "Too little time left for another request";
+        List<List<ItemChange>> requests = requests(sent);
+        Sending sending = new Sending(token, projectId, requests);
+        if (sideBySide == 1 || requests.size() == 1) {
+            for (int index = 0; index < requests.size(); index++) sending.send(index);
+        } else {
+            sending.sideBySide(sideBySide);
+        }
+        return sending.batch();
+    }
+
+    /**
+     * One call's requests and what came of each: sent one after the other or side by side, each not
+     * sent once an earlier one stopped the call.
+     */
+    private final class Sending {
+        private final String token;
+        private final String projectId;
+        private final List<List<ItemChange>> requests;
+        private final List<@Nullable List<Batch.Outcome<String>>> outcomes;
+        private @Nullable RateLimit rateLimit;
+        private @Nullable String stopped;
+
+        Sending(String token, String projectId, List<List<ItemChange>> requests) {
+            this.token = token;
+            this.projectId = projectId;
+            this.requests = requests;
+            this.outcomes = new java.util.ArrayList<>();
+            for (int index = 0; index < requests.size(); index++) outcomes.add(null);
+        }
+
+        /** Sends one request unless the call stopped, and reads what came of it. */
+        void send(int index) {
+            List<ItemChange> request = requests.get(index);
+            String reason;
+            synchronized (this) {
+                Instant deadline = client.deadline();
+                if (stopped == null
+                        && deadline != null
+                        && Instant.now().plus(REQUEST_TIME).isAfter(deadline)) {
+                    stopped = "Too little time left for another request";
+                }
+                reason = stopped;
             }
-            if (stopped != null) {
-                for (int index = 0; index < request.size(); index++)
-                    outcomes.add(Batch.Outcome.notSent(stopped));
-                continue;
+            if (reason != null) {
+                set(index, notSent(request.size(), reason), null, null);
+                return;
             }
             try {
                 Batch<String> batch = changeItems(token, projectId, request);
-                outcomes.addAll(batch.outcomes());
-                if (batch.rateLimit() != null) rateLimit = batch.rateLimit();
-                if (batch.rateLimited()) stopped = "An earlier request met GitHub's rate limit";
+                set(
+                        index,
+                        batch.outcomes(),
+                        batch.rateLimit(),
+                        batch.rateLimited() ? "An earlier request met GitHub's rate limit" : null);
             } catch (GitHubException failure) {
-                if (failure.rateLimit() != null) rateLimit = failure.rateLimit();
                 String message = failure.getMessage() != null ? failure.getMessage() : "failed";
                 Batch.Kind kind = kind(failure);
-                for (int index = 0; index < request.size(); index++)
-                    outcomes.add(new Batch.Outcome<>(null, message, kind));
-                if (kind != Batch.Kind.REFUSED) stopped = "An earlier request did not complete";
+                List<Batch.Outcome<String>> failed = new java.util.ArrayList<>();
+                for (int part = 0; part < request.size(); part++)
+                    failed.add(new Batch.Outcome<>(null, message, kind));
+                String stop = null;
+                if (kind != Batch.Kind.REFUSED) stop = "An earlier request did not complete";
                 if (failure.kind() == FailureKind.CREDENTIAL_REFUSED)
-                    stopped = "GitHub refused the token";
+                    stop = "GitHub refused the token";
+                set(index, failed, failure.rateLimit(), stop);
             }
         }
-        return new Batch<>(outcomes, rateLimit, client.rateLimitDelay());
+
+        private synchronized void set(
+                int index,
+                List<Batch.Outcome<String>> outcome,
+                @Nullable RateLimit limit,
+                @Nullable String stop) {
+            outcomes.set(index, outcome);
+            if (limit != null) rateLimit = limit;
+            if (stop != null && stopped == null) stopped = stop;
+        }
+
+        /**
+         * Sends the requests side by side, at most so many at once, each after every earlier one
+         * that touches a node it touches. An interrupt stops the call: what is in flight reads as
+         * unknown, the rest as not sent.
+         */
+        void sideBySide(int most) {
+            List<java.util.Set<String>> touched = new java.util.ArrayList<>();
+            for (List<ItemChange> request : requests) touched.add(touched(request));
+            var permits = new java.util.concurrent.Semaphore(most);
+            List<java.util.concurrent.CompletableFuture<Void>> done = new java.util.ArrayList<>();
+            try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+                for (int index = 0; index < requests.size(); index++) {
+                    List<java.util.concurrent.CompletableFuture<Void>> before =
+                            new java.util.ArrayList<>();
+                    for (int earlier = 0; earlier < index; earlier++)
+                        if (!java.util.Collections.disjoint(
+                                touched.get(earlier), touched.get(index)))
+                            before.add(done.get(earlier));
+                    int at = index;
+                    done.add(
+                            java.util.concurrent.CompletableFuture.allOf(
+                                            before.toArray(
+                                                    java.util.concurrent.CompletableFuture[]::new))
+                                    .thenRunAsync(
+                                            () -> {
+                                                permits.acquireUninterruptibly();
+                                                try {
+                                                    send(at);
+                                                } finally {
+                                                    permits.release();
+                                                }
+                                            },
+                                            executor));
+                }
+                try {
+                    java.util.concurrent.CompletableFuture.allOf(
+                                    done.toArray(java.util.concurrent.CompletableFuture[]::new))
+                            .get();
+                } catch (InterruptedException interrupted) {
+                    synchronized (this) {
+                        if (stopped == null) stopped = "The call was interrupted";
+                    }
+                    executor.shutdownNow();
+                    Thread.currentThread().interrupt();
+                } catch (java.util.concurrent.ExecutionException failed) {
+                    throw new IllegalStateException(
+                            "A request failed outside GitHub's answer", failed.getCause());
+                }
+            }
+        }
+
+        synchronized Batch<String> batch() {
+            List<Batch.Outcome<String>> all = new java.util.ArrayList<>();
+            for (int index = 0; index < requests.size(); index++) {
+                List<Batch.Outcome<String>> outcome = outcomes.get(index);
+                // Only an interrupt leaves a request without an outcome: it was sent, or it was
+                // about to be, and whether GitHub saved it is not known.
+                all.addAll(
+                        outcome != null
+                                ? outcome
+                                : unknown(requests.get(index).size(), "The call was interrupted"));
+            }
+            return new Batch<>(all, rateLimit, client.rateLimitDelay());
+        }
+    }
+
+    private static List<Batch.Outcome<String>> notSent(int count, String reason) {
+        List<Batch.Outcome<String>> outcomes = new java.util.ArrayList<>();
+        for (int index = 0; index < count; index++) outcomes.add(Batch.Outcome.notSent(reason));
+        return outcomes;
+    }
+
+    private static List<Batch.Outcome<String>> unknown(int count, String reason) {
+        List<Batch.Outcome<String>> outcomes = new java.util.ArrayList<>();
+        for (int index = 0; index < count; index++)
+            outcomes.add(new Batch.Outcome<>(null, reason, Batch.Kind.UNKNOWN));
+        return outcomes;
+    }
+
+    /** Every node a request's changes name: two requests that share none may go side by side. */
+    static java.util.Set<String> touched(List<ItemChange> request) {
+        java.util.Set<String> nodes = new java.util.HashSet<>();
+        for (ItemChange change : request) {
+            switch (change) {
+                case ItemChange.Value value -> nodes.add(value.value().itemId());
+                case ItemChange.Text text -> nodes.add(text.issueId());
+                case ItemChange.AddBlocker add -> {
+                    nodes.add(add.issueId());
+                    nodes.add(add.blockerId());
+                }
+                case ItemChange.RemoveBlocker remove -> {
+                    nodes.add(remove.issueId());
+                    nodes.add(remove.blockerId());
+                }
+                case ItemChange.AddSub add -> {
+                    nodes.add(add.issueId());
+                    nodes.add(add.subId());
+                }
+                case ItemChange.RemoveSub remove -> {
+                    nodes.add(remove.issueId());
+                    nodes.add(remove.subId());
+                }
+                case ItemChange.Assignees assignees -> nodes.add(assignees.issueId());
+                case ItemChange.Labels labels -> nodes.add(labels.issueId());
+                case ItemChange.IssueType type -> nodes.add(type.issueId());
+                case ItemChange.SubOrder order -> {
+                    nodes.add(order.parentId());
+                    nodes.add(order.subId());
+                    if (order.afterId() != null) nodes.add(order.afterId());
+                    if (order.beforeId() != null) nodes.add(order.beforeId());
+                }
+                // A place on the board is relative to the others, so every move waits for the
+                // moves before it.
+                case ItemChange.Position position -> nodes.add("position");
+                case ItemChange.Close close -> nodes.add(close.issueId());
+                case ItemChange.Reopen reopen -> nodes.add(reopen.issueId());
+                case ItemChange.AddToBoard add -> nodes.add(add.contentId());
+                case ItemChange.Comment comment -> nodes.add(comment.subjectId());
+            }
+        }
+        return nodes;
     }
 
     /** GitHub cuts a request at about 10 s, so one is not started with less time than that. */

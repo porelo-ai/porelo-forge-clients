@@ -1,0 +1,2 @@
+title: GitHubGraphQl.withRequestsSideBySide(n) lets changeIssues send up to n requests at once, each after every earlier request that touches one of its issues, items or other nodes; a rate limit, an unknown outcome or a refused token still stops every request not yet sent.
+type: added
