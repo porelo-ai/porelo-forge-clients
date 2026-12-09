@@ -215,6 +215,7 @@ public final class FakeGitHub implements AutoCloseable {
             String kind = "unknown";
             Fault fault = null;
             Reply reply;
+            List<String> parts = List.of();
             try {
                 request = request(exchange);
                 Route route = null;
@@ -228,12 +229,14 @@ public final class FakeGitHub implements AutoCloseable {
                 }
                 fault = faults.take(kind);
                 if (fault == Fault.CUT) {
-                    answered(begun, record(begun, request, kind, 0, 0, "CUT"));
+                    answered(begun, record(begun, request, kind, 0, 0, "CUT", List.of()));
                     return;
                 }
                 board.lock().lock();
                 try {
-                    reply = answer(request, route, fault);
+                    WriteGraphQl.Ran ran = answer(request, kind, route, fault);
+                    reply = ran.reply();
+                    parts = ran.parts();
                 } finally {
                     board.lock().unlock();
                 }
@@ -256,7 +259,8 @@ public final class FakeGitHub implements AutoCloseable {
                             kind,
                             reply.status(),
                             reply.body().length,
-                            fault == null ? "none" : fault.name());
+                            fault == null ? "none" : fault.name(),
+                            parts);
             waitFor(charged);
             answered(begun, charged);
             send(exchange, reply);
@@ -297,12 +301,15 @@ public final class FakeGitHub implements AutoCloseable {
 
     /**
      * The answer to a request: a planned fault's, the primary rate limit's once the request's
-     * budget is spent, or the route's, each spending what GitHub would spend of it.
+     * budget is spent, or the route's, each spending what GitHub would spend of it; with the fields
+     * of the mutation's parts GitHub worked on, which the cost model charges and cuts.
      */
-    private Reply answer(Request request, @Nullable Route route, @Nullable Fault fault) {
+    private WriteGraphQl.Ran answer(
+            Request request, String kind, @Nullable Route route, @Nullable Fault fault) {
         RateBudget budget = board.budget();
         boolean graphQl = request.graphQl();
         Reply reply;
+        List<String> parts = List.of();
         if (fault != null) {
             // GitHub refuses or fails such a request without counting it.
             reply = faulted(fault, request, route);
@@ -310,11 +317,18 @@ public final class FakeGitHub implements AutoCloseable {
             // GitHub refuses a request past the limit without counting it.
             reply = limitReached(graphQl);
         } else {
-            reply = route == null ? unknown(request) : route.answer(request, board);
+            if (route instanceof WriteGraphQl write) {
+                WriteGraphQl.Ran ran =
+                        write.run(request, board, fields -> cost.partsBeforeCut(kind, fields));
+                reply = ran.reply();
+                parts = ran.parts();
+            } else {
+                reply = route == null ? unknown(request) : route.answer(request, board);
+            }
             boolean spent = route != null && route.spendsItself();
             if (!spent && reply.status() != 304) budget.spend(graphQl, 1);
         }
-        return limited(reply, graphQl);
+        return new WriteGraphQl.Ran(limited(reply, graphQl), parts);
     }
 
     /**
@@ -411,8 +425,7 @@ public final class FakeGitHub implements AutoCloseable {
                 // A write cut at GitHub's limit has applied part of itself: the first part here.
                 Request first = route == null ? null : firstPartOnly(request);
                 if (route != null && first != null) route.answer(first, board);
-                message.put("message", "Server Error");
-                yield Reply.json(502, message);
+                yield badGateway();
             }
             case CUT -> throw new IllegalStateException("A cut has no answer");
         };
@@ -438,6 +451,13 @@ public final class FakeGitHub implements AutoCloseable {
                 request.variables());
     }
 
+    /** GitHub's 502 at its cut, whose body says nothing of the parts it applied. */
+    static Reply badGateway() {
+        ObjectNode message = JSON.createObjectNode();
+        message.put("message", "Server Error");
+        return Reply.json(502, message);
+    }
+
     private static Reply unknown(Request request) {
         ObjectNode message = JSON.createObjectNode();
         message.put(
@@ -455,8 +475,14 @@ public final class FakeGitHub implements AutoCloseable {
      * clear is charged but not recorded.
      */
     private synchronized Duration record(
-            Begun begun, Request request, String kind, int status, long bytes, String fault) {
-        Duration charged = cost.charge(kind, bytes);
+            Begun begun,
+            Request request,
+            String kind,
+            int status,
+            long bytes,
+            String fault,
+            List<String> parts) {
+        Duration charged = cost.charge(kind, parts, bytes);
         Duration start = begun.start();
         if (begun.epoch() != epoch) return charged;
         served.add(

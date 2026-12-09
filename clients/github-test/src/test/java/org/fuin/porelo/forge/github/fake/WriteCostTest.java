@@ -1,0 +1,214 @@
+package org.fuin.porelo.forge.github.fake;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.net.http.HttpClient;
+import java.net.http.HttpResponse;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import org.fuin.porelo.forge.github.Batch;
+import org.fuin.porelo.forge.github.GitHubGraphQl;
+import org.fuin.porelo.forge.github.GitHubGraphQl.FieldValue;
+import org.fuin.porelo.forge.github.GitHubGraphQl.ItemChange;
+import org.fuin.porelo.forge.github.Strictness;
+import org.junit.jupiter.api.Test;
+
+/**
+ * What a write costs: each part of a mutation charged as GitHub takes it, and a request past
+ * GitHub's cut answered 502 with only the parts before the cut applied.
+ */
+class WriteCostTest {
+    private static final String TOKEN = "synthetic-access-token";
+    private static final Instant T0 = Instant.parse("2026-01-01T00:00:00Z");
+    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final int ON_BOARD = 8;
+    private static final int OFF_BOARD = 25;
+
+    private final Board board = new Board("fake-org", 1, Clock.fixed(T0, ZoneOffset.UTC));
+    private final List<Board.Issue> onBoard = new ArrayList<>();
+    private final List<Board.Issue> offBoard = new ArrayList<>();
+    private final List<Board.Item> items = new ArrayList<>();
+    private final Board.Field note;
+
+    // A board of one repository, eight issues on the board and 25 off it, and a text field;
+    // built by hand, not generated.
+    WriteCostTest() {
+        long repoId = board.next();
+        Board.Repo repo = new Board.Repo(Board.nodeId("R", repoId), repoId, "fake-org", "alpha");
+        board.repos.put(repo.fullName(), repo);
+        long fieldId = board.next();
+        note = new Board.Field(Board.nodeId("PVTF", fieldId), fieldId, "Note", "TEXT");
+        board.fields.add(note);
+        for (int index = 0; index < ON_BOARD + OFF_BOARD; index++) {
+            long id = board.next();
+            Board.Issue issue =
+                    new Board.Issue(
+                            Board.nodeId("I", id),
+                            id,
+                            ++repo.lastNumber,
+                            repo,
+                            "Issue " + index,
+                            "",
+                            T0);
+            board.issues.put(issue.id, issue);
+            if (index < ON_BOARD) {
+                onBoard.add(issue);
+                long itemId = board.next();
+                Board.Item item =
+                        new Board.Item(Board.nodeId("PVTI", itemId), itemId, issue.id, T0);
+                board.items.add(item);
+                items.add(item);
+            } else {
+                offBoard.add(issue);
+            }
+        }
+    }
+
+    private static GitHubGraphQl client(FakeGitHub github) {
+        HttpClient http =
+                HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
+        return new GitHubGraphQl(github.base(), http, Strictness.STRICT);
+    }
+
+    private List<ItemChange> addFive() {
+        List<ItemChange> changes = new ArrayList<>();
+        for (int index = 0; index < 5; index++)
+            changes.add(new ItemChange.AddToBoard(offBoard.get(index).id));
+        return changes;
+    }
+
+    private boolean onTheBoard(Board.Issue issue) {
+        return board.items.stream().anyMatch(item -> issue.id.equals(item.contentId));
+    }
+
+    /** Closes the first {@code count} issues off the board in one mutation, as the client does. */
+    private HttpResponse<String> closeInOne(FakeGitHub github, int count) throws Exception {
+        StringBuilder declared = new StringBuilder();
+        StringBuilder parts = new StringBuilder();
+        ObjectNode variables = JSON.createObjectNode();
+        for (int index = 0; index < count; index++) {
+            declared.append(index == 0 ? "" : ", ").append("$v" + index + ": CloseIssueInput!");
+            parts.append(" a" + index + ": closeIssue(input: $v" + index + ") { issue { id } }");
+            variables
+                    .putObject("v" + index)
+                    .put("issueId", offBoard.get(index).id)
+                    .put("stateReason", "COMPLETED");
+        }
+        ObjectNode envelope = JSON.createObjectNode();
+        envelope.put("query", "mutation CloseIssues(" + declared + ") {" + parts + " }");
+        envelope.set("variables", variables);
+        return Raw.send(github, "POST", "graphql", envelope.toString());
+    }
+
+    // Prevents a write of many parts from being charged one flat latency, so a caller's write
+    // times read far shorter than GitHub's.
+    @Test
+    void aWriteIsChargedByItsParts() throws Exception {
+        try (var github = FakeGitHub.start(board, CostModel.measured())) {
+            Batch<String> added = client(github).changeIssues(TOKEN, board.projectId(), addFive());
+
+            assertThat(added.complete()).isTrue();
+            assertThat(github.served()).singleElement().extracting(Served::status).isEqualTo(200);
+            assertThat(github.charged())
+                    .as("5 items added took GitHub 4.6 to 5.3 s, as measured")
+                    .isBetween(Duration.ofMillis(4600), Duration.ofMillis(5300));
+
+            github.clearServed();
+            List<ItemChange> values = new ArrayList<>();
+            for (Board.Item item : items)
+                values.add(new ItemChange.Value(FieldValue.text(item.id, note.id, "echo marker")));
+            Batch<String> set = client(github).changeIssues(TOKEN, board.projectId(), values);
+
+            assertThat(set.complete()).isTrue();
+            assertThat(github.served()).hasSize(1);
+            assertThat(github.charged())
+                    .as("8 values took GitHub 4.6 s, as measured")
+                    .isBetween(Duration.ofMillis(4400), Duration.ofMillis(5000));
+        }
+    }
+
+    // Prevents a write past GitHub's cut from passing whole, or from applying none of its parts,
+    // so a caller never meets the 502 and the read back it needs.
+    @Test
+    void aWritePastTheCutAnswers502WithThePartsBeforeIt() throws Exception {
+        CostModel measured = CostModel.measured();
+        // Heavier parts than measured, since the client splits its requests well short of the
+        // cut: 5 parts of 2.5 s pass it after the third.
+        CostModel slow =
+                new CostModel(
+                        measured.latencies(),
+                        measured.otherLatency(),
+                        measured.bytesPerSecond(),
+                        0,
+                        Map.of("addProjectV2ItemById", Duration.ofMillis(2500)),
+                        measured.cut());
+        try (var github = FakeGitHub.start(board, slow)) {
+            Batch<String> batch = client(github).changeIssues(TOKEN, board.projectId(), addFive());
+
+            assertThat(batch.outcomes())
+                    .extracting(Batch.Outcome::kind)
+                    .as("a 502 leaves the client unsure which parts landed")
+                    .containsOnly(Batch.Kind.UNKNOWN)
+                    .hasSize(5);
+            assertThat(offBoard.subList(0, 5))
+                    .extracting(this::onTheBoard)
+                    .as("the parts before the cut were applied, the rest not")
+                    .containsExactly(true, true, true, false, false);
+            assertThat(github.served())
+                    .singleElement()
+                    .satisfies(
+                            served -> {
+                                assertThat(served.status()).isEqualTo(502);
+                                assertThat(served.fault()).isEqualTo("none");
+                                assertThat(served.charged())
+                                        .as("GitHub answers at its cut")
+                                        .isEqualTo(Duration.ofSeconds(10));
+                            });
+        }
+    }
+
+    // Prevents the measured model from passing a write GitHub always cut: 25 closes answered 502,
+    // while 10 took up to 10 s.
+    @Test
+    void twentyFiveClosesPassTheMeasuredCut() throws Exception {
+        try (var github = FakeGitHub.start(board, CostModel.measured())) {
+            HttpResponse<String> answer = closeInOne(github, 25);
+
+            assertThat(answer.statusCode()).isEqualTo(502);
+            assertThat(offBoard)
+                    .extracting(issue -> issue.open)
+                    .as("the closes that ended before the cut")
+                    .containsExactlyElementsOf(
+                            java.util.stream.IntStream.range(0, OFF_BOARD)
+                                    .mapToObj(index -> index >= 10)
+                                    .toList());
+
+            github.clearServed();
+            assertThat(closeInOne(github, 10).statusCode()).isEqualTo(200);
+            assertThat(github.charged())
+                    .as("10 closes took GitHub up to 10 s, as measured")
+                    .isLessThan(Duration.ofSeconds(10));
+        }
+    }
+
+    // Prevents a test's zero or plain cost model from charging parts or cutting a write.
+    @Test
+    void aZeroCostModelChargesNothingAndCutsNothing() throws Exception {
+        CostModel zero = new CostModel(Map.of(), Duration.ZERO, Long.MAX_VALUE / 2, 0);
+        try (var github = FakeGitHub.start(board, zero)) {
+            Batch<String> added = client(github).changeIssues(TOKEN, board.projectId(), addFive());
+
+            assertThat(added.complete()).isTrue();
+            assertThat(closeInOne(github, 25).statusCode()).isEqualTo(200);
+            assertThat(offBoard).extracting(issue -> issue.open).containsOnly(false);
+            assertThat(github.charged()).isEqualTo(Duration.ZERO);
+        }
+    }
+}

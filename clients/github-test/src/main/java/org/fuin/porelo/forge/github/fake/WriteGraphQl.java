@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.ToIntFunction;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.fuin.porelo.forge.github.fake.BoardWrites.Refused;
@@ -156,13 +157,29 @@ final class WriteGraphQl implements Route {
 
     @Override
     public Reply answer(Request request, Board board) {
+        return run(request, board, List::size).reply();
+    }
+
+    /**
+     * What a mutation ran: its answer, and the fields of the parts GitHub worked on, in order, none
+     * when it refused the request whole.
+     */
+    record Ran(Reply reply, List<String> parts) {}
+
+    /**
+     * Answers a mutation, applying only as many of its parts as {@code fit} gives for their fields:
+     * when that is fewer than all, GitHub reached its cut while it worked, so those parts stand and
+     * the answer is its 502. A request refused whole is refused before any cut, as GitHub checks it
+     * first.
+     */
+    Ran run(Request request, Board board, ToIntFunction<List<String>> fit) {
         Document document =
                 Objects.requireNonNull(parse(Objects.requireNonNull(request.document())));
         ArrayNode errors = JSON.createArrayNode();
         String refusal = document.refusal();
         if (refusal != null) {
             errors.addObject().put("message", refusal);
-            return refused(errors);
+            return new Ran(refused(errors), List.of());
         }
         JsonNode sent = request.variables();
         JsonNode variables = sent == null ? JSON.createObjectNode() : sent;
@@ -211,7 +228,19 @@ final class WriteGraphQl implements Route {
                 location.put("column", definition.column());
             }
         }
-        if (!errors.isEmpty()) return refused(errors);
+        if (!errors.isEmpty()) return new Ran(refused(errors), List.of());
+        List<String> fields = document.parts().stream().map(Part::field).toList();
+        int fitting = fit.applyAsInt(fields);
+        if (fitting < writes.size()) {
+            for (Write write : writes.subList(0, Math.max(0, fitting))) {
+                try {
+                    write.apply(board);
+                } catch (Refused refused) {
+                    // A 502 answers no part, so a part refused before the cut leaves no trace.
+                }
+            }
+            return new Ran(FakeGitHub.badGateway(), fields);
+        }
         ObjectNode envelope = JSON.createObjectNode();
         ObjectNode data = envelope.putObject("data");
         for (int index = 0; index < writes.size(); index++) {
@@ -234,7 +263,7 @@ final class WriteGraphQl implements Route {
             }
         }
         if (!errors.isEmpty()) envelope.set("errors", errors);
-        return Reply.json(200, envelope);
+        return new Ran(Reply.json(200, envelope), fields);
     }
 
     private static Reply refused(ArrayNode errors) {

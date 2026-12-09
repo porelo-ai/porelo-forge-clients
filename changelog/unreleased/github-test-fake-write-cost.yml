@@ -1,0 +1,2 @@
+title: The fake GitHub's measured cost model charges a mutation by its parts, from the client's measured times, and answers 502 once they reach GitHub's cut at 10 s, with only the parts before the cut applied.
+type: changed
