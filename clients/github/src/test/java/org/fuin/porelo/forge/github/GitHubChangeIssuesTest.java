@@ -296,12 +296,24 @@ class GitHubChangeIssuesTest {
     // what the others saved: its parts read as unknown, and the call stops like after one.
     @Test
     void aFailureOutsideTheAnswerSideBySideKeepsWhatTheOthersSaved() {
+        // The failing request waits until the one beside it is on the wire, so that one is sent
+        // whatever the threads' order; a request not yet sent when the call stops is rightly not.
+        var besideSent = new java.util.concurrent.CountDownLatch(1);
         var http =
                 new ReplayHttpClient()
                         .otherwise(
                                 request -> {
-                                    if (GitHubRecordingTest.requestBody(request).contains("PVTI_0"))
+                                    if (GitHubRecordingTest.requestBody(request)
+                                            .contains("PVTI_0")) {
+                                        try {
+                                            besideSent.await(
+                                                    5, java.util.concurrent.TimeUnit.SECONDS);
+                                        } catch (InterruptedException interrupted) {
+                                            Thread.currentThread().interrupt();
+                                        }
                                         throw new IllegalStateException("transport broke");
+                                    }
+                                    besideSent.countDown();
                                     return new ReplayHttpClient.Answer(
                                             200, Map.of(), savedValues(8, 8));
                                 });
