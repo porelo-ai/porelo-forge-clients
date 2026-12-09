@@ -58,6 +58,7 @@ final class Control {
             case "GET /charged" -> {
                 ObjectNode charged = JSON.createObjectNode();
                 charged.put("chargedMillis", fake.charged().toMillis());
+                charged.put("elapsedMillis", fake.elapsed().toMillis());
                 yield Reply.json(200, charged);
             }
             case "POST /faults" -> {
@@ -111,6 +112,8 @@ final class Control {
             node.put("bytes", one.bytes());
             node.put("chargedMillis", one.charged().toMillis());
             node.put("fault", one.fault());
+            node.put("startMillis", one.start().toMillis());
+            node.put("endMillis", one.end().toMillis());
         }
         return Reply.json(200, all);
     }

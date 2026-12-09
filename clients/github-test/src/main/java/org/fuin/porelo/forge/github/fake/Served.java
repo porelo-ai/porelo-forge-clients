@@ -13,6 +13,9 @@ import java.util.Objects;
  * @param bytes the answer body's bytes
  * @param charged the time the cost model charged for it
  * @param fault the fault the fault plan applied to it, or {@code none}
+ * @param start when GitHub would have begun it, as charged, from the record's start: the latest end
+ *     of the answers already sent when it arrived
+ * @param end when GitHub would have answered it, its start plus its charge
  */
 public record Served(
         String method,
@@ -21,7 +24,9 @@ public record Served(
         int status,
         long bytes,
         Duration charged,
-        String fault) {
+        String fault,
+        Duration start,
+        Duration end) {
     /** Requires every part. */
     public Served {
         Objects.requireNonNull(method, "method");

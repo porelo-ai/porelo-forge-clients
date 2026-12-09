@@ -55,6 +55,8 @@ class ControlTest {
             assertThat(one.get("bytes").asLong()).isPositive();
             assertThat(one.get("chargedMillis").asLong()).isPositive();
             assertThat(one.get("fault").asText()).isEqualTo("none");
+            assertThat(one.get("startMillis").asLong()).isZero();
+            assertThat(one.get("endMillis").asLong()).isEqualTo(one.get("chargedMillis").asLong());
             assertThat(github.served()).as("control requests are never recorded").hasSize(1);
         }
     }
@@ -70,6 +72,10 @@ class ControlTest {
             assertThat(json(get(github, "_fake/charged")).get("chargedMillis").asLong())
                     .isEqualTo(github.charged().toMillis())
                     .isPositive();
+            assertThat(json(get(github, "_fake/charged")).get("elapsedMillis").asLong())
+                    .as("two requests one after the other: the chain is their sum")
+                    .isEqualTo(github.elapsed().toMillis())
+                    .isEqualTo(github.charged().toMillis());
 
             assertThat(post(github, "_fake/served/clear", "").statusCode()).isEqualTo(200);
             assertThat(json(get(github, "_fake/served"))).isEmpty();

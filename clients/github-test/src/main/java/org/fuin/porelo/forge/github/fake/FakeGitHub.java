@@ -51,6 +51,7 @@ public final class FakeGitHub implements AutoCloseable {
     private final HttpServer server;
     private final ExecutorService executor;
     private final Control control;
+    private Duration frontier = Duration.ZERO;
     private int restRemaining = 5000;
     private int graphQlRemaining = 5000;
 
@@ -131,6 +132,7 @@ public final class FakeGitHub implements AutoCloseable {
     /** Empties the record, so a test case counts only its own requests. */
     public synchronized void clearServed() {
         served.clear();
+        frontier = Duration.ZERO;
     }
 
     /** The time charged for every request answered so far. */
@@ -140,6 +142,32 @@ public final class FakeGitHub implements AutoCloseable {
         return total;
     }
 
+    /**
+     * The time a program waiting on these requests would have waited: from the first request's
+     * start to the last answer's end, as charged, where requests sent at once run side by side.
+     */
+    public synchronized Duration elapsed() {
+        if (served.isEmpty()) return Duration.ZERO;
+        Duration first = served.getFirst().start();
+        Duration last = Duration.ZERO;
+        for (Served one : served) {
+            if (one.start().compareTo(first) < 0) first = one.start();
+            if (one.end().compareTo(last) > 0) last = one.end();
+        }
+        return last.minus(first);
+    }
+
+    // The charged time at which the latest answer already sent ended. A request that arrives
+    // starts there: it may have waited for any answer sent before it, and for none still open,
+    // so requests sent at once share a start and a chain adds up.
+    private synchronized Duration frontier() {
+        return frontier;
+    }
+
+    private synchronized void answered(Duration end) {
+        if (end.compareTo(frontier) > 0) frontier = end;
+    }
+
     @Override
     public void close() {
         server.stop(0);
@@ -147,6 +175,7 @@ public final class FakeGitHub implements AutoCloseable {
     }
 
     private void handle(HttpExchange exchange) throws IOException {
+        Duration start = frontier();
         try (exchange) {
             // The control endpoint is the fake's own, never GitHub's: not recorded, charged or
             // faulted.
@@ -164,12 +193,14 @@ public final class FakeGitHub implements AutoCloseable {
             } catch (Unreadable unreadable) {
                 Duration charged =
                         record(
+                                start,
                                 unreadable.request,
                                 "malformed",
                                 unreadable.reply.status(),
                                 unreadable.reply.body().length,
                                 "none");
                 waitFor(charged);
+                answered(start.plus(charged));
                 send(exchange, unreadable.reply, unreadable.request);
                 return;
             }
@@ -188,7 +219,7 @@ public final class FakeGitHub implements AutoCloseable {
                 }
                 fault = faults.take(kind);
                 if (fault == Fault.CUT) {
-                    record(request, kind, 0, 0, "CUT");
+                    answered(start.plus(record(start, request, kind, 0, 0, "CUT")));
                     return;
                 }
                 board.lock().lock();
@@ -204,12 +235,14 @@ public final class FakeGitHub implements AutoCloseable {
             }
             Duration charged =
                     record(
+                            start,
                             request,
                             kind,
                             reply.status(),
                             reply.body().length,
                             fault == null ? "none" : fault.name());
             waitFor(charged);
+            answered(start.plus(charged));
             send(exchange, reply, request);
         }
     }
@@ -309,10 +342,19 @@ public final class FakeGitHub implements AutoCloseable {
     }
 
     private synchronized Duration record(
-            Request request, String kind, int status, long bytes, String fault) {
+            Duration start, Request request, String kind, int status, long bytes, String fault) {
         Duration charged = cost.charge(kind, bytes);
         served.add(
-                new Served(request.method(), request.path(), kind, status, bytes, charged, fault));
+                new Served(
+                        request.method(),
+                        request.path(),
+                        kind,
+                        status,
+                        bytes,
+                        charged,
+                        fault,
+                        start,
+                        start.plus(charged)));
         if (status != 304) {
             if (request.graphQl()) graphQlRemaining = Math.max(0, graphQlRemaining - 1);
             else restRemaining = Math.max(0, restRemaining - 1);

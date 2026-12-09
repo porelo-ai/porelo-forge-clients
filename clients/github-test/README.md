@@ -21,6 +21,12 @@ try (var github = FakeGitHub.start(board, CostModel.measured())) {
 - **Time:** `CostModel` charges each answer a latency by its kind, plus its bytes at a bandwidth. `measured()` holds
   the times measured against github.com. The fake does not wait unless `waiting(factor)` asks it to, so a run over a
   board of real size takes seconds while its charged time says what GitHub would have taken.
+- **Elapsed time:** `charged()` sums every request; `elapsed()` is what a program would have waited, the longest
+  chain. Each request starts, as charged, where the latest answer already sent when it arrived ended, and ends its
+  charge later; `Served.start()` and `end()` hold both. Requests sent at once share a start and overlap, a request sent
+  after an answer follows it. Requests sent at once are seen as such only while none of them has been answered when
+  the next arrives: with `waiting(factor)` above zero (0.05 is enough) they are; at zero the fake answers so fast that
+  a later one of them may count as following, so `elapsed()` errs on the long side, never the short.
 - **Faults:** `faults().next(count, kindPrefix, fault)` answers the next requests of a kind with a primary or
   secondary rate limit, GraphQL's `RATE_LIMITED`, GraphQL's end of a query for its resources (`RESOURCE_LIMITS`), a
   502 that has applied a write's first part, or a cut connection. The JDK's client sends a cut GET once more on its
@@ -58,9 +64,9 @@ charged or faulted. A malformed one answers 400 with a `message`, an unknown one
 
 | Request | Does |
 |---|---|
-| `GET /_fake/served` | the record: a list of `{method, path, kind, status, bytes, chargedMillis, fault}` |
+| `GET /_fake/served` | the record: a list of `{method, path, kind, status, bytes, chargedMillis, fault, startMillis, endMillis}` |
 | `POST /_fake/served/clear` | empties the record |
-| `GET /_fake/charged` | `{chargedMillis}`, the time charged for the record |
+| `GET /_fake/charged` | `{chargedMillis, elapsedMillis}`: the time charged for the record, and its longest chain |
 | `POST /_fake/faults` with `{count, kindPrefix, fault}` | plans a fault, a `Fault` by name, as `faults().next(...)` does |
 | `POST /_fake/faults/clear` | drops every planned fault |
 | `POST /_fake/edits` with a list of edits | applies them in order, answering `{applied, opened}` with the new issues |
