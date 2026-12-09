@@ -30,6 +30,13 @@ public final class Board {
     final long projectDatabaseId;
     String projectTitle;
     Instant projectUpdatedAt;
+
+    /**
+     * When the board was made, which its repositories carry as their own times: on GitHub a
+     * repository's times follow its pushes and edits, not the project's.
+     */
+    final Instant createdAt;
+
     final List<Field> fields = new ArrayList<>();
     final Map<String, Repo> repos = new LinkedHashMap<>();
     final Map<String, Issue> issues = new LinkedHashMap<>();
@@ -40,6 +47,7 @@ public final class Board {
         this.org = Objects.requireNonNull(org, "org");
         this.projectNumber = projectNumber;
         this.clock = Objects.requireNonNull(clock, "clock");
+        this.createdAt = clock.instant();
         this.projectId = nodeId("PVT", 1);
         this.projectDatabaseId = 1;
         this.projectTitle = "Board";

@@ -308,7 +308,7 @@ final class RestShapes {
             {"deployments_url", "/deployments"}
         };
         for (String[] link : links) node.put(link[0], url + link[1]);
-        String at = BoardView.time(view.board.projectUpdatedAt);
+        String at = BoardView.time(view.board.createdAt);
         node.put("created_at", at);
         node.put("updated_at", at);
         node.put("pushed_at", at);

@@ -440,6 +440,8 @@ class ReadRoutesTest {
         ProjectItemSummary changed =
                 pages.get(1).stream().filter(s -> s.issue() != null).findFirst().orElseThrow();
         Board.Issue issue = board.issues.get(item(changed.id()).contentId);
+        // Later than the reads, so the project's own time moves with the change, as on GitHub.
+        Edits.advance(board, java.time.Duration.ofMinutes(1));
         Edits.title(
                 board, ORG + "/" + issue.repo.name + "#" + issue.number, "echo marker retitled");
 
