@@ -1,0 +1,466 @@
+package org.fuin.porelo.forge.github.fake;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.net.http.HttpClient;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Objects;
+import org.fuin.porelo.forge.github.Conditional;
+import org.fuin.porelo.forge.github.CursorPage;
+import org.fuin.porelo.forge.github.GitHubClient;
+import org.fuin.porelo.forge.github.GitHubGraphQl;
+import org.fuin.porelo.forge.github.GitHubGraphQl.IssueNumber;
+import org.fuin.porelo.forge.github.GitHubGraphQl.IssueOnBoard;
+import org.fuin.porelo.forge.github.GitHubGraphQl.IssueRef;
+import org.fuin.porelo.forge.github.GitHubGraphQl.ItemLimits;
+import org.fuin.porelo.forge.github.GitHubGraphQl.ItemStamp;
+import org.fuin.porelo.forge.github.GitHubGraphQl.ItemValue;
+import org.fuin.porelo.forge.github.GitHubGraphQl.ListPage;
+import org.fuin.porelo.forge.github.GitHubGraphQl.ProjectItem;
+import org.fuin.porelo.forge.github.GitHubGraphQl.ProjectItems;
+import org.fuin.porelo.forge.github.Page;
+import org.fuin.porelo.forge.github.ProjectItemSummary;
+import org.fuin.porelo.forge.github.Strictness;
+import org.fuin.porelo.forge.github.model.Issue;
+import org.fuin.porelo.forge.github.model.Label;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Every read of the board path, through the real client in its strict mode against the fake: each
+ * answer must parse as GitHub's does and hold what the board holds.
+ */
+class ReadRoutesTest {
+    private static final String TOKEN = "synthetic-access-token";
+    private static final String ORG = "fake-org";
+    private static final int PROJECT = 3;
+    private static final Instant NOW = Instant.parse("2026-06-01T12:00:00Z");
+
+    private FakeGitHub github;
+    private Board board;
+    private GitHubGraphQl graphQl;
+    private GitHubClient rest;
+
+    @BeforeEach
+    void start() throws Exception {
+        board =
+                BoardGenerator.generate(
+                        ORG, PROJECT, BoardShape.small(), 11, Clock.fixed(NOW, ZoneOffset.UTC));
+        github = FakeGitHub.start(board, CostModel.measured());
+        HttpClient http =
+                HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
+        graphQl = new GitHubGraphQl(github.base(), http, Strictness.STRICT);
+        rest = new GitHubClient(github.base(), http, Strictness.STRICT);
+    }
+
+    @AfterEach
+    void stop() {
+        github.close();
+    }
+
+    // Prevents a reader of the board from missing, repeating or reordering items across pages, or
+    // from reading an issue other than the one on the board.
+    @Test
+    void everyPageOfItemsTogetherIsTheBoardInOrder() {
+        List<ProjectItem> read = new ArrayList<>();
+        String after = null;
+        int pages = 0;
+        do {
+            ProjectItems page = graphQl.projectItems(TOKEN, ORG, PROJECT, after, 7);
+            assertThat(page.totalCount()).as("the total counts the whole board").isEqualTo(50);
+            read.addAll(page.items());
+            after = page.pageInfo().hasNextPage() ? page.pageInfo().endCursor() : null;
+            pages++;
+        } while (after != null);
+
+        assertThat(pages).isEqualTo(8);
+        assertThat(read).extracting(ProjectItem::id).containsExactlyElementsOf(itemIds());
+        for (ProjectItem item : read) {
+            Board.Item onBoard = item(item.id());
+            assertThat(item.valueCount()).isEqualTo(onBoard.values.size());
+            if (onBoard.contentId == null) {
+                assertThat(item.issue()).as("a draft has no issue").isNull();
+                continue;
+            }
+            Board.Issue issue = board.issues.get(onBoard.contentId);
+            assertThat(item.issue()).isNotNull();
+            assertThat(item.issue().id()).isEqualTo(issue.id);
+            assertThat(item.issue().number()).isEqualTo(issue.number);
+            assertThat(item.issue().title()).isEqualTo(issue.title);
+            assertThat(item.issue().repository()).isEqualTo(issue.repo.fullName());
+            assertThat(item.issue().state()).isEqualTo(issue.open ? "OPEN" : "CLOSED");
+            assertThat(item.issue().subIssues().totalCount()).isEqualTo(issue.subIssues.size());
+            assertThat(item.issue().blockedBy().nodes())
+                    .extracting(IssueRef::id)
+                    .containsExactlyElementsOf(issue.blockedBy);
+        }
+        assertThat(github.served()).extracting(Served::kind).containsOnly("GraphQL ProjectItems");
+    }
+
+    // Prevents a filtered read from selecting items the filter leaves out, or counting the whole
+    // board, and an unknown filter from answering anything, as GitHub answers it nothing.
+    @Test
+    void aFilterSelectsItsItemsAndAnUnknownOneNone() {
+        Board.Repo repo = board.repos.get(ORG + "/repo-02");
+        List<String> ofRepo =
+                board.items.stream()
+                        .filter(
+                                item ->
+                                        item.contentId != null
+                                                && board.issues.get(item.contentId).repo == repo)
+                        .map(item -> item.id)
+                        .toList();
+        ProjectItems byRepo =
+                graphQl.projectItems(TOKEN, ORG, PROJECT, null, 100, "repo:FAKE-ORG/Repo-02");
+        assertThat(ofRepo).as("the board has items of the repository").isNotEmpty();
+        assertThat(byRepo.items()).extracting(ProjectItem::id).containsExactlyElementsOf(ofRepo);
+        assertThat(byRepo.totalCount()).isEqualTo(ofRepo.size());
+
+        LocalDate day = LocalDate.of(2026, 3, 1);
+        BoardView view = new BoardView(board);
+        List<String> since =
+                board.items.stream()
+                        .filter(
+                                item ->
+                                        !LocalDate.ofInstant(view.changed(item), ZoneOffset.UTC)
+                                                .isBefore(day))
+                        .map(item -> item.id)
+                        .toList();
+        ProjectItems updated =
+                graphQl.projectItems(TOKEN, ORG, PROJECT, null, 100, "updated:>=2026-03-01");
+        assertThat(since).as("the day splits the board").isNotEmpty().hasSizeLessThan(50);
+        assertThat(updated.items()).extracting(ProjectItem::id).containsExactlyElementsOf(since);
+
+        ProjectItems unknown =
+                graphQl.projectItems(TOKEN, ORG, PROJECT, null, 100, "nosuchfield:x");
+        assertThat(unknown.items()).isEmpty();
+        assertThat(unknown.totalCount()).isZero();
+        assertThat(unknown.pageInfo().hasNextPage()).isFalse();
+    }
+
+    // Prevents a change check from missing a change: every stamp must carry its item's and issue's
+    // times and the issue's counted relations.
+    @Test
+    void stampsMatchTheBoard() {
+        List<ItemStamp> stamps = new ArrayList<>();
+        String after = null;
+        do {
+            var page = graphQl.projectItemStamps(TOKEN, ORG, PROJECT, after, 20, null);
+            stamps.addAll(page.items());
+            after = page.pageInfo().hasNextPage() ? page.pageInfo().endCursor() : null;
+        } while (after != null);
+
+        assertThat(stamps).extracting(ItemStamp::id).containsExactlyElementsOf(itemIds());
+        for (ItemStamp stamp : stamps) {
+            Board.Item item = item(stamp.id());
+            assertThat(stamp.updatedAt()).isEqualTo(item.updatedAt);
+            assertThat(stamp.issueId()).isEqualTo(item.contentId);
+            if (item.contentId == null) continue;
+            Board.Issue issue = board.issues.get(item.contentId);
+            assertThat(stamp.issueUpdatedAt()).isEqualTo(issue.updatedAt);
+            assertThat(stamp.subIssues().nodes())
+                    .extracting(IssueRef::id)
+                    .containsExactlyElementsOf(issue.subIssues);
+        }
+    }
+
+    // Prevents a read by number from answering another issue, losing its parent or its item, or
+    // failing on an unknown number or repository, which GitHub answers as null in its place.
+    @Test
+    void issuesAreFoundByNumberWithTheirParents() {
+        Board.Issue child =
+                board.issues.values().stream()
+                        .filter(issue -> issue.parentId != null && onBoard(issue))
+                        .findFirst()
+                        .orElseThrow();
+        Board.Issue parent = board.issues.get(child.parentId);
+        var read =
+                graphQl.issueBoardByNumber(
+                        TOKEN,
+                        List.of(
+                                number(child),
+                                new IssueNumber(ORG, child.repo.name, 99_999),
+                                number(parent),
+                                new IssueNumber(ORG, "no-such-repo", 1)),
+                        board.projectId());
+
+        IssueOnBoard found = read.issues().get(0);
+        assertThat(found).isNotNull();
+        assertThat(found.issue().id()).isEqualTo(child.id);
+        assertThat(found.issue().parent()).isNotNull();
+        assertThat(found.issue().parent().id()).isEqualTo(parent.id);
+        assertThat(found.itemId()).isEqualTo(board.itemOf(child.id).id);
+        assertThat(found.values()).hasSize(board.itemOf(child.id).values.size());
+        assertThat(read.issues().get(1)).as("an unknown number").isNull();
+        assertThat(read.issues().get(2).issue().id()).isEqualTo(parent.id);
+        assertThat(read.issues().get(3)).as("an unknown repository").isNull();
+    }
+
+    // Prevents a read by node id from answering the wrong issue, or failing on an id GitHub does
+    // not know, and an issue off the board from showing an item.
+    @Test
+    void issuesAreFoundByIdOnAndOffTheBoard() {
+        Board.Issue off =
+                board.issues.values().stream()
+                        .filter(issue -> !onBoard(issue))
+                        .findFirst()
+                        .orElseThrow();
+        Board.Issue on =
+                board.issues.values().stream()
+                        .filter(ReadRoutesTest.this::onBoard)
+                        .findFirst()
+                        .orElseThrow();
+
+        var read =
+                graphQl.issueBoard(TOKEN, List.of(on.id, "I_unknown", off.id), board.projectId());
+
+        assertThat(read.issues().get(0).itemId()).isEqualTo(board.itemOf(on.id).id);
+        assertThat(read.issues().get(1)).isNull();
+        assertThat(read.issues().get(2).issue().id()).isEqualTo(off.id);
+        assertThat(read.issues().get(2).itemId()).as("off the board").isNull();
+    }
+
+    // Prevents a reader that takes small nested lists from losing their rest: the first page says
+    // more follow, and the cursor reads exactly the rest.
+    @Test
+    void nestedListsAreReadToTheirEndByCursor() {
+        Board.Issue story =
+                board.issues.values().stream()
+                        .filter(issue -> issue.subIssues.size() > 1 && onBoard(issue))
+                        .findFirst()
+                        .orElseThrow();
+        Board.Item item = board.itemOf(story.id);
+        board.change(
+                changed -> {
+                    for (Board.Label label : story.repo.labels.values())
+                        if (!story.labels.contains(label.id)) story.labels.add(label.id);
+                });
+        ItemLimits one = new ItemLimits(1, 1, 1, 1);
+        ProjectItem read =
+                graphQl.projectItems(TOKEN, ORG, PROJECT, null, 100, one, null).items().stream()
+                        .filter(candidate -> candidate.id().equals(item.id))
+                        .findFirst()
+                        .orElseThrow();
+
+        var subs = read.issue().subIssues();
+        assertThat(subs.pageInfo().hasNextPage()).isTrue();
+        List<IssueRef> allSubs = new ArrayList<>(subs.nodes());
+        ListPage<IssueRef> rest =
+                graphQl.issueSubIssues(TOKEN, story.id, subs.pageInfo().endCursor());
+        allSubs.addAll(rest.nodes());
+        assertThat(rest.pageInfo().hasNextPage()).isFalse();
+        assertThat(allSubs).extracting(IssueRef::id).containsExactlyElementsOf(story.subIssues);
+
+        List<String> labels = new ArrayList<>(read.issue().labels());
+        labels.addAll(
+                graphQl.issueLabels(TOKEN, story.id, read.issue().labelsPage().endCursor())
+                        .nodes());
+        assertThat(labels)
+                .containsExactlyElementsOf(
+                        BoardView.labels(story).stream().map(label -> label.name).toList());
+
+        List<ItemValue> values = new ArrayList<>(read.values());
+        if (read.valuesPage().hasNextPage())
+            values.addAll(
+                    graphQl.itemValues(TOKEN, item.id, read.valuesPage().endCursor()).nodes());
+        assertThat(values)
+                .extracting(ItemValue::fieldId)
+                .containsExactlyElementsOf(item.values.keySet());
+    }
+
+    // Prevents an issue's older comments from being lost or reordered past the newest hundred.
+    @Test
+    void commentsAreReadPastTheNewestHundred() {
+        Board.Issue issue = board.issues.values().iterator().next();
+        board.change(
+                changed -> {
+                    issue.comments.clear();
+                    for (int index = 0; index < 250; index++)
+                        issue.comments.add(
+                                new Board.Comment(
+                                        Board.nodeId("IC", 900_000 + index),
+                                        900_000 + index,
+                                        "user-01",
+                                        "echo marker " + index,
+                                        NOW.minusSeconds(1000 - index)));
+                });
+
+        var read = graphQl.issueComments(TOKEN, List.of(issue.id, "I_unknown"));
+
+        assertThat(read).containsOnlyKeys(issue.id);
+        assertThat(read.get(issue.id))
+                .extracting(GitHubGraphQl.IssueComment::id)
+                .containsExactlyElementsOf(issue.comments.stream().map(Board.Comment::id).toList());
+        assertThat(github.served())
+                .extracting(Served::kind)
+                .containsExactly(
+                        "GraphQL IssueComments",
+                        "GraphQL OlderIssueComments",
+                        "GraphQL OlderIssueComments");
+    }
+
+    // Prevents a board reader from missing a field or an option, or reading the wrong kind.
+    @Test
+    void fieldsAreTheBoards() {
+        var fields = graphQl.projectFields(TOKEN, ORG, PROJECT, null);
+
+        assertThat(fields.id()).isEqualTo(board.projectId());
+        assertThat(fields.fields())
+                .extracting(GitHubGraphQl.ProjectField::id)
+                .containsExactlyElementsOf(board.fields.stream().map(field -> field.id).toList());
+        assertThat(fields.fields().getFirst().options())
+                .extracting(GitHubGraphQl.FieldOption::id)
+                .containsExactlyElementsOf(
+                        board.fields.getFirst().options.stream().map(Board.Option::id).toList());
+        assertThat(fields.cost().cost()).isEqualTo(1);
+    }
+
+    // Prevents a cost that does not grow with the answer, which would hide what a big read costs.
+    @Test
+    void theCostGrowsWithTheNodesAnswered() {
+        var small =
+                graphQl.projectItems(
+                        TOKEN, ORG, PROJECT, null, 1, new ItemLimits(1, 1, 1, 1), null);
+        var large = graphQl.projectItems(TOKEN, ORG, PROJECT, null, 50);
+
+        assertThat(small.cost().cost()).isEqualTo(1);
+        assertThat(large.cost().cost()).isGreaterThan(1);
+        assertThat(large.cost().remaining())
+                .isEqualTo(small.cost().remaining() - large.cost().cost());
+    }
+
+    // Prevents a poll of a repository's issues from paging wrongly, from answering 200 while
+    // nothing changed, or 304 after a change.
+    @Test
+    void anIssueListPagesAndAnswersNotModifiedUntilAChange() {
+        Board.Repo repo = board.repos.get(ORG + "/repo-01");
+        List<Issue> read = new ArrayList<>();
+        int page = 1;
+        Page<Issue> one;
+        do {
+            one = rest.issues(TOKEN, ORG, repo.name, "all", null, null, page++, 5);
+            read.addAll(one.items());
+        } while (one.more());
+        List<Board.Issue> expected =
+                board.issues.values().stream()
+                        .filter(issue -> issue.repo == repo)
+                        .sorted(
+                                Comparator.comparing((Board.Issue issue) -> issue.updatedAt)
+                                        .thenComparingInt(issue -> issue.number)
+                                        .reversed())
+                        .toList();
+        assertThat(read)
+                .extracting(Issue::number)
+                .containsExactlyElementsOf(expected.stream().map(issue -> issue.number).toList());
+
+        Conditional<Page<Issue>> first =
+                rest.issuesIfChanged(TOKEN, ORG, repo.name, "all", null, null, 1, 5, null);
+        assertThat(first.etag()).startsWith("W/\"");
+        Conditional<Page<Issue>> again =
+                rest.issuesIfChanged(TOKEN, ORG, repo.name, "all", null, null, 1, 5, first.etag());
+        assertThat(again.changed()).as("nothing changed").isFalse();
+
+        Board.Issue last = expected.getLast();
+        board.change(
+                changed -> {
+                    last.title = "Changed title";
+                    last.updatedAt = NOW.plusSeconds(60);
+                });
+        Conditional<Page<Issue>> after =
+                rest.issuesIfChanged(TOKEN, ORG, repo.name, "all", null, null, 1, 5, first.etag());
+        assertThat(after.changed()).isTrue();
+        assertThat(after.value().items().getFirst().title()).isEqualTo("Changed title");
+        assertThat(github.served())
+                .extracting(Served::kind)
+                .containsOnly("GET /repos/{owner}/{repo}/issues");
+        assertThat(github.served().stream().filter(Served::notModified)).hasSize(1);
+    }
+
+    // Prevents a poll of the project's items from losing items across cursor pages, from missing
+    // the values of the fields it names, or from answering 200 while nothing changed.
+    @Test
+    void theProjectItemListPagesByCursorAndAnswersNotModified() {
+        List<Long> fieldIds = board.fields.stream().map(field -> field.databaseId).toList();
+        List<ProjectItemSummary> read = new ArrayList<>();
+        String after = null;
+        String firstTag = null;
+        do {
+            Conditional<CursorPage<ProjectItemSummary>> page =
+                    rest.projectItemsIfChanged(TOKEN, ORG, PROJECT, after, 20, fieldIds, null);
+            if (firstTag == null) firstTag = page.etag();
+            read.addAll(page.value().items());
+            after = page.value().after();
+        } while (after != null);
+
+        assertThat(read).extracting(ProjectItemSummary::id).containsExactlyElementsOf(itemIds());
+        for (ProjectItemSummary summary : read) {
+            Board.Item item = item(summary.id());
+            assertThat(summary.updatedAt()).isEqualTo(item.updatedAt);
+            assertThat(summary.values()).hasSize(board.fields.size());
+            Board.Value status = item.values.get(board.fields.getFirst().id);
+            assertThat(summary.values().getFirst().optionId())
+                    .isEqualTo(status == null ? null : status.optionId());
+            if (item.contentId != null)
+                assertThat(Objects.requireNonNull(summary.issue()).number())
+                        .isEqualTo(board.issues.get(item.contentId).number);
+        }
+        var again = rest.projectItemsIfChanged(TOKEN, ORG, PROJECT, null, 20, fieldIds, firstTag);
+        assertThat(again.changed()).isFalse();
+    }
+
+    // Prevents the REST reads of one issue, its relations and its repository's labels from
+    // answering anything but the board's, in a shape the strict client refuses.
+    @Test
+    void oneIssueItsRelationsAndLabelsAreTheBoards() {
+        Board.Issue story =
+                board.issues.values().stream()
+                        .filter(issue -> !issue.subIssues.isEmpty())
+                        .findFirst()
+                        .orElseThrow();
+        String repo = story.repo.name;
+
+        Issue issue = rest.issue(TOKEN, ORG, repo, story.number);
+        assertThat(issue.nodeId()).isEqualTo(story.id);
+        assertThat(issue.subIssuesSummary().total()).isEqualTo(story.subIssues.size());
+        assertThat(rest.subIssues(TOKEN, ORG, repo, story.number, 1, 100).items())
+                .extracting(Issue::nodeId)
+                .containsExactlyElementsOf(story.subIssues);
+        Board.Issue child = board.issues.get(story.subIssues.getFirst());
+        assertThat(rest.parentIssue(TOKEN, ORG, child.repo.name, child.number).nodeId())
+                .isEqualTo(story.id);
+        assertThat(rest.labels(TOKEN, ORG, repo, 1, 100).items())
+                .extracting(Label::nodeId)
+                .containsExactlyElementsOf(story.repo.labels.keySet());
+        Board.Issue blocked =
+                board.issues.values().stream()
+                        .filter(other -> !other.blockedBy.isEmpty())
+                        .findFirst()
+                        .orElseThrow();
+        assertThat(rest.blockedBy(TOKEN, ORG, blocked.repo.name, blocked.number, 1, 100).items())
+                .extracting(Issue::nodeId)
+                .containsExactlyElementsOf(blocked.blockedBy);
+    }
+
+    private List<String> itemIds() {
+        return board.items.stream().map(item -> item.id).toList();
+    }
+
+    private Board.Item item(String id) {
+        return board.items.stream().filter(item -> item.id.equals(id)).findFirst().orElseThrow();
+    }
+
+    private boolean onBoard(Board.Issue issue) {
+        return board.itemOf(issue.id) != null;
+    }
+
+    private static IssueNumber number(Board.Issue issue) {
+        return new IssueNumber(issue.repo.owner, issue.repo.name, issue.number);
+    }
+}

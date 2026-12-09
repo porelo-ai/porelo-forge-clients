@@ -1,0 +1,746 @@
+package org.fuin.porelo.forge.github.fake;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.MissingNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.function.BiConsumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * The GraphQL queries of the board, each by its operation name, answered in the shape GitHub's
+ * recorded answer to the same document has. A route counts the nodes it answers and, where the
+ * document asks for it, answers a cost of one point per hundred of them, at least one.
+ */
+final class GraphQlReads {
+    private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
+    private static final int HOURLY_POINTS = 5000;
+    private static final int MOST_ITEMS = 100;
+    private static final int LIST_PAGE = 100;
+    private static final int MOST_ASSIGNEES = 10;
+    private static final int STAMP_RELATIONS = 100;
+
+    /** A repository's alias or an issue's alias inside it, in the order the document names them. */
+    private static final Pattern BY_NUMBER =
+            Pattern.compile(
+                    "(r\\d+): repository\\(owner: \\$(o\\d+), name: \\$(n\\d+)\\)"
+                            + "|(i\\d+): issue\\(number: \\$(x\\d+)\\)");
+
+    private int spent;
+
+    List<Route> routes() {
+        return List.of(
+                new GraphQlRoute("ProjectFields", this::projectFields),
+                new GraphQlRoute("ProjectItems", this::projectItems),
+                new GraphQlRoute("ProjectItemStamps", this::projectItemStamps),
+                new GraphQlRoute("IssueBoard", this::issueBoard),
+                new GraphQlRoute("IssueBoardByNumber", this::issueBoardByNumber),
+                new GraphQlRoute(
+                        "IssueLabels",
+                        answer ->
+                                issueList(
+                                        answer,
+                                        "labels",
+                                        issue -> BoardView.labels(issue),
+                                        (node, label) -> node.put("name", label.name))),
+                new GraphQlRoute(
+                        "IssueSubIssues",
+                        answer ->
+                                issueList(
+                                        answer,
+                                        "subIssues",
+                                        issue -> answer.view.issues(issue.subIssues),
+                                        GraphQlReads::ref)),
+                new GraphQlRoute(
+                        "IssueBlockedBy",
+                        answer ->
+                                issueList(
+                                        answer,
+                                        "blockedBy",
+                                        issue -> answer.view.issues(issue.blockedBy),
+                                        GraphQlReads::ref)),
+                new GraphQlRoute("ItemValues", this::itemValues),
+                new GraphQlRoute("IssueComments", this::issueComments),
+                new GraphQlRoute("OlderIssueComments", this::olderIssueComments),
+                new GraphQlRoute("StatusChanges", this::statusChanges));
+    }
+
+    // Operations
+
+    private void projectFields(Answer answer) {
+        ObjectNode project = project(answer);
+        if (project == null) return;
+        Board board = answer.view.board;
+        project.put("id", board.projectId);
+        project.put("title", board.projectTitle);
+        project.put("updatedAt", BoardView.time(board.projectUpdatedAt));
+        listPage(
+                project.putObject("fields"),
+                board.fields,
+                LIST_PAGE,
+                answer.optional("after"),
+                false,
+                answer,
+                GraphQlReads::field);
+    }
+
+    private void projectItems(Answer answer) {
+        ObjectNode project = project(answer);
+        if (project == null) return;
+        Limits limits = Limits.of(answer);
+        itemPage(
+                project.putObject("items"),
+                answer,
+                (node, item) -> {
+                    node.put("id", item.id);
+                    node.put("isArchived", item.archived);
+                    content(
+                            node,
+                            item,
+                            answer,
+                            (content, issue) -> issue(content, issue, limits, answer));
+                    values(
+                            node.putObject("fieldValues"),
+                            item,
+                            limits.fieldValues,
+                            null,
+                            true,
+                            answer);
+                });
+    }
+
+    private void projectItemStamps(Answer answer) {
+        ObjectNode project = project(answer);
+        if (project == null) return;
+        int relations = answer.number("relations", STAMP_RELATIONS);
+        itemPage(
+                project.putObject("items"),
+                answer,
+                (node, item) -> {
+                    node.put("id", item.id);
+                    node.put("isArchived", item.archived);
+                    node.put("updatedAt", BoardView.time(item.updatedAt));
+                    content(
+                            node,
+                            item,
+                            answer,
+                            (content, issue) -> {
+                                content.put("id", issue.id);
+                                content.put("updatedAt", BoardView.time(issue.updatedAt));
+                                refs(content, "subIssues", issue.subIssues, relations, answer);
+                                refs(content, "blockedBy", issue.blockedBy, relations, answer);
+                            });
+                });
+    }
+
+    private void issueBoard(Answer answer) {
+        Limits limits = Limits.of(answer);
+        ArrayNode nodes = answer.data.putArray("nodes");
+        int index = 0;
+        for (JsonNode id : answer.variables.path("ids")) {
+            Board.Issue issue = answer.view.issue(id.asText());
+            if (issue != null) {
+                boardIssue(nodes.addObject(), issue, limits, answer);
+            } else if (answer.view.item(id.asText()) != null) {
+                // A node of another kind answers only what the document asks of every node.
+                nodes.addObject().put("__typename", "ProjectV2Item");
+            } else {
+                nodes.addNull();
+                answer.notFound(
+                        "Could not resolve to a node with the global id of '" + id.asText() + "'.",
+                        "nodes",
+                        index);
+            }
+            index++;
+        }
+    }
+
+    private void issueBoardByNumber(Answer answer) {
+        Limits limits = Limits.of(answer);
+        String document = answer.document;
+        Matcher alias = BY_NUMBER.matcher(document.substring(0, fragmentStart(document)));
+        ObjectNode repository = null;
+        Board.Repo repo = null;
+        String repositoryAlias = null;
+        while (alias.find()) {
+            if (alias.group(1) != null) {
+                repositoryAlias = alias.group(1);
+                String owner = answer.variables.path(alias.group(2)).asText();
+                String name = answer.variables.path(alias.group(3)).asText();
+                repo = answer.view.board.repo(owner, name);
+                if (repo == null) {
+                    repository = null;
+                    answer.data.putNull(repositoryAlias);
+                    answer.notFound(
+                            "Could not resolve to a Repository with the name '"
+                                    + owner
+                                    + "/"
+                                    + name
+                                    + "'.",
+                            repositoryAlias);
+                } else {
+                    repository = answer.data.putObject(repositoryAlias);
+                }
+                continue;
+            }
+            if (repository == null || repo == null || repositoryAlias == null) continue;
+            String issueAlias = alias.group(4);
+            long number = answer.variables.path(alias.group(5)).asLong();
+            Board.Issue issue = answer.view.issue(repo, number);
+            if (issue == null) {
+                repository.putNull(issueAlias);
+                answer.notFound(
+                        "Could not resolve to an Issue with the number of " + number + ".",
+                        repositoryAlias,
+                        issueAlias);
+            } else {
+                boardIssue(repository.putObject(issueAlias), issue, limits, answer);
+            }
+        }
+    }
+
+    private static int fragmentStart(String document) {
+        int fragment = document.indexOf(" fragment ");
+        return fragment < 0 ? document.length() : fragment;
+    }
+
+    private <T> void issueList(
+            Answer answer,
+            String name,
+            java.util.function.Function<Board.Issue, List<T>> list,
+            BiConsumer<ObjectNode, T> write) {
+        String id = answer.optional("id");
+        Board.Issue issue = answer.view.issue(id);
+        ObjectNode node = node(answer, id, issue != null);
+        if (node == null || issue == null) return;
+        listPage(
+                node.putObject(name),
+                list.apply(issue),
+                LIST_PAGE,
+                answer.optional("after"),
+                false,
+                answer,
+                write);
+    }
+
+    private void itemValues(Answer answer) {
+        String id = answer.optional("id");
+        Board.Item item = answer.view.item(id);
+        ObjectNode node = node(answer, id, item != null);
+        if (node == null || item == null) return;
+        values(
+                node.putObject("fieldValues"),
+                item,
+                LIST_PAGE,
+                answer.optional("after"),
+                false,
+                answer);
+    }
+
+    private void issueComments(Answer answer) {
+        ArrayNode nodes = answer.data.putArray("nodes");
+        int index = 0;
+        for (JsonNode id : answer.variables.path("ids")) {
+            Board.Issue issue = answer.view.issue(id.asText());
+            if (issue != null) {
+                ObjectNode node = nodes.addObject();
+                node.put("__typename", "Issue");
+                node.put("id", issue.id);
+                comments(node.putObject("comments"), issue.comments, null, answer);
+            } else if (answer.view.item(id.asText()) != null) {
+                nodes.addObject().put("__typename", "ProjectV2Item");
+            } else {
+                nodes.addNull();
+                answer.notFound(
+                        "Could not resolve to a node with the global id of '" + id.asText() + "'.",
+                        "nodes",
+                        index);
+            }
+            index++;
+        }
+    }
+
+    private void olderIssueComments(Answer answer) {
+        String id = answer.optional("id");
+        Board.Issue issue = answer.view.issue(id);
+        ObjectNode node = node(answer, id, issue != null);
+        if (node == null || issue == null) return;
+        comments(node.putObject("comments"), issue.comments, answer.optional("before"), answer);
+    }
+
+    // The board keeps no moves of an item's status, so every timeline is empty.
+    private void statusChanges(Answer answer) {
+        String id = answer.optional("id");
+        Board.Issue issue = answer.view.issue(id);
+        ObjectNode node = node(answer, id, issue != null);
+        if (node == null || issue == null) return;
+        ObjectNode timeline = node.putObject("timelineItems");
+        timeline.putArray("nodes");
+        ObjectNode page = timeline.putObject("pageInfo");
+        page.put("hasNextPage", false);
+        page.putNull("endCursor");
+    }
+
+    // Parts
+
+    /** The project the variables name, or null with GitHub's error when there is none. */
+    private static @Nullable ObjectNode project(Answer answer) {
+        Board board = answer.view.board;
+        String org = answer.optional("org");
+        if (org == null || !org.equalsIgnoreCase(board.org)) {
+            answer.data.putNull("organization");
+            answer.notFound(
+                    "Could not resolve to an Organization with the login of '" + org + "'.",
+                    "organization");
+            return null;
+        }
+        ObjectNode organization = answer.data.putObject("organization");
+        int number = answer.number("number", 0);
+        if (number != board.projectNumber) {
+            organization.putNull("projectV2");
+            answer.notFound(
+                    "Could not resolve to a ProjectV2 with the number " + number + ".",
+                    "organization",
+                    "projectV2");
+            return null;
+        }
+        return organization.putObject("projectV2");
+    }
+
+    /**
+     * The node a query of one id reads: an object for a node of the kind asked, an empty object for
+     * a node of another kind, as GitHub answers a fragment that does not apply, and null with
+     * GitHub's error for an id it does not know.
+     */
+    private static @Nullable ObjectNode node(Answer answer, @Nullable String id, boolean ofKind) {
+        if (ofKind) return answer.data.putObject("node");
+        if (answer.view.issue(id) != null || answer.view.item(id) != null) {
+            answer.data.putObject("node");
+            return null;
+        }
+        answer.data.putNull("node");
+        answer.notFound("Could not resolve to a node with the global id of '" + id + "'.", "node");
+        return null;
+    }
+
+    /** The items a filter selects, archived ones left out as GitHub leaves them out. */
+    static List<Board.Item> selection(BoardView view, @Nullable String query) {
+        List<Board.Item> selected = new ArrayList<>();
+        List<Filter> filters = Filter.parse(query);
+        if (filters == null) return selected;
+        for (Board.Item item : view.board.items) {
+            if (item.archived) continue;
+            boolean all = true;
+            for (Filter filter : filters) all &= filter.selects(view, item);
+            if (all) selected.add(item);
+        }
+        return selected;
+    }
+
+    private static void itemPage(
+            ObjectNode items, Answer answer, BiConsumer<ObjectNode, Board.Item> write) {
+        List<Board.Item> selection = selection(answer.view, answer.optional("query"));
+        int first = Math.clamp(answer.number("first", MOST_ITEMS), 1, MOST_ITEMS);
+        int start = BoardView.itemsBefore(selection, answer.optional("after"));
+        if (start < 0) {
+            answer.error("`after` does not name a cursor of this list");
+            start = selection.size();
+        }
+        int end = Math.min(selection.size(), start + first);
+        items.put("totalCount", selection.size());
+        ArrayNode nodes = items.putArray("nodes");
+        for (int index = start; index < end; index++) {
+            write.accept(nodes.addObject(), selection.get(index));
+            answer.nodes++;
+        }
+        ObjectNode page = items.putObject("pageInfo");
+        page.put("hasNextPage", end < selection.size());
+        if (end > start) page.put("endCursor", BoardView.itemCursor(selection.get(end - 1), end));
+        else page.putNull("endCursor");
+    }
+
+    private static void content(
+            ObjectNode node,
+            Board.Item item,
+            Answer answer,
+            BiConsumer<ObjectNode, Board.Issue> write) {
+        if (item.contentId == null) {
+            node.putObject("content").put("__typename", "DraftIssue");
+            return;
+        }
+        Board.Issue issue = answer.view.issue(item.contentId);
+        if (issue == null) {
+            node.putNull("content");
+            return;
+        }
+        ObjectNode content = node.putObject("content");
+        content.put("__typename", "Issue");
+        write.accept(content, issue);
+    }
+
+    /** An issue with its item in the board's project, as an issue read by id or number has it. */
+    private static void boardIssue(
+            ObjectNode node, Board.Issue issue, Limits limits, Answer answer) {
+        answer.nodes++;
+        node.put("__typename", "Issue");
+        issue(node, issue, limits, answer);
+        ObjectNode projectItems = node.putObject("projectItems");
+        ArrayNode nodes = projectItems.putArray("nodes");
+        Board.Item item = answer.view.itemOf(issue.id);
+        if (item != null) {
+            ObjectNode onBoard = nodes.addObject();
+            onBoard.put("id", item.id);
+            onBoard.put("isArchived", item.archived);
+            onBoard.putObject("project").put("id", answer.view.board.projectId);
+            values(onBoard.putObject("fieldValues"), item, limits.fieldValues, null, true, answer);
+            answer.nodes++;
+        }
+        ObjectNode page = projectItems.putObject("pageInfo");
+        page.put("hasNextPage", false);
+        if (item != null) page.put("endCursor", BoardView.place(1));
+        else page.putNull("endCursor");
+    }
+
+    private static void issue(ObjectNode node, Board.Issue issue, Limits limits, Answer answer) {
+        node.put("id", issue.id);
+        node.put("databaseId", issue.databaseId);
+        node.put("number", issue.number);
+        node.put("title", issue.title);
+        node.put("body", issue.body);
+        node.put("state", issue.open ? "OPEN" : "CLOSED");
+        if (issue.stateReason == null) node.putNull("stateReason");
+        else node.put("stateReason", issue.stateReason.toUpperCase(Locale.ROOT));
+        node.put("updatedAt", BoardView.time(issue.updatedAt));
+        if (issue.closedAt == null) node.putNull("closedAt");
+        else node.put("closedAt", BoardView.time(issue.closedAt));
+        if (issue.author == null) node.putNull("author");
+        else node.putObject("author").put("login", issue.author);
+        node.put("authorAssociation", issue.authorAssociation);
+        ObjectNode assignees = node.putObject("assignees");
+        assignees.put("totalCount", issue.assignees.size());
+        ArrayNode logins = assignees.putArray("nodes");
+        for (String login :
+                issue.assignees.subList(0, Math.min(MOST_ASSIGNEES, issue.assignees.size()))) {
+            logins.addObject().put("login", login);
+            answer.nodes++;
+        }
+        node.putObject("repository").put("nameWithOwner", issue.repo.fullName());
+        if (issue.issueType == null) node.putNull("issueType");
+        else node.putObject("issueType").put("name", issue.issueType);
+        listPage(
+                node.putObject("labels"),
+                BoardView.labels(issue),
+                limits.labels,
+                null,
+                true,
+                answer,
+                (label, of) -> label.put("name", of.name));
+        Board.Issue parent = answer.view.issue(issue.parentId);
+        if (parent == null) {
+            node.putNull("parent");
+        } else {
+            ObjectNode written = node.putObject("parent");
+            written.put("id", parent.id);
+            written.put("number", parent.number);
+            written.putObject("repository").put("nameWithOwner", parent.repo.fullName());
+        }
+        refs(node, "subIssues", issue.subIssues, limits.subIssues, answer);
+        refs(node, "blockedBy", issue.blockedBy, limits.blockedBy, answer);
+        // The board holds no organization issue fields.
+        ObjectNode fieldValues = node.putObject("issueFieldValues");
+        fieldValues.put("totalCount", 0);
+        fieldValues.putArray("nodes");
+    }
+
+    private static void refs(
+            ObjectNode node, String name, List<String> ids, int first, Answer answer) {
+        listPage(
+                node.putObject(name),
+                answer.view.issues(ids),
+                first,
+                null,
+                true,
+                answer,
+                GraphQlReads::ref);
+    }
+
+    private static void ref(ObjectNode node, Board.Issue issue) {
+        node.put("id", issue.id);
+        node.put("databaseId", issue.databaseId);
+        node.put("number", issue.number);
+        node.putObject("repository").put("nameWithOwner", issue.repo.fullName());
+    }
+
+    private static void values(
+            ObjectNode connection,
+            Board.Item item,
+            int first,
+            @Nullable String after,
+            boolean total,
+            Answer answer) {
+        listPage(
+                connection,
+                answer.view.values(item),
+                first,
+                after,
+                total,
+                answer,
+                (node, value) -> value(node, value.getKey(), value.getValue(), answer.view));
+    }
+
+    private static void value(
+            ObjectNode node, Board.Field field, Board.Value value, BoardView view) {
+        if (value.optionId() != null) {
+            node.put("__typename", "ProjectV2ItemFieldSingleSelectValue");
+            node.put("optionId", value.optionId());
+            String name = view.optionName(field.id, value.optionId());
+            node.put("name", name == null ? "" : name);
+        } else if (value.text() != null) {
+            node.put("__typename", "ProjectV2ItemFieldTextValue");
+            node.put("text", value.text());
+        } else if (value.number() != null) {
+            node.put("__typename", "ProjectV2ItemFieldNumberValue");
+            node.put("number", value.number());
+        } else {
+            node.put("__typename", "ProjectV2ItemFieldTextValue");
+            node.put("text", "");
+        }
+        node.put("updatedAt", BoardView.time(value.updatedAt()));
+        node.putObject("field").put("id", field.id);
+    }
+
+    private static void field(ObjectNode node, Board.Field field) {
+        boolean select = field.dataType.equals("SINGLE_SELECT");
+        node.put("__typename", select ? "ProjectV2SingleSelectField" : "ProjectV2Field");
+        node.put("id", field.id);
+        node.put("databaseId", field.databaseId);
+        node.put("name", field.name);
+        node.put("dataType", field.dataType);
+        if (select) {
+            ArrayNode options = node.putArray("options");
+            for (Board.Option option : field.options) {
+                ObjectNode written = options.addObject();
+                written.put("id", option.id());
+                written.put("name", option.name());
+                written.put("color", option.color());
+                written.put("description", option.description());
+            }
+        }
+    }
+
+    /** The newest comments before a cursor, oldest first, as {@code comments(last: 100)} reads. */
+    private static void comments(
+            ObjectNode connection,
+            List<Board.Comment> all,
+            @Nullable String before,
+            Answer answer) {
+        int end = all.size();
+        if (before != null) {
+            int place = BoardView.place(before);
+            if (place < 1) answer.error("`before` does not name a cursor of this list");
+            end = Math.clamp(place - 1L, 0, all.size());
+        }
+        int start = Math.max(0, end - LIST_PAGE);
+        ArrayNode nodes = connection.putArray("nodes");
+        for (Board.Comment comment : all.subList(start, end)) {
+            ObjectNode node = nodes.addObject();
+            node.put("id", comment.id());
+            node.put("body", comment.body());
+            node.put("createdAt", BoardView.time(comment.createdAt()));
+            node.putObject("author").put("login", comment.author());
+            answer.nodes++;
+        }
+        ObjectNode page = connection.putObject("pageInfo");
+        page.put("hasPreviousPage", start > 0);
+        if (end > start) page.put("startCursor", BoardView.place(start + 1));
+        else page.putNull("startCursor");
+    }
+
+    /** A page of a list GitHub pages by place, with its total when the document asks for it. */
+    private static <T> void listPage(
+            ObjectNode connection,
+            List<T> all,
+            int first,
+            @Nullable String after,
+            boolean total,
+            Answer answer,
+            BiConsumer<ObjectNode, T> write) {
+        int start = BoardView.place(after);
+        if (start < 0) {
+            answer.error("`after` does not name a cursor of this list");
+            start = all.size();
+        }
+        start = Math.min(start, all.size());
+        int end = Math.min(all.size(), start + Math.max(1, first));
+        if (total) connection.put("totalCount", all.size());
+        ArrayNode nodes = connection.putArray("nodes");
+        for (int index = start; index < end; index++) {
+            write.accept(nodes.addObject(), all.get(index));
+            answer.nodes++;
+        }
+        ObjectNode page = connection.putObject("pageInfo");
+        page.put("hasNextPage", end < all.size());
+        if (end > start) page.put("endCursor", BoardView.place(end));
+        else page.putNull("endCursor");
+    }
+
+    private Reply finish(Answer answer, Board board) {
+        if (answer.document.contains("rateLimit")) {
+            int cost = Math.max(1, (answer.nodes + 99) / 100);
+            spent += cost;
+            ObjectNode limit = answer.data.putObject("rateLimit");
+            limit.put("cost", cost);
+            limit.put("remaining", Math.max(0, HOURLY_POINTS - spent));
+            limit.put(
+                    "resetAt",
+                    BoardView.time(board.now().truncatedTo(ChronoUnit.HOURS).plusSeconds(3600)));
+        }
+        ObjectNode envelope = JSON.objectNode();
+        envelope.set("data", answer.data);
+        if (!answer.errors.isEmpty()) envelope.set("errors", answer.errors);
+        return Reply.json(200, envelope);
+    }
+
+    /** The sizes of the nested lists a read asks for, as the client's variables name them. */
+    private record Limits(int labels, int subIssues, int blockedBy, int fieldValues) {
+        static Limits of(Answer answer) {
+            return new Limits(
+                    answer.number("labels", 100),
+                    answer.number("subIssues", 100),
+                    answer.number("blockedBy", 100),
+                    answer.number("fieldValues", 50));
+        }
+    }
+
+    /**
+     * One term of a project's item filter: {@code repo:<owner>/<name>}, ignoring case, or {@code
+     * updated:} with {@code >=}, {@code >}, {@code <=}, {@code <} or nothing before a day.
+     */
+    private record Filter(@Nullable String repository, @Nullable LocalDate day, String compare) {
+        /** The terms of a filter; null when one is not understood, which selects no item. */
+        static @Nullable List<Filter> parse(@Nullable String query) {
+            List<Filter> filters = new ArrayList<>();
+            if (query == null || query.isBlank()) return filters;
+            for (String term : query.trim().split("\\s+")) {
+                String lower = term.toLowerCase(Locale.ROOT);
+                if (lower.startsWith("repo:")) {
+                    filters.add(new Filter(term.substring("repo:".length()), null, ""));
+                } else if (lower.startsWith("updated:")) {
+                    String rest = term.substring("updated:".length());
+                    String compare = rest.replaceFirst("^(>=|<=|>|<)?.*$", "$1");
+                    try {
+                        filters.add(
+                                new Filter(
+                                        null,
+                                        LocalDate.parse(rest.substring(compare.length())),
+                                        compare));
+                    } catch (DateTimeParseException unreadable) {
+                        return null;
+                    }
+                } else {
+                    return null;
+                }
+            }
+            return filters;
+        }
+
+        boolean selects(BoardView view, Board.Item item) {
+            if (repository != null) {
+                Board.Issue issue = view.issue(item.contentId);
+                return issue != null && issue.repo.fullName().equalsIgnoreCase(repository);
+            }
+            if (day == null) return true;
+            LocalDate changed = LocalDate.ofInstant(view.changed(item), ZoneOffset.UTC);
+            return switch (compare) {
+                case ">=" -> !changed.isBefore(day);
+                case ">" -> changed.isAfter(day);
+                case "<=" -> !changed.isAfter(day);
+                case "<" -> changed.isBefore(day);
+                default -> changed.isEqual(day);
+            };
+        }
+    }
+
+    /** What one request asks and what its answer holds so far. */
+    private static final class Answer {
+        final BoardView view;
+        final JsonNode variables;
+        final String document;
+        final ObjectNode data = JSON.objectNode();
+        final ArrayNode errors = JSON.arrayNode();
+        int nodes;
+
+        Answer(BoardView view, Request request) {
+            this.view = view;
+            JsonNode sent = request.variables();
+            this.variables = sent == null ? MissingNode.getInstance() : sent;
+            String text = request.document();
+            this.document = text == null ? "" : text;
+        }
+
+        @Nullable String optional(String name) {
+            JsonNode value = variables.path(name);
+            return value.isTextual() ? value.asText() : null;
+        }
+
+        int number(String name, int fallback) {
+            JsonNode value = variables.path(name);
+            return value.canConvertToInt() ? value.asInt() : fallback;
+        }
+
+        void notFound(String message, Object... path) {
+            ObjectNode error = errors.addObject();
+            error.put("type", "NOT_FOUND");
+            ArrayNode at = error.putArray("path");
+            for (Object step : path) {
+                if (step instanceof Integer index) at.add(index);
+                else at.add(step.toString());
+            }
+            error.put("message", message);
+        }
+
+        void error(String message) {
+            errors.addObject().put("message", message);
+        }
+    }
+
+    @FunctionalInterface
+    private interface Operation {
+        void answer(Answer answer);
+    }
+
+    /** Answers the GraphQL requests of one operation name. */
+    private final class GraphQlRoute implements Route {
+        private final String operation;
+        private final Operation answer;
+
+        GraphQlRoute(String operation, Operation answer) {
+            this.operation = operation;
+            this.answer = answer;
+        }
+
+        @Override
+        public @Nullable String kind(Request request) {
+            return request.graphQl() && operation.equals(request.operation())
+                    ? "GraphQL " + operation
+                    : null;
+        }
+
+        @Override
+        public Reply answer(Request request, Board board) {
+            Answer read = new Answer(new BoardView(board), request);
+            answer.answer(read);
+            return finish(read, board);
+        }
+    }
+}
