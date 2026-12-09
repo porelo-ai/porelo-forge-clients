@@ -17,7 +17,8 @@ import org.jspecify.annotations.Nullable;
  */
 public final class Board {
     private final ReentrantLock lock = new ReentrantLock();
-    private Clock clock;
+    // Read outside the lock too, for the rate limit's reset of every answer.
+    private volatile Clock clock;
     private long sequence;
 
     final String org;

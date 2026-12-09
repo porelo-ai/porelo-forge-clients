@@ -22,10 +22,21 @@ try (var github = FakeGitHub.start(board, CostModel.measured())) {
   the times measured against github.com. The fake does not wait unless `waiting(factor)` asks it to, so a run over a
   board of real size takes seconds while its charged time says what GitHub would have taken.
 - **Faults:** `faults().next(count, kindPrefix, fault)` answers the next requests of a kind with a primary or
-  secondary rate limit, GraphQL's `RATE_LIMITED`, a 502 that has applied a write's first part, or a cut connection.
-- **Gaps:** a request no route answers gets 501 naming it, and is recorded as `unknown`.
+  secondary rate limit, GraphQL's `RATE_LIMITED`, GraphQL's end of a query for its resources (`RESOURCE_LIMITS`), a
+  502 that has applied a write's first part, or a cut connection. The JDK's client sends a cut GET once more on its
+  own, so its caller gets the answer to the second.
+- **Gaps:** a request no route answers gets 501 naming it, and is recorded as `unknown`. A mutation's selection
+  asking for a field the fake does not model is refused with a GraphQL error naming the field.
+- **Malformed requests:** a body above 10 MB gets 413 and one that is no JSON 400 `Problems parsing JSON`, both
+  recorded as `malformed`. A mutation whose variable is missing or malformed is refused whole, with errors and no
+  data, before any part is applied, as GitHub checks a request first. A failure of the fake itself answers 500 and is
+  recorded.
 - **Changes:** the board is changed under its lock through `board().change(...)`, as the fake's own writes change it.
 - **Rate limits:** every answer carries the rate limit headers; a 304 does not count against the limit.
+- **Entity tags:** a REST read's 200 carries a strong `ETag`, as GitHub's do, the same under any `Host`; an
+  `If-None-Match` holding it, its weak form, a list naming it or `*` gets 304.
+- **Times:** every time the fake writes, in reads, writes and the control endpoint, is to the second, as GitHub
+  writes it.
 
 ## Running it as a process
 
@@ -53,7 +64,7 @@ charged or faulted. A malformed one answers 400 with a `message`, an unknown one
 | `POST /_fake/faults` with `{count, kindPrefix, fault}` | plans a fault, a `Fault` by name, as `faults().next(...)` does |
 | `POST /_fake/faults/clear` | drops every planned fault |
 | `POST /_fake/edits` with a list of edits | applies them in order, answering `{applied, opened}` with the new issues |
-| `POST /_fake/clock` with `{advanceSeconds}` | moves the board's clock on, answering `{now}` |
+| `POST /_fake/clock` with `{advanceSeconds}` | moves the board's clock on, answering `{now}`; a move past the last instant is refused 400 |
 
 ### Edits
 
@@ -70,8 +81,8 @@ applied. Issues are named `owner/repo#number`, items by their index in the board
 - `{"edit":"link","parent":"<owner/repo#n>","sub":"<owner/repo#n>"}` makes the second a sub-issue of the first.
 
 Each moves `updatedAt`: a value, a close or a new issue on the board moves the item's, the issue's and
-the project's; a close or a new issue off the board moves only the issue's; a title moves the issue's alone; a link
-moves none.
+the project's; a close, a title or a new issue off the board moves only the issue's; a title of an issue on the board
+moves the issue's, the item's and the project's; a link moves none.
 
 ## Recording the real board's shape
 

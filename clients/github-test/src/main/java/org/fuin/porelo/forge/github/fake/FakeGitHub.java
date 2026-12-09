@@ -1,5 +1,6 @@
 package org.fuin.porelo.forge.github.fake;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -8,6 +9,7 @@ import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -37,6 +39,9 @@ public final class FakeGitHub implements AutoCloseable {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Pattern OPERATION =
             Pattern.compile("^\\s*(?:query|mutation)\\s+([A-Za-z_][A-Za-z0-9_]*)");
+
+    /** The largest request body read, 10 MB; a larger one is refused 413. */
+    static final int MOST_BODY = 10 * 1024 * 1024;
 
     private final Board board;
     private final List<Route> routes;
@@ -77,6 +82,13 @@ public final class FakeGitHub implements AutoCloseable {
         return fake;
     }
 
+    /** Starts a fake answering by the routes given alone, so a test can add a route of its own. */
+    static FakeGitHub start(Board board, CostModel cost, List<Route> routes) throws IOException {
+        FakeGitHub fake = new FakeGitHub(board, cost, routes, 0);
+        fake.server.start();
+        return fake;
+    }
+
     static List<Route> routes() {
         List<Route> all = new ArrayList<>(ReadRoutes.all());
         all.addAll(WriteRoutes.all());
@@ -85,9 +97,15 @@ public final class FakeGitHub implements AutoCloseable {
 
     /** The API base a client is given, {@code http://127.0.0.1:<port>/}. */
     public URI base() {
-        InetSocketAddress address = server.getAddress();
-        return URI.create(
-                "http://" + address.getAddress().getHostAddress() + ":" + address.getPort() + "/");
+        return base(server.getAddress());
+    }
+
+    /** The base of an address, an IPv6 one in brackets with its zone's sign escaped. */
+    static URI base(InetSocketAddress address) {
+        InetAddress host = address.getAddress();
+        String name = host.getHostAddress();
+        if (host instanceof Inet6Address) name = "[" + name.replace("%", "%25") + "]";
+        return URI.create("http://" + name + ":" + address.getPort() + "/");
     }
 
     /** The board the fake answers from. */
@@ -133,34 +151,56 @@ public final class FakeGitHub implements AutoCloseable {
             // The control endpoint is the fake's own, never GitHub's: not recorded, charged or
             // faulted.
             if (exchange.getRequestURI().getPath().startsWith(Control.PREFIX)) {
-                control.handle(exchange);
-                return;
-            }
-            Request request = request(exchange);
-            Route route = null;
-            String kind = "unknown";
-            for (Route candidate : routes) {
-                String named = candidate.kind(request);
-                if (named != null) {
-                    route = candidate;
-                    kind = named;
-                    break;
+                try {
+                    control.handle(exchange);
+                } catch (RuntimeException failure) {
+                    sendFailure(exchange, failure);
                 }
-            }
-            Fault fault = faults.take(kind);
-            if (fault == Fault.CUT) {
-                record(request, kind, 0, 0, "CUT");
-                exchange.close();
                 return;
             }
-            Reply reply;
-            board.lock().lock();
+            Request request;
             try {
-                if (fault != null) reply = faulted(fault, request, route);
-                else if (route == null) reply = unknown(request);
-                else reply = route.answer(request, board);
-            } finally {
-                board.lock().unlock();
+                request = request(exchange);
+            } catch (Unreadable unreadable) {
+                Duration charged =
+                        record(
+                                unreadable.request,
+                                "malformed",
+                                unreadable.reply.status(),
+                                unreadable.reply.body().length,
+                                "none");
+                waitFor(charged);
+                send(exchange, unreadable.reply, unreadable.request);
+                return;
+            }
+            String kind = "unknown";
+            Fault fault = null;
+            Reply reply;
+            try {
+                Route route = null;
+                for (Route candidate : routes) {
+                    String named = candidate.kind(request);
+                    if (named != null) {
+                        route = candidate;
+                        kind = named;
+                        break;
+                    }
+                }
+                fault = faults.take(kind);
+                if (fault == Fault.CUT) {
+                    record(request, kind, 0, 0, "CUT");
+                    return;
+                }
+                board.lock().lock();
+                try {
+                    if (fault != null) reply = faulted(fault, request, route);
+                    else if (route == null) reply = unknown(request);
+                    else reply = route.answer(request, board);
+                } finally {
+                    board.lock().unlock();
+                }
+            } catch (RuntimeException failure) {
+                reply = failure(failure);
             }
             Duration charged =
                     record(
@@ -171,12 +211,21 @@ public final class FakeGitHub implements AutoCloseable {
                             fault == null ? "none" : fault.name());
             waitFor(charged);
             send(exchange, reply, request);
-        } catch (RuntimeException failure) {
-            byte[] body = ("fake GitHub failed: " + failure).getBytes(StandardCharsets.UTF_8);
-            exchange.sendResponseHeaders(500, body.length);
-            try (OutputStream out = exchange.getResponseBody()) {
-                out.write(body);
-            }
+        }
+    }
+
+    private static Reply failure(RuntimeException failure) {
+        ObjectNode message = JSON.createObjectNode();
+        message.put("message", "fake GitHub failed: " + failure);
+        return Reply.json(500, message);
+    }
+
+    private static void sendFailure(HttpExchange exchange, RuntimeException failure)
+            throws IOException {
+        Reply reply = failure(failure);
+        exchange.sendResponseHeaders(reply.status(), reply.body().length);
+        try (OutputStream out = exchange.getResponseBody()) {
+            out.write(reply.body());
         }
     }
 
@@ -205,13 +254,21 @@ public final class FakeGitHub implements AutoCloseable {
                 error.put("message", "API rate limit exceeded");
                 yield Reply.json(200, message);
             }
+            case RESOURCE_LIMITS -> {
+                // The client knows this end by its message alone; GitHubProjectsTest holds the
+                // answer it reads, with no data of the query beside it.
+                message.putNull("data");
+                ObjectNode error = message.putArray("errors").addObject();
+                error.put("message", "Resource limits for this query exceeded.");
+                ObjectNode location = error.putArray("locations").addObject();
+                location.put("line", 1);
+                location.put("column", 1);
+                yield Reply.json(200, message);
+            }
             case BAD_GATEWAY -> {
                 // A write cut at GitHub's limit has applied part of itself: the first part here.
-                if (route != null
-                        && request.graphQl()
-                        && request.document() != null
-                        && request.document().stripLeading().startsWith("mutation"))
-                    route.answer(firstPartOnly(request), board);
+                Request first = route == null ? null : firstPartOnly(request);
+                if (route != null && first != null) route.answer(first, board);
                 message.put("message", "Server Error");
                 yield Reply.json(502, message);
             }
@@ -219,12 +276,15 @@ public final class FakeGitHub implements AutoCloseable {
         };
     }
 
-    // The mutation's first part alone, as GitHub had applied it when it cut the request.
-    private static Request firstPartOnly(Request request) {
-        JsonNode variables = request.variables();
-        if (variables == null || !variables.has("v0")) return request;
-        ObjectNode first = JSON.createObjectNode();
-        first.set("v0", variables.get("v0"));
+    /**
+     * The mutation's first part alone, as GitHub had applied it when it cut the request, or null
+     * when the request is no mutation of parts.
+     */
+    private static @Nullable Request firstPartOnly(Request request) {
+        String document = request.document();
+        if (document == null || !document.stripLeading().startsWith("mutation")) return null;
+        String first = WriteGraphQl.firstPart(document);
+        if (first == null) return null;
         return new Request(
                 request.method(),
                 request.path(),
@@ -232,8 +292,8 @@ public final class FakeGitHub implements AutoCloseable {
                 request.headers(),
                 request.body(),
                 request.operation(),
-                request.document(),
-                first);
+                first,
+                request.variables());
     }
 
     private static Reply unknown(Request request) {
@@ -300,7 +360,19 @@ public final class FakeGitHub implements AutoCloseable {
         }
     }
 
-    private static Request request(HttpExchange exchange) throws IOException {
+    /** A request the fake answers before any route: too large, or no JSON where JSON belongs. */
+    private static final class Unreadable extends Exception {
+        final transient Request request;
+        final transient Reply reply;
+
+        Unreadable(Request request, Reply reply) {
+            super(null, null, false, false);
+            this.request = request;
+            this.reply = reply;
+        }
+    }
+
+    private static Request request(HttpExchange exchange) throws IOException, Unreadable {
         URI uri = exchange.getRequestURI();
         Map<String, List<String>> query = new LinkedHashMap<>();
         String raw = uri.getRawQuery();
@@ -325,29 +397,47 @@ public final class FakeGitHub implements AutoCloseable {
                             if (!values.isEmpty())
                                 headers.put(name.toLowerCase(Locale.ROOT), values.getFirst());
                         });
+        String method = exchange.getRequestMethod();
+        String path = uri.getPath();
+        boolean graphQl = method.equals("POST") && path.endsWith("/graphql");
+        // An unread GraphQL request still counts against GraphQL's limit, as an empty document.
+        Request bare =
+                new Request(
+                        method, path, query, headers, new byte[0], null, graphQl ? "" : null, null);
         byte[] body;
         try (InputStream in = exchange.getRequestBody()) {
-            body = in.readAllBytes();
+            body = in.readNBytes(MOST_BODY + 1);
         }
-        String path = uri.getPath();
+        if (body.length > MOST_BODY) {
+            // GitHub's words for a body too large are not recorded.
+            ObjectNode message = JSON.createObjectNode();
+            message.put("message", "Payload Too Large");
+            throw new Unreadable(bare, Reply.json(413, message));
+        }
         String operation = null;
         String document = null;
         JsonNode variables = null;
-        if (exchange.getRequestMethod().equals("POST") && path.endsWith("/graphql")) {
-            JsonNode envelope = JSON.readTree(body);
-            document = envelope.path("query").asText();
-            variables = envelope.path("variables");
+        if (graphQl) {
+            JsonNode envelope;
+            try {
+                envelope = JSON.readTree(body);
+            } catch (JsonProcessingException unreadable) {
+                throw new Unreadable(bare, problemsParsingJson());
+            }
+            document = envelope == null ? "" : envelope.path("query").asText();
+            variables = envelope == null ? null : envelope.path("variables");
             Matcher named = OPERATION.matcher(document);
             if (named.find()) operation = named.group(1);
         }
-        return new Request(
-                exchange.getRequestMethod(),
-                path,
-                query,
-                headers,
-                body,
-                operation,
-                document,
-                variables);
+        return new Request(method, path, query, headers, body, operation, document, variables);
+    }
+
+    /** GitHub's 400 for a body that is no JSON. */
+    static Reply problemsParsingJson() {
+        ObjectNode message = JSON.createObjectNode();
+        message.put("message", "Problems parsing JSON");
+        message.put("documentation_url", "https://docs.github.com/rest");
+        message.put("status", "400");
+        return Reply.json(400, message);
     }
 }

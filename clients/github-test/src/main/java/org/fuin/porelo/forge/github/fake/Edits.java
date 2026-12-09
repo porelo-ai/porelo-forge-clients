@@ -2,6 +2,7 @@ package org.fuin.porelo.forge.github.fake;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.time.Clock;
+import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -178,7 +179,18 @@ public final class Edits {
     public static void advance(Board board, Duration duration) {
         if (duration.isNegative())
             throw new IllegalArgumentException("A clock is moved on, never back");
-        board.change(b -> b.clock(Clock.offset(b.clock(), duration)));
+        board.change(
+                b -> {
+                    Clock moved = Clock.offset(b.clock(), duration);
+                    // A clock past the last instant would fail every later read of the time.
+                    try {
+                        moved.instant();
+                    } catch (DateTimeException | ArithmeticException tooFar) {
+                        throw new IllegalArgumentException(
+                                "The clock cannot move on by " + duration, tooFar);
+                    }
+                    b.clock(moved);
+                });
     }
 
     /**

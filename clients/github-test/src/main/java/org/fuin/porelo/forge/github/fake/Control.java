@@ -93,7 +93,7 @@ final class Control {
                 Edits.advance(
                         fake.board(), Duration.ofSeconds(move.path("advanceSeconds").asLong()));
                 ObjectNode now = JSON.createObjectNode();
-                now.put("now", fake.board().now().toString());
+                now.put("now", BoardView.time(fake.board().now()));
                 yield Reply.json(200, now);
             }
             default -> message(404, "The fake has no control route " + route);

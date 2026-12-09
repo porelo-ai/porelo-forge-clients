@@ -11,5 +11,7 @@ public enum Fault {
     /** GitHub's 502 after its cut at about 10 s; a write has then applied part of itself. */
     BAD_GATEWAY,
     /** The connection closes before any answer, as a broken line does. */
-    CUT
+    CUT,
+    /** GitHub's GraphQL answer of 200 ending a query for the resources it used. */
+    RESOURCE_LIMITS
 }

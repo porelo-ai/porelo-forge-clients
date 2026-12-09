@@ -5,11 +5,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -56,6 +54,8 @@ final class WriteRest {
             if (!matcher.matches()) throw new IllegalStateException("Answered without a match");
             try {
                 return handler.answer(matcher, request, board);
+            } catch (Malformed malformed) {
+                return FakeGitHub.problemsParsingJson();
             } catch (Refused refused) {
                 ObjectNode message = JSON.createObjectNode();
                 if (refused.notFound()) {
@@ -68,6 +68,17 @@ final class WriteRest {
             }
         }
     }
+
+    /** A body that is no JSON, which GitHub answers 400. */
+    private static final class Malformed extends RuntimeException {
+        Malformed() {
+            super(null, null, false, false);
+        }
+    }
+
+    /** GitHub's state reasons for a REST change of an issue. */
+    private static final List<String> STATE_REASONS =
+            List.of("completed", "not_planned", "reopened", "duplicate");
 
     static List<Route> all() {
         return List.of(
@@ -129,7 +140,7 @@ final class WriteRest {
         // Checked before labels are made, so a refused issue leaves no label behind.
         if (body.path("title").asText("").isBlank())
             throw new Refused("VALIDATION", "title is blank");
-        List<String> labelIds = labelIds(board, repo, body.path("labels"));
+        List<String> labelIds = makeLabels(board, repo, labels(repo, body.path("labels")));
         Board.Issue issue =
                 BoardWrites.createIssue(
                         board,
@@ -147,17 +158,28 @@ final class WriteRest {
         Board.Repo repo = repo(board, path);
         Board.Issue issue = issue(board, repo, path.group(3));
         JsonNode body = body(request);
+        // Every part is checked before any is applied, so a refused change leaves the issue, and
+        // the labels it names, as they were.
         String title = textOrNull(body, "title");
         if (title != null && title.isBlank()) throw new Refused("VALIDATION", "title is blank");
         String state = textOrNull(body, "state");
         if (state != null && !state.equals("open") && !state.equals("closed"))
             throw new Refused("VALIDATION", "Unknown state " + state);
+        String reason = textOrNull(body, "state_reason");
+        if (body.has("state_reason") && !body.path("state_reason").isNull()) {
+            if (reason == null || !STATE_REASONS.contains(reason))
+                throw new Refused("VALIDATION", "Unknown state reason " + reason);
+            // The board closes an issue as completed, not planned or a duplicate only.
+            if ("closed".equals(state) && reason.equals("reopened"))
+                throw new Refused("VALIDATION", "An issue is not closed as reopened");
+        }
         boolean typed = body.has("type");
         String type = textOrNull(body, "type");
         if (type != null && !BoardWrites.ISSUE_TYPES.contains(type))
             throw new Refused("VALIDATION", "Unknown issue type " + type);
-        List<String> labelIds =
-                body.has("labels") ? labelIds(board, repo, body.path("labels")) : null;
+        Labels labels = body.has("labels") ? labels(repo, body.path("labels")) : null;
+
+        List<String> labelIds = labels == null ? null : makeLabels(board, repo, labels);
         BoardWrites.updateIssue(board, issue, title, textOrNull(body, "body"), labelIds);
         if (body.has("assignees")) {
             issue.assignees.clear();
@@ -165,7 +187,6 @@ final class WriteRest {
         }
         if (typed) issue.issueType = type;
         if ("closed".equals(state)) {
-            String reason = textOrNull(body, "state_reason");
             BoardWrites.close(board, issue, reason == null ? "completed" : reason);
         } else if ("open".equals(state)) {
             BoardWrites.reopen(board, issue);
@@ -173,17 +194,29 @@ final class WriteRest {
         return Reply.json(200, issue(board, issue));
     }
 
-    /**
-     * The ids of labels sent by name; a name the repository lacks is made, as GitHub makes it for
-     * an account that may push.
-     */
-    private static List<String> labelIds(Board board, Board.Repo repo, JsonNode names) {
-        List<String> ids = new ArrayList<>();
+    /** Labels sent by name: those the repository has, and the names it lacks, in order. */
+    private record Labels(List<String> names) {}
+
+    private static Labels labels(Board.Repo repo, JsonNode names) {
+        List<String> all = new ArrayList<>();
         for (JsonNode name : names) {
             String text = name.isObject() ? name.path("name").asText() : name.asText();
+            if (text.isBlank()) throw new Refused("VALIDATION", "A label's name is blank");
+            all.add(text);
+        }
+        return new Labels(all);
+    }
+
+    /**
+     * The ids of labels sent by name; a name the repository lacks is made, as GitHub makes it for
+     * an account that may push. Called only once the whole change is checked.
+     */
+    private static List<String> makeLabels(Board board, Board.Repo repo, Labels labels) {
+        List<String> ids = new ArrayList<>();
+        for (String text : labels.names()) {
             Board.Label label = BoardWrites.labelByName(repo, text);
             if (label == null) label = BoardWrites.createLabel(board, repo, text, null, null);
-            ids.add(label.id);
+            if (!ids.contains(label.id)) ids.add(label.id);
         }
         return ids;
     }
@@ -289,7 +322,7 @@ final class WriteRest {
     private static Reply removeBlockedBy(Matcher path, Request request, Board board) {
         Board.Repo repo = repo(board, path);
         Board.Issue issue = issue(board, repo, path.group(3));
-        Board.Issue blocker = BoardWrites.issueByDatabaseId(board, Long.parseLong(path.group(4)));
+        Board.Issue blocker = BoardWrites.issueByDatabaseId(board, number(path.group(4)));
         BoardWrites.removeBlocker(issue, blocker);
         return Reply.json(200, issue(board, issue));
     }
@@ -303,7 +336,16 @@ final class WriteRest {
     }
 
     private static Board.Issue issue(Board board, Board.Repo repo, String number) {
-        return BoardWrites.issueByNumber(repo, board, Long.parseLong(number));
+        return BoardWrites.issueByNumber(repo, board, number(number));
+    }
+
+    /** A number of a path; one too large for any issue names none, as GitHub answers it. */
+    private static long number(String digits) {
+        try {
+            return Long.parseLong(digits);
+        } catch (NumberFormatException tooLarge) {
+            throw new Refused("NOT_FOUND", "Not Found");
+        }
     }
 
     private static Board.Label label(Board.Repo repo, String name) {
@@ -315,9 +357,10 @@ final class WriteRest {
     private static JsonNode body(Request request) {
         if (request.body().length == 0) return JSON.createObjectNode();
         try {
-            return JSON.readTree(request.body());
+            JsonNode body = JSON.readTree(request.body());
+            return body == null ? JSON.createObjectNode() : body;
         } catch (IOException unreadable) {
-            throw new UncheckedIOException(unreadable);
+            throw new Malformed();
         }
     }
 
@@ -342,7 +385,7 @@ final class WriteRest {
     }
 
     private static String time(Instant instant) {
-        return instant.truncatedTo(ChronoUnit.SECONDS).toString();
+        return BoardView.time(instant);
     }
 
     /** An issue as REST answers it. */

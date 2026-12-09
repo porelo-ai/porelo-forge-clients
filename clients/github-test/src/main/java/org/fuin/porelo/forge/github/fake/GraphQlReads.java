@@ -99,7 +99,7 @@ final class GraphQlReads {
         if (project == null) return;
         Limits limits = Limits.of(answer);
         itemPage(
-                project.putObject("items"),
+                project,
                 answer,
                 (node, item) -> {
                     node.put("id", item.id);
@@ -124,7 +124,7 @@ final class GraphQlReads {
         if (project == null) return;
         int relations = answer.number("relations", STAMP_RELATIONS);
         itemPage(
-                project.putObject("items"),
+                project,
                 answer,
                 (node, item) -> {
                     node.put("id", item.id);
@@ -348,9 +348,25 @@ final class GraphQlReads {
     }
 
     private static void itemPage(
-            ObjectNode items, Answer answer, BiConsumer<ObjectNode, Board.Item> write) {
+            ObjectNode project, Answer answer, BiConsumer<ObjectNode, Board.Item> write) {
+        int asked = answer.number("first", MOST_ITEMS);
+        if (asked > MOST_ITEMS) {
+            // GitHub's words for a page above its limit are not recorded; these name the limit.
+            project.putNull("items");
+            ObjectNode error = answer.errors.addObject();
+            error.putArray("path").add("organization").add("projectV2").add("items");
+            error.put(
+                    "message",
+                    "Requesting "
+                            + asked
+                            + " records on the `items` connection exceeds the `first` limit of "
+                            + MOST_ITEMS
+                            + " records.");
+            return;
+        }
+        ObjectNode items = project.putObject("items");
         List<Board.Item> selection = selection(answer.view, answer.optional("query"));
-        int first = Math.clamp(answer.number("first", MOST_ITEMS), 1, MOST_ITEMS);
+        int first = Math.max(1, asked);
         int start = BoardView.itemsBefore(selection, answer.optional("after"));
         if (start < 0) {
             answer.error("`after` does not name a cursor of this list");

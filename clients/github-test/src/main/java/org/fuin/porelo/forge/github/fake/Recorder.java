@@ -178,7 +178,10 @@ public final class Recorder {
         for (int index = 0; index < args.length; index += 2) {
             String name = args[index];
             if (!known.contains(name)) throw new IllegalArgumentException("Unknown option " + name);
-            if (index + 1 >= args.length || args[index + 1].isBlank())
+            // An option where a value belongs is a value forgotten, never an organization named so.
+            if (index + 1 >= args.length
+                    || args[index + 1].isBlank()
+                    || args[index + 1].startsWith("--"))
                 throw new IllegalArgumentException("Expected a value for " + name);
             if (options.put(name, args[index + 1]) != null)
                 throw new IllegalArgumentException("Given twice: " + name);

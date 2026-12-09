@@ -362,7 +362,9 @@ class ReadRoutesTest {
 
         Conditional<Page<Issue>> first =
                 rest.issuesIfChanged(TOKEN, ORG, repo.name, "all", null, null, 1, 5, null);
-        assertThat(first.etag()).startsWith("W/\"");
+        assertThat(first.etag())
+                .as("a strong tag, as issuesIfChanged records")
+                .matches("\"[0-9a-f]{64}\"");
         Conditional<Page<Issue>> again =
                 rest.issuesIfChanged(TOKEN, ORG, repo.name, "all", null, null, 1, 5, first.etag());
         assertThat(again.changed()).as("nothing changed").isFalse();
@@ -462,5 +464,35 @@ class ReadRoutesTest {
 
     private static IssueNumber number(Board.Issue issue) {
         return new IssueNumber(issue.repo.owner, issue.repo.name, issue.number);
+    }
+
+    // Prevents a page of more items than GitHub gives from being answered in part as if it were
+    // the whole page asked for.
+    @Test
+    void aPageAboveAHundredItemsIsRefused() throws Exception {
+        var variables = Raw.JSON.createObjectNode();
+        variables.put("org", ORG);
+        variables.put("number", PROJECT);
+        variables.put("first", 101);
+
+        var answer =
+                Raw.graphQl(
+                        github,
+                        "query ProjectItems($org: String!, $number: Int!, $first: Int!) {"
+                                + " organization(login: $org) { projectV2(number: $number) {"
+                                + " items(first: $first) { nodes { id } } } } }",
+                        variables);
+
+        assertThat(answer.path("errors").path(0).path("message").asText())
+                .contains("101")
+                .contains("100");
+        assertThat(
+                        answer.path("data")
+                                .path("organization")
+                                .path("projectV2")
+                                .path("items")
+                                .isNull())
+                .as(answer.toString())
+                .isTrue();
     }
 }

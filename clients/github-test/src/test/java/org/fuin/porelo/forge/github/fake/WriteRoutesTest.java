@@ -776,4 +776,160 @@ class WriteRoutesTest {
         assertThat(board.issues.values()).extracting(issue -> issue.updatedAt).containsOnly(T0);
         assertThat(board.projectUpdatedAt).isEqualTo(T0);
     }
+
+    // Input the client never sends
+
+    private static String updateIssues(int parts, String selection) {
+        StringBuilder header = new StringBuilder("mutation Raw(");
+        StringBuilder body = new StringBuilder();
+        for (int index = 0; index < parts; index++) {
+            header.append(index == 0 ? "" : ", ").append("$v").append(index);
+            header.append(": UpdateIssueInput!");
+            body.append(" a").append(index).append(": updateIssue(input: $v").append(index);
+            body.append(") { ").append(selection).append(" }");
+        }
+        return header.append(") {").append(body).append(" }").toString();
+    }
+
+    private com.fasterxml.jackson.databind.node.ObjectNode retitle(int index, String title) {
+        var input = JSON.createObjectNode();
+        input.put("id", issue(index).id);
+        input.put("title", title);
+        return input;
+    }
+
+    // Prevents a refused REST change from applying the part of itself checked before the
+    // refusal: its title, or a label it named.
+    @Test
+    void aRefusedRestPatchChangesNothing() throws Exception {
+        String path = "repos/fake-org/alpha/issues/" + issue(0).number;
+        var refused =
+                Raw.send(
+                        github,
+                        "PATCH",
+                        path,
+                        "{\"title\":\"X\",\"state\":\"closed\",\"state_reason\":\"bogus\","
+                                + "\"labels\":[\"brand new\"]}");
+        var reopenedClosed =
+                Raw.send(
+                        github,
+                        "PATCH",
+                        path,
+                        "{\"title\":\"Y\",\"state\":\"closed\",\"state_reason\":\"reopened\"}");
+
+        assertThat(refused.statusCode()).isEqualTo(422);
+        assertThat(reopenedClosed.statusCode()).isEqualTo(422);
+        assertThat(issue(0).title).as("the title of a refused change").isEqualTo("Issue 0");
+        assertThat(issue(0).open).isTrue();
+        assertThat(BoardWrites.labelByName(repo, "brand new"))
+                .as("a label named by a refused change")
+                .isNull();
+        assertThat(issue(0).updatedAt).isEqualTo(T0);
+    }
+
+    // Prevents a part whose input is malformed from ending the request as a 500 with the parts
+    // before it applied: GitHub checks every variable before it applies any part, as
+    // changeItemsNotValid records for input it cannot take.
+    @Test
+    void aMalformedInputRefusesTheRequestBeforeAnyPart() throws Exception {
+        var variables = JSON.createObjectNode();
+        variables.set("v0", retitle(0, "Applied"));
+        var noId = JSON.createObjectNode();
+        noId.put("title", "No id");
+        variables.set("v1", noId);
+
+        var answer = Raw.graphQl(github, updateIssues(2, "issue { id }"), variables);
+
+        assertThat(answer.has("data")).as(answer.toString()).isFalse();
+        assertThat(answer.path("errors").path(0).path("message").asText())
+                .contains("$v1")
+                .contains("id");
+        assertThat(issue(0).title).as("no part is applied").isEqualTo("Issue 0");
+    }
+
+    // Prevents a variable the document declares and the request lacks from being skipped as if
+    // the part were not there: GitHub refuses the request for a non-null variable not given.
+    @Test
+    void aMissingVariableIsAGraphQlError() throws Exception {
+        var variables = JSON.createObjectNode();
+        variables.set("v0", retitle(0, "Applied"));
+
+        var answer = Raw.graphQl(github, updateIssues(2, "issue { id }"), variables);
+
+        assertThat(answer.has("data")).as(answer.toString()).isFalse();
+        assertThat(answer.path("errors").path(0).path("message").asText()).contains("$v1");
+        assertThat(issue(0).title).isEqualTo("Issue 0");
+    }
+
+    // Prevents a write's answer from naming a time to the fraction of a second, which GitHub
+    // never sends and a reader comparing stamps would take for another time.
+    @Test
+    void aWriteAnswersItsTimeToTheSecond() throws Exception {
+        at(T1.plusMillis(123));
+        var variables = JSON.createObjectNode();
+        variables.set("v0", retitle(0, "Renamed"));
+
+        var answer = Raw.graphQl(github, updateIssues(1, "issue { updatedAt }"), variables);
+        var rest =
+                Raw.send(
+                        github,
+                        "PATCH",
+                        "repos/fake-org/alpha/issues/" + issue(1).number,
+                        "{\"title\":\"Renamed too\"}");
+
+        assertThat(answer.path("data").path("a0").path("issue").path("updatedAt").asText())
+                .isEqualTo("2026-01-01T01:00:00Z");
+        assertThat(JSON.readTree(rest.body()).path("updated_at").asText())
+                .isEqualTo("2026-01-01T01:00:00Z");
+    }
+
+    // Prevents a blank title from answering its part null where GitHub answers its payload with
+    // a null issue, as recorded in changeItemsBlankTitle.
+    @Test
+    void aBlankTitleAnswersAPayloadWithANullIssue() throws Exception {
+        var variables = JSON.createObjectNode();
+        variables.set("v0", retitle(0, ""));
+
+        var answer = Raw.graphQl(github, updateIssues(1, "issue { id title }"), variables);
+
+        assertThat(answer.path("data").path("a0").toString()).isEqualTo("{\"issue\":null}");
+        assertThat(answer.path("errors").path(0).path("type").asText()).isEqualTo("UNPROCESSABLE");
+        assertThat(answer.path("errors").path(0).path("message").asText())
+                .isEqualTo("Title can't be blank");
+    }
+
+    // Prevents an aliased field inside a selection from answering under its field's name, and a
+    // field the fake does not model from answering null as if GitHub had none to give.
+    @Test
+    void aSelectionAnswersItsAliasesAndNamesAFieldNotModelled() throws Exception {
+        var variables = JSON.createObjectNode();
+        variables.set("v0", retitle(0, "Aliased"));
+
+        var aliased = Raw.graphQl(github, updateIssues(1, "issue { n: number id }"), variables);
+        assertThat(aliased.path("data").path("a0").path("issue").path("n").asInt())
+                .isEqualTo(issue(0).number);
+        assertThat(aliased.path("data").path("a0").path("issue").has("number")).isFalse();
+
+        variables.set("v0", retitle(0, "Not applied"));
+        var unknown =
+                Raw.graphQl(github, updateIssues(1, "issue { id milestone { id } }"), variables);
+        assertThat(unknown.has("data")).as(unknown.toString()).isFalse();
+        assertThat(unknown.path("errors").path(0).path("message").asText()).contains("milestone");
+        assertThat(issue(0).title).isEqualTo("Aliased");
+    }
+
+    // Prevents a selection nested without end from exhausting the fake's stack.
+    @Test
+    void aSelectionNestedTooDeepIsRefused() throws Exception {
+        String selection = "id ".repeat(1);
+        for (int depth = 0; depth < 30; depth++) selection = "issue { " + selection + " }";
+        var variables = JSON.createObjectNode();
+        variables.set("v0", retitle(0, "Deep"));
+
+        var answer = Raw.graphQl(github, updateIssues(1, selection), variables);
+
+        assertThat(answer.has("data")).as(answer.toString()).isFalse();
+        assertThat(answer.path("errors").path(0).path("message").asText()).contains("25");
+        assertThat(issue(0).title).isEqualTo("Issue 0");
+    }
 }

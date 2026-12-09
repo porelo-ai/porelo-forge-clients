@@ -164,4 +164,36 @@ class ControlTest {
             assertThat(json(moved).get("now").asText()).isEqualTo(expected.toString());
         }
     }
+
+    // Prevents the clock's answer from naming a fraction of a second, which no other answer of
+    // the fake or GitHub names.
+    @Test
+    void theClockEndpointAnswersItsTimeToTheSecond() throws Exception {
+        Board board = HandBuiltBoard.make();
+        board.clock(
+                java.time.Clock.fixed(
+                        HandBuiltBoard.START.plusMillis(250), java.time.ZoneOffset.UTC));
+        try (var github = FakeGitHub.start(board, CostModel.measured())) {
+            HttpResponse<String> moved = post(github, "_fake/clock", "{\"advanceSeconds\":60}");
+
+            assertThat(json(moved).get("now").asText()).isEqualTo("2026-01-01T00:01:00Z");
+        }
+    }
+
+    // Prevents a move of the clock past the last instant from being stored, which would break
+    // every later request that reads the board's time.
+    @Test
+    void aClockMovePastTheLastInstantIsRefused() throws Exception {
+        Board board = HandBuiltBoard.make();
+        try (var github = FakeGitHub.start(board, CostModel.measured())) {
+            HttpResponse<String> moved =
+                    post(github, "_fake/clock", "{\"advanceSeconds\":" + Long.MAX_VALUE + "}");
+
+            assertThat(moved.statusCode()).isEqualTo(400);
+            assertThat(board.now()).isEqualTo(HandBuiltBoard.START);
+            assertThat(get(github, "repos/fake-org/one/labels").statusCode())
+                    .as("a later request is answered")
+                    .isEqualTo(200);
+        }
+    }
 }

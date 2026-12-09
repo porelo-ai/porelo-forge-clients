@@ -397,6 +397,42 @@ class RecorderTest {
         assertThat(replay.requests()).as("nothing is read before the output is safe").isEmpty();
     }
 
+    // Prevents a directory inside a worktree, whose .git is a file naming its checkout, from
+    // passing as outside any checkout.
+    @Test
+    void aDirectoryInsideAWorktreeIsRefused() throws Exception {
+        Files.writeString(temp.resolve(".git"), "gitdir: elsewhere");
+        Path out = temp.resolve("deep").resolve("out");
+
+        assertThatExceptionOfType(IllegalArgumentException.class)
+                .isThrownBy(() -> Recorder.prepare(out))
+                .withMessageContaining("Inside a git checkout");
+        assertThat(out).doesNotExist();
+    }
+
+    // Prevents an option given where a value belongs from being taken as that value, such as an
+    // organization named --project.
+    @Test
+    void anOptionWhereAValueBelongsIsRefused() {
+        var err = new ByteArrayOutputStream();
+        var replay = new ReplayHttpClient();
+
+        int status =
+                Recorder.run(
+                        new String[] {
+                            "--org", "--project", "1", "--out", temp.resolve("out").toString()
+                        },
+                        new ByteArrayInputStream((TOKEN + "\n").getBytes(StandardCharsets.UTF_8)),
+                        new PrintStream(err, true, StandardCharsets.UTF_8),
+                        BASE,
+                        replay,
+                        Strictness.STRICT);
+
+        assertThat(status).isEqualTo(2);
+        assertThat(err.toString()).contains("Expected a value for --org");
+        assertThat(replay.requests()).isEmpty();
+    }
+
     // Prevents this run's files from mixing with files already there, or overwriting them.
     @Test
     void aDirectoryThatHoldsAnythingIsRefused() throws Exception {

@@ -25,7 +25,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The REST reads of the board's issues, labels, comments and project items, each answered in the
- * shape GitHub's recorded answer to the same path has. Every 200 carries a weak entity tag of its
+ * shape GitHub's recorded answer to the same path has. Every 200 carries a strong entity tag of its
  * body, and a request that sends that tag back gets 304 without a body.
  */
 final class RestReads {
@@ -179,8 +179,14 @@ final class RestReads {
         List<Long> fields = new ArrayList<>();
         List<String> sentFields = read.request.query().getOrDefault("fields", List.of());
         for (String sent : sentFields)
-            for (String id : sent.split(","))
-                if (!id.isBlank()) fields.add(Long.parseLong(id.trim()));
+            for (String id : sent.split(",")) {
+                if (id.isBlank()) continue;
+                try {
+                    fields.add(Long.parseLong(id.trim()));
+                } catch (NumberFormatException notAField) {
+                    return invalid("fields");
+                }
+            }
         ArrayNode body = JSON.arrayNode();
         for (Board.Item item : selection.subList(start, end))
             body.add(item(read, item, sentFields.isEmpty() ? null : fields));
@@ -575,17 +581,41 @@ final class RestReads {
     }
 
     /**
-     * A 200 with its weak entity tag, or 304 with the tag and no body when the request sent that
-     * tag back.
+     * A 200 with its strong entity tag, as GitHub's recorded tags are, or 304 with the tag and no
+     * body when the request sent that tag back: as it is, in its weak form, in a list, or as {@code
+     * *}. The tag is taken of the body with the API's base, which follows the request's {@code
+     * Host}, left out, so the same page has the same tag under any host.
      */
     static Reply tagged(Request request, Reply reply) {
         if (reply.status() != 200) return reply;
-        String tag = "W/\"" + sha256(reply.body()) + "\"";
-        if (tag.equals(request.header("If-None-Match")))
+        String body = new String(reply.body(), StandardCharsets.UTF_8);
+        String tag =
+                "\""
+                        + sha256(body.replace(api(request), "/").getBytes(StandardCharsets.UTF_8))
+                        + "\"";
+        if (matches(request.header("If-None-Match"), tag))
             return Reply.empty(304, Map.of("ETag", tag));
         Map<String, String> headers = new LinkedHashMap<>(reply.headers());
         headers.put("ETag", tag);
         return new Reply(200, headers, reply.body());
+    }
+
+    /** Whether an {@code If-None-Match} names the tag, compared weakly as HTTP compares it. */
+    private static boolean matches(@Nullable String sent, String tag) {
+        if (sent == null) return false;
+        for (String one : sent.split(",")) {
+            String candidate = one.strip();
+            if (candidate.equals("*")) return true;
+            if (candidate.startsWith("W/")) candidate = candidate.substring(2);
+            if (candidate.equals(tag)) return true;
+        }
+        return false;
+    }
+
+    /** The API's base as a request names it, by its {@code Host}. */
+    private static String api(Request request) {
+        String host = request.header("Host");
+        return "http://" + (host == null ? "127.0.0.1" : host) + "/";
     }
 
     private static String sha256(byte[] body) {
@@ -613,8 +643,7 @@ final class RestReads {
         }
 
         String api() {
-            String host = request.header("Host");
-            return "http://" + (host == null ? "127.0.0.1" : host) + "/";
+            return RestReads.api(request);
         }
 
         Board.@Nullable Repo repo() {
@@ -623,7 +652,13 @@ final class RestReads {
 
         Board.@Nullable Issue issue() {
             Board.Repo repo = repo();
-            return repo == null ? null : view.issue(repo, Long.parseLong(group(3)));
+            if (repo == null) return null;
+            try {
+                return view.issue(repo, Long.parseLong(group(3)));
+            } catch (NumberFormatException tooLarge) {
+                // A number too large for any issue names none.
+                return null;
+            }
         }
 
         int perPage() {

@@ -6,6 +6,7 @@ import java.net.http.HttpClient;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
@@ -59,7 +60,9 @@ class RealSizeBoardTest {
             ProjectItem moved =
                     items.stream().filter(item -> item.issue() != null).findFirst().orElseThrow();
             String done = status.options().getLast().id();
-            board.clock(Clock.fixed(START.plusSeconds(60), ZoneOffset.UTC));
+            // Far past every stamp the generator gave, so the day filter finds the move alone.
+            Instant moveAt = START.plus(Duration.ofDays(30));
+            board.clock(Clock.fixed(moveAt, ZoneOffset.UTC));
             github.clearServed();
 
             Batch<String> saved =
@@ -78,7 +81,12 @@ class RealSizeBoardTest {
 
             var stamps =
                     graphQl.projectItemStamps(
-                            TOKEN, "fake-org", 1, null, 100, "updated:>=2026-06-01");
+                            TOKEN,
+                            "fake-org",
+                            1,
+                            null,
+                            100,
+                            "updated:>=" + LocalDate.ofInstant(moveAt, ZoneOffset.UTC));
             assertThat(stamps.items())
                     .extracting(ItemStamp::id)
                     .as("the moved item is found by the day filter, the others are older")
