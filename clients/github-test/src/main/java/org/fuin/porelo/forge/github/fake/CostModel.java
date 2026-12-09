@@ -36,6 +36,9 @@ public record CostModel(
                 Map.of(
                         "GraphQL ProjectItems", Duration.ofMillis(3000),
                         "GraphQL ProjectItemStamps", Duration.ofMillis(1400),
+                        // Measured with 2 repositories and 1 issue id; a larger look is not
+                        // measured. The project fields query alone measured 440 ms.
+                        "GraphQL Look", Duration.ofMillis(550),
                         "GET /orgs/{org}/projectsV2/{number}/items", Duration.ofMillis(1000),
                         "GET /repos/{owner}/{repo}/issues", Duration.ofMillis(1000)),
                 Duration.ofMillis(400),

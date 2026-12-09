@@ -681,6 +681,111 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
         }
     }
 
+    // The look
+
+    /**
+     * At most this many repositories in one look: each is two aliased connections in one document,
+     * and GitHub's limit on a document's nodes and complexity grows with every alias, so the look
+     * stays far below it.
+     */
+    public static final int MAX_LOOK_REPOSITORIES = 50;
+
+    /**
+     * Reads in one query whether anything a poll watches has changed: the project's last change and
+     * item count, each repository's count of open issues and when its newest open one changed, and
+     * each issue's last change and state. A repository GitHub does not know or the token cannot see
+     * is absent from the answer, and so is an id of no issue or one GitHub does not know; any other
+     * error fails the read.
+     *
+     * @param projectId the project's node id
+     * @param repositories 0 to {@value #MAX_LOOK_REPOSITORIES} distinct repositories, each {@code
+     *     owner/name}
+     * @param issueIds 0 to {@value #MAX_ISSUES} distinct issue node ids
+     */
+    @Override
+    public Look look(
+            String token, String projectId, List<String> repositories, List<String> issueIds) {
+        ProjectBoard.requireId(projectId, "a project id");
+        ProjectBoard.requireLook(repositories, issueIds);
+        var answer =
+                client.graphQlAnswer(token, ProjectBoard.look(projectId, repositories, issueIds));
+        dropUnknownRepositories(answer, repositories.size());
+        dropUnknownNodes(answer);
+        answer.failOnErrors();
+        return read(answer, data -> ProjectBoard.look(data, repositories, issueIds));
+    }
+
+    /**
+     * An unknown repository reads null at its alias {@code r<i>}, with a {@code NOT_FOUND} GitHub
+     * raises for that alias alone; any other error, the project's own included, stays.
+     */
+    private static void dropUnknownRepositories(GitHubClient.GraphQlAnswer answer, int asked) {
+        JsonNode data = answer.envelope().path("data");
+        if (answer.envelope().path("errors")
+                instanceof com.fasterxml.jackson.databind.node.ArrayNode errors) {
+            errors.removeIf(
+                    error ->
+                            error.path("type").asText().equals("NOT_FOUND")
+                                    && error.path("path").size() == 1
+                                    && ProjectBoard.lookAlias(error.path("path").path(0), asked)
+                                    && data.path(error.path("path").path(0).asText()).isNull()
+                                    && data.has(error.path("path").path(0).asText()));
+        }
+    }
+
+    /**
+     * What a poll's one query reads.
+     *
+     * @param projectUpdatedAt when the project last changed
+     * @param itemCount GitHub's count of the project's items
+     * @param repositories each repository GitHub knows, keyed {@code owner/name} as asked
+     * @param issues each issue GitHub knows, keyed by its node id
+     * @param cost what the query cost
+     */
+    public record Look(
+            Instant projectUpdatedAt,
+            int itemCount,
+            Map<String, RepositoryMark> repositories,
+            Map<String, IssueMark> issues,
+            GraphQlCost cost) {
+        /** Requires every part, and keeps the maps from changing. */
+        public Look {
+            Objects.requireNonNull(projectUpdatedAt, "projectUpdatedAt");
+            if (itemCount < 0) throw new IllegalArgumentException("Expected a count of 0 or more");
+            repositories =
+                    java.util.Collections.unmodifiableMap(
+                            new java.util.LinkedHashMap<>(repositories));
+            issues = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(issues));
+            Objects.requireNonNull(cost, "cost");
+        }
+    }
+
+    /**
+     * A repository's open issues, as a look reads them.
+     *
+     * @param newestUpdated when the open issue that changed last changed, null when none is open
+     * @param openCount how many issues are open
+     */
+    public record RepositoryMark(@Nullable Instant newestUpdated, int openCount) {
+        /** Requires a count of 0 or more. */
+        public RepositoryMark {
+            if (openCount < 0) throw new IllegalArgumentException("Expected a count of 0 or more");
+        }
+    }
+
+    /**
+     * An issue, as a look reads it.
+     *
+     * @param updatedAt when it last changed
+     * @param open whether it is open
+     */
+    public record IssueMark(Instant updatedAt, boolean open) {
+        /** Requires the time. */
+        public IssueMark {
+            Objects.requireNonNull(updatedAt, "updatedAt");
+        }
+    }
+
     /**
      * Adds issues to a project in one mutation; each saved part is the new item's id.
      *

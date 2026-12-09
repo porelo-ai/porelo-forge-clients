@@ -240,6 +240,15 @@ variables; the document holds only fixed text and, in a batch, each part's index
   own `Status` field; a change of any other single-select field appears in no timeline. A variant of a union the board
   does not model, such as an iteration field or a date value, is left out. Each query's answer carries its
   `GraphQlCost`.
+- `look` reads in one query what a poll watches for change: the project's `updatedAt` and item count (`items {
+  totalCount }`, read by the project's node id), for each of up to 50 repositories (`owner/name`) its count of open
+  issues and when the newest open one changed, null while none is open, and for up to 100 issue node ids each one's
+  `updatedAt` and whether it is open. Each repository is two aliased connections in the document, which is why their
+  number is bounded. As measured, a look of two repositories and one id costs 1 point and takes 0.55 s; an unknown
+  repository answers null with a `NOT_FOUND` at its alias and an unknown id a null entry with a `NOT_FOUND` at its
+  place, and each is left out of the answer, while any other error fails the read. An id of another kind is left out
+  too. The project's part is not recorded: the token that measured the look sees no project. An empty list of
+  repositories or ids leaves its part out of the document.
 - `setFieldOptions` replaces a single-select field's options; GitHub gives every option a new id, one whose name stays
   included, so a caller takes the ids from the answer. As measured, an item's value in that field is gone afterwards,
   even for an option whose name stayed, so the options are set before any value.

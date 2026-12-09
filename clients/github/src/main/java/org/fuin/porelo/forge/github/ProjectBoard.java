@@ -30,6 +30,7 @@ import org.fuin.porelo.forge.github.GitHubGraphQl.ItemStamp;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ItemStamps;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ItemValue;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ListPage;
+import org.fuin.porelo.forge.github.GitHubGraphQl.Look;
 import org.fuin.porelo.forge.github.GitHubGraphQl.NewIssue;
 import org.fuin.porelo.forge.github.GitHubGraphQl.NewOption;
 import org.fuin.porelo.forge.github.GitHubGraphQl.PageInfo;
@@ -337,6 +338,136 @@ final class ProjectBoard {
 
     private static List<String> repositoryKey(IssueNumber issue) {
         return List.of(issue.owner(), issue.repository());
+    }
+
+    // The look
+
+    /** An open issue's count and the newest one's change, the selection under each repository. */
+    private static final String OPEN_ISSUES =
+            " { issues(states: OPEN) { totalCount }"
+                    + " newest: issues(states: OPEN, orderBy: {field: UPDATED_AT, direction: DESC},"
+                    + " first: 1) { nodes { updatedAt } } }";
+
+    private static final java.util.regex.Pattern LOOK_ALIAS =
+            java.util.regex.Pattern.compile("r(0|[1-9]\\d{0,8})");
+
+    /**
+     * Refuses too many repositories or ids, a repository not {@code owner/name}, a blank id, or one
+     * given twice; either list may be empty.
+     */
+    static void requireLook(List<String> repositories, List<String> issueIds) {
+        if (repositories.size() > GitHubGraphQl.MAX_LOOK_REPOSITORIES)
+            throw new IllegalArgumentException(
+                    "Expected at most " + GitHubGraphQl.MAX_LOOK_REPOSITORIES + " repositories");
+        Set<String> seen = new HashSet<>();
+        for (String repository : repositories) {
+            ownerAndName(repository);
+            if (!seen.add(repository))
+                throw new IllegalArgumentException("The same repository twice");
+        }
+        if (!issueIds.isEmpty()) requireIds(issueIds, GitHubGraphQl.MAX_ISSUES, "issue id");
+    }
+
+    private static String[] ownerAndName(@Nullable String repository) {
+        String[] parts = repository == null ? new String[0] : repository.split("/", -1);
+        if (parts.length != 2 || parts[0].isBlank() || parts[1].isBlank())
+            throw new IllegalArgumentException("Expected a repository as owner/name");
+        return parts;
+    }
+
+    /** Whether a step of an error's path is the alias of one of the repositories asked. */
+    static boolean lookAlias(JsonNode step, int asked) {
+        if (!step.isTextual()) return false;
+        var alias = LOOK_ALIAS.matcher(step.asText());
+        return alias.matches() && Integer.parseInt(alias.group(1)) < asked;
+    }
+
+    /**
+     * The look in one query: the project by its id, each repository aliased {@code r<i>} with its
+     * owner in {@code $o<i>} and name in {@code $n<i>}, and the issues by their ids; only the
+     * indexes enter the document, and a part with nothing to ask is left out.
+     */
+    static Map<String, Object> look(
+            String projectId, List<String> repositories, List<String> issueIds) {
+        StringBuilder header = new StringBuilder("query Look($project: ID!");
+        StringBuilder body =
+                new StringBuilder(
+                        " node(id: $project) { ... on ProjectV2 { updatedAt items { totalCount } } }");
+        Map<String, Object> variables = new LinkedHashMap<>();
+        variables.put("project", projectId);
+        for (int index = 0; index < repositories.size(); index++) {
+            String[] key = ownerAndName(repositories.get(index));
+            header.append(", $o").append(index).append(": String!");
+            header.append(", $n").append(index).append(": String!");
+            variables.put("o" + index, key[0]);
+            variables.put("n" + index, key[1]);
+            body.append(" r")
+                    .append(index)
+                    .append(": repository(owner: $o")
+                    .append(index)
+                    .append(", name: $n")
+                    .append(index)
+                    .append(")")
+                    .append(OPEN_ISSUES);
+        }
+        if (!issueIds.isEmpty()) {
+            header.append(", $issues: [ID!]!");
+            variables.put("issues", issueIds);
+            body.append(" nodes(ids: $issues) { ... on Issue { id updatedAt state } }");
+        }
+        return request(
+                header.append(") {").append(body).append(' ').append(COST).append(" }").toString(),
+                variables);
+    }
+
+    /**
+     * The look's answer: a repository answered null, or an id of no issue or one GitHub does not
+     * know, is left out; the project answered null, or any place missing, fails.
+     */
+    static Look look(JsonNode data, List<String> repositories, List<String> issueIds) {
+        JsonNode project = data.path("node");
+        if (!project.isObject()) throw new UnreadableAnswer("node");
+        Map<String, GitHubGraphQl.RepositoryMark> marks = new LinkedHashMap<>();
+        for (int index = 0; index < repositories.size(); index++) {
+            String alias = "r" + index;
+            if (!data.has(alias)) throw new UnreadableAnswer(alias);
+            JsonNode repository = data.get(alias);
+            if (repository.isNull()) continue;
+            List<JsonNode> newest = nodes(repository.path("newest"), alias + ".newest");
+            if (newest.size() > 1) throw new UnreadableAnswer(alias + ".newest.nodes");
+            marks.put(
+                    repositories.get(index),
+                    new GitHubGraphQl.RepositoryMark(
+                            newest.isEmpty() ? null : instant(newest.getFirst(), "updatedAt"),
+                            count(repository.path("issues"))));
+        }
+        Map<String, GitHubGraphQl.IssueMark> issues = new LinkedHashMap<>();
+        if (!issueIds.isEmpty()) {
+            JsonNode nodes = data.path("nodes");
+            if (!nodes.isArray() || nodes.size() != issueIds.size())
+                throw new UnreadableAnswer("nodes");
+            for (int index = 0; index < issueIds.size(); index++) {
+                JsonNode node = nodes.get(index);
+                // Null is an unknown id, and an empty node one of another kind.
+                if (node.isNull() || node.isObject() && node.isEmpty()) continue;
+                if (!node.isObject()) throw new UnreadableAnswer("nodes");
+                if (!issueIds.get(index).equals(text(node, "id")))
+                    throw new UnreadableAnswer("nodes.id");
+                String state = text(node, "state");
+                if (!state.equals("OPEN") && !state.equals("CLOSED"))
+                    throw new UnreadableAnswer("nodes.state");
+                issues.put(
+                        issueIds.get(index),
+                        new GitHubGraphQl.IssueMark(
+                                instant(node, "updatedAt"), state.equals("OPEN")));
+            }
+        }
+        return new Look(
+                instant(project, "updatedAt"),
+                count(project.path("items")),
+                marks,
+                issues,
+                cost(data));
     }
 
     /**

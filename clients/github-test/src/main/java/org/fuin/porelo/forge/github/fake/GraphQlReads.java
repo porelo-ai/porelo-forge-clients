@@ -36,6 +36,10 @@ final class GraphQlReads {
                     "(r\\d+): repository\\(owner: \\$(o\\d+), name: \\$(n\\d+)\\)"
                             + "|(i\\d+): issue\\(number: \\$(x\\d+)\\)");
 
+    /** A repository's alias in a look, with the variables of its owner and name. */
+    private static final Pattern LOOK_REPOSITORY =
+            Pattern.compile("(r\\d+): repository\\(owner: \\$(o\\d+), name: \\$(n\\d+)\\)");
+
     private int spent;
 
     List<Route> routes() {
@@ -72,7 +76,8 @@ final class GraphQlReads {
                 new GraphQlRoute("ItemValues", this::itemValues),
                 new GraphQlRoute("IssueComments", this::issueComments),
                 new GraphQlRoute("OlderIssueComments", this::olderIssueComments),
-                new GraphQlRoute("StatusChanges", this::statusChanges));
+                new GraphQlRoute("StatusChanges", this::statusChanges),
+                new GraphQlRoute("Look", this::look));
     }
 
     // Operations
@@ -289,6 +294,84 @@ final class GraphQlReads {
         ObjectNode page = timeline.putObject("pageInfo");
         page.put("hasNextPage", false);
         page.putNull("endCursor");
+    }
+
+    // The look
+
+    /**
+     * A poll's look: the project's last change and item count, each repository's open issues, on
+     * the board or off it, with the newest by {@code updatedAt}, and each issue's change and state.
+     */
+    private void look(Answer answer) {
+        Board board = answer.view.board;
+        String projectId = answer.optional("project");
+        if (board.projectId.equals(projectId)) {
+            ObjectNode project = answer.data.putObject("node");
+            project.put("updatedAt", BoardView.time(board.projectUpdatedAt));
+            // As many as a page of items counts in its total.
+            project.putObject("items").put("totalCount", selection(answer.view, null).size());
+            answer.nodes++;
+        } else if (answer.view.issue(projectId) != null || answer.view.item(projectId) != null) {
+            answer.data.putObject("node");
+        } else {
+            answer.data.putNull("node");
+            answer.notFound(
+                    "Could not resolve to a node with the global id of '" + projectId + "'.",
+                    "node");
+        }
+        Matcher alias = LOOK_REPOSITORY.matcher(answer.document);
+        while (alias.find()) {
+            String owner = answer.variables.path(alias.group(2)).asText();
+            String name = answer.variables.path(alias.group(3)).asText();
+            Board.Repo repo = board.repo(owner, name);
+            if (repo == null) {
+                answer.data.putNull(alias.group(1));
+                answer.notFound(
+                        "Could not resolve to a Repository with the name '"
+                                + owner
+                                + "/"
+                                + name
+                                + "'.",
+                        alias.group(1));
+                continue;
+            }
+            int open = 0;
+            Board.Issue newest = null;
+            for (Board.Issue issue : board.issues.values()) {
+                if (issue.repo != repo || !issue.open) continue;
+                open++;
+                if (newest == null || issue.updatedAt.isAfter(newest.updatedAt)) newest = issue;
+            }
+            ObjectNode repository = answer.data.putObject(alias.group(1));
+            repository.putObject("issues").put("totalCount", open);
+            ArrayNode nodes = repository.putObject("newest").putArray("nodes");
+            if (newest != null)
+                nodes.addObject().put("updatedAt", BoardView.time(newest.updatedAt));
+            answer.nodes++;
+        }
+        if (!answer.document.contains("nodes(ids: $issues)")) return;
+        ArrayNode nodes = answer.data.putArray("nodes");
+        int index = 0;
+        for (JsonNode id : answer.variables.path("issues")) {
+            Board.Issue issue = answer.view.issue(id.asText());
+            if (issue != null) {
+                ObjectNode node = nodes.addObject();
+                node.put("id", issue.id);
+                node.put("updatedAt", BoardView.time(issue.updatedAt));
+                node.put("state", issue.open ? "OPEN" : "CLOSED");
+                answer.nodes++;
+            } else if (answer.view.item(id.asText()) != null) {
+                // A fragment that does not apply answers an empty node.
+                nodes.addObject();
+            } else {
+                nodes.addNull();
+                answer.notFound(
+                        "Could not resolve to a node with the global id of '" + id.asText() + "'",
+                        "nodes",
+                        index);
+            }
+            index++;
+        }
     }
 
     // Parts

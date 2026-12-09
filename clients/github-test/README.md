@@ -35,6 +35,7 @@ try (var github = FakeGitHub.start(board, CostModel.measured())) {
   secondary rate limit, GraphQL's `RATE_LIMITED`, GraphQL's end of a query for its resources (`RESOURCE_LIMITS`), a
   502 that has applied a write's first part, or a cut connection. The JDK's client sends a cut GET once more on its
   own, so its caller gets the answer to the second.
+- **The look:** the one-request look of a quiet poll is answered as `GraphQL Look`, charged its measured 550 ms.
 - **Gaps:** a request no route answers gets 501 naming it, and is recorded as `unknown`. A mutation's selection
   asking for a field the fake does not model is refused with a GraphQL error naming the field.
 - **Malformed requests:** a body above 10 MB gets 413 and one that is no JSON 400 `Problems parsing JSON`, both

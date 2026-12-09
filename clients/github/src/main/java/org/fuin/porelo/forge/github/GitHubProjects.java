@@ -16,6 +16,7 @@ import org.fuin.porelo.forge.github.GitHubGraphQl.ItemLimits;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ItemStamps;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ItemValue;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ListPage;
+import org.fuin.porelo.forge.github.GitHubGraphQl.Look;
 import org.fuin.porelo.forge.github.GitHubGraphQl.NewComment;
 import org.fuin.porelo.forge.github.GitHubGraphQl.NewIssue;
 import org.fuin.porelo.forge.github.GitHubGraphQl.NewOption;
@@ -171,6 +172,19 @@ public interface GitHubProjects {
      * @param issues one to {@value GitHubGraphQl#MAX_ISSUES} distinct issues
      */
     IssueBoard issueBoardByNumber(String token, List<IssueNumber> issues, String projectId);
+
+    /**
+     * Reads in one query whether anything a poll watches has changed: the project's last change and
+     * item count, each repository's count of open issues and when its newest open one changed, and
+     * each issue's last change and state. A repository GitHub does not know or the token cannot see
+     * is absent from the answer, and so is an id of no issue or one GitHub does not know.
+     *
+     * @param projectId the project's node id
+     * @param repositories 0 to {@value GitHubGraphQl#MAX_LOOK_REPOSITORIES} distinct repositories,
+     *     each {@code owner/name}
+     * @param issueIds 0 to {@value GitHubGraphQl#MAX_ISSUES} distinct issue node ids
+     */
+    Look look(String token, String projectId, List<String> repositories, List<String> issueIds);
 
     /**
      * Adds issues to a project in one mutation; each saved part is the new item's id.
