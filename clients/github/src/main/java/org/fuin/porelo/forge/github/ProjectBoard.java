@@ -339,8 +339,27 @@ final class ProjectBoard {
         return List.of(issue.owner(), issue.repository());
     }
 
-    /** One part of a mutation whose parts differ in kind: its input's type, field and input. */
-    record Part(String inputType, String field, String selection, Map<String, Object> input) {}
+    /**
+     * One part of a mutation whose parts differ in kind: its input's type, field, what it asks of
+     * the answer, its input, and how its saved value is read from the part's answer.
+     */
+    record Part(
+            String inputType,
+            String field,
+            String selection,
+            Map<String, Object> input,
+            Function<JsonNode, String> saved) {
+        /** A part whose answer names the issue it wrote, which must be the one sent. */
+        static Part ofIssue(String inputType, String field, Map<String, Object> input, String id) {
+            return new Part(
+                    inputType, field, "issue { id }", input, part -> sentId(part, "issue", id));
+        }
+
+        /** A part whose answer names nothing to check, saved as the id it was sent for. */
+        static Part ofSent(String inputType, String field, Map<String, Object> input, String id) {
+            return new Part(inputType, field, "clientMutationId", input, part -> id);
+        }
+    }
 
     /** As the other, for parts that each name their own mutation and input type. */
     static Map<String, Object> batch(String name, List<Part> parts) {
@@ -363,7 +382,7 @@ final class ProjectBoard {
                     .append(index)
                     .append(") { ")
                     .append(part.selection())
-                    .append(" { id } }");
+                    .append(" }");
             variables.put("v" + index, part.input());
         }
         return request(header.append(") {").append(body).append(" }").toString(), variables);
@@ -376,8 +395,9 @@ final class ProjectBoard {
                         ? "ClearProjectV2ItemFieldValueInput"
                         : "UpdateProjectV2ItemFieldValueInput",
                 value.clears() ? "clearProjectV2ItemFieldValue" : "updateProjectV2ItemFieldValue",
-                "projectV2Item",
-                fieldValueInput(projectId, value));
+                "projectV2Item { id }",
+                fieldValueInput(projectId, value),
+                part -> sentId(part, "projectV2Item", value.itemId()));
     }
 
     static Part part(String projectId, ItemChange change) {
@@ -388,47 +408,133 @@ final class ProjectBoard {
                 input.put("id", text.issueId());
                 if (text.title() != null) input.put("title", text.title());
                 if (text.body() != null) input.put("body", text.body());
-                yield new Part("UpdateIssueInput", "updateIssue", "issue", input);
+                yield Part.ofIssue("UpdateIssueInput", "updateIssue", input, text.issueId());
             }
             case ItemChange.AddBlocker add ->
-                    new Part(
+                    Part.ofIssue(
                             "AddBlockedByInput",
                             "addBlockedBy",
-                            "issue",
-                            Map.of("issueId", add.issueId(), "blockingIssueId", add.blockerId()));
+                            Map.of("issueId", add.issueId(), "blockingIssueId", add.blockerId()),
+                            add.issueId());
             case ItemChange.RemoveBlocker remove ->
-                    new Part(
+                    Part.ofIssue(
                             "RemoveBlockedByInput",
                             "removeBlockedBy",
-                            "issue",
                             Map.of(
                                     "issueId",
                                     remove.issueId(),
                                     "blockingIssueId",
-                                    remove.blockerId()));
+                                    remove.blockerId()),
+                            remove.issueId());
             case ItemChange.AddSub add ->
-                    new Part(
+                    Part.ofIssue(
                             "AddSubIssueInput",
                             "addSubIssue",
-                            "issue",
                             Map.of(
                                     "issueId",
                                     add.issueId(),
                                     "subIssueId",
                                     add.subId(),
                                     "replaceParent",
-                                    add.replaceParent()));
+                                    add.replaceParent()),
+                            add.issueId());
             case ItemChange.RemoveSub remove ->
-                    new Part(
+                    Part.ofIssue(
                             "RemoveSubIssueInput",
                             "removeSubIssue",
-                            "issue",
-                            Map.of("issueId", remove.issueId(), "subIssueId", remove.subId()));
+                            Map.of("issueId", remove.issueId(), "subIssueId", remove.subId()),
+                            remove.issueId());
+            case ItemChange.Assignees assignees ->
+                    new Part(
+                            "ReplaceActorsForAssignableInput",
+                            "replaceActorsForAssignable",
+                            "assignable { ... on Issue { id } }",
+                            Map.of(
+                                    "assignableId",
+                                    assignees.issueId(),
+                                    "actorLogins",
+                                    assignees.logins()),
+                            part -> sentId(part, "assignable", assignees.issueId()));
+            case ItemChange.Labels labels ->
+                    Part.ofIssue(
+                            "UpdateIssueInput",
+                            "updateIssue",
+                            Map.of("id", labels.issueId(), "labelIds", labels.labelIds()),
+                            labels.issueId());
+            case ItemChange.IssueType type -> {
+                Map<String, Object> input = new LinkedHashMap<>();
+                input.put("issueId", type.issueId());
+                input.put("issueTypeId", orNull(type.typeId()));
+                yield Part.ofIssue(
+                        "UpdateIssueIssueTypeInput", "updateIssueIssueType", input, type.issueId());
+            }
+            case ItemChange.SubOrder order -> {
+                Map<String, Object> input = new LinkedHashMap<>();
+                input.put("issueId", order.parentId());
+                input.put("subIssueId", order.subId());
+                if (order.afterId() != null) input.put("afterId", order.afterId());
+                if (order.beforeId() != null) input.put("beforeId", order.beforeId());
+                yield Part.ofIssue(
+                        "ReprioritizeSubIssueInput",
+                        "reprioritizeSubIssue",
+                        input,
+                        order.parentId());
+            }
+            case ItemChange.Position position -> {
+                Map<String, Object> input = new LinkedHashMap<>();
+                input.put("projectId", projectId);
+                input.put("itemId", position.itemId());
+                input.put("afterId", orNull(position.afterItemId()));
+                yield Part.ofSent(
+                        "UpdateProjectV2ItemPositionInput",
+                        "updateProjectV2ItemPosition",
+                        input,
+                        position.itemId());
+            }
+            case ItemChange.Close close ->
+                    Part.ofIssue(
+                            "CloseIssueInput",
+                            "closeIssue",
+                            Map.of(
+                                    "issueId",
+                                    close.issueId(),
+                                    "stateReason",
+                                    close.reason().name()),
+                            close.issueId());
+            case ItemChange.Reopen reopen ->
+                    Part.ofIssue(
+                            "ReopenIssueInput",
+                            "reopenIssue",
+                            Map.of("issueId", reopen.issueId()),
+                            reopen.issueId());
+            case ItemChange.AddToBoard add ->
+                    new Part(
+                            "AddProjectV2ItemByIdInput",
+                            "addProjectV2ItemById",
+                            "item { id }",
+                            Map.of("projectId", projectId, "contentId", add.contentId()),
+                            part -> itemId(part, "item"));
+            case ItemChange.Comment comment ->
+                    new Part(
+                            "AddCommentInput",
+                            "addComment",
+                            "commentEdge { node { id } }",
+                            Map.of("subjectId", comment.subjectId(), "body", comment.body()),
+                            part -> itemId(part.path("commentEdge"), "node"));
         };
     }
 
-    /** What a change writes: its kind, then the ids of it, the item's or issue's first. */
-    static List<String> target(ItemChange change) {
+    // The client's JSON leaves null values out; a JSON null that clears or puts first is sent as
+    // one.
+    private static Object orNull(@Nullable String id) {
+        return id != null ? id : com.fasterxml.jackson.databind.node.NullNode.getInstance();
+    }
+
+    /**
+     * What a change writes, so that no two changes of one call write it: its kind, then the ids of
+     * it, the item's or issue's first; null for a comment, of which each is a new one.
+     */
+    static @Nullable List<String> target(ItemChange change) {
         return switch (change) {
             case ItemChange.Value value ->
                     List.of("value", value.value().itemId(), value.value().fieldId());
@@ -438,6 +544,15 @@ final class ProjectBoard {
                     List.of("blocker", remove.issueId(), remove.blockerId());
             case ItemChange.AddSub add -> List.of("sub", add.issueId(), add.subId());
             case ItemChange.RemoveSub remove -> List.of("sub", remove.issueId(), remove.subId());
+            case ItemChange.Assignees assignees -> List.of("assignees", assignees.issueId());
+            case ItemChange.Labels labels -> List.of("labels", labels.issueId());
+            case ItemChange.IssueType type -> List.of("type", type.issueId());
+            case ItemChange.SubOrder order -> List.of("order", order.parentId(), order.subId());
+            case ItemChange.Position position -> List.of("position", position.itemId());
+            case ItemChange.Close close -> List.of("state", close.issueId());
+            case ItemChange.Reopen reopen -> List.of("state", reopen.issueId());
+            case ItemChange.AddToBoard add -> List.of("board", add.contentId());
+            case ItemChange.Comment comment -> null;
         };
     }
 
@@ -514,11 +629,46 @@ final class ProjectBoard {
     }
 
     static void requireChange(ItemChange change) {
-        if (change instanceof ItemChange.Value value) requireValue(value.value());
-        if (change instanceof ItemChange.Text text && text.title() != null)
-            requireId(text.title(), "a title");
+        switch (change) {
+            case ItemChange.Value value -> requireValue(value.value());
+            case ItemChange.Text text -> {
+                if (text.title() != null) requireId(text.title(), "a title");
+            }
+            case ItemChange.Assignees assignees -> requireDistinct(assignees.logins(), "login");
+            case ItemChange.Labels labels -> requireDistinct(labels.labelIds(), "label id");
+            case ItemChange.IssueType type -> {
+                if (type.typeId() != null) requireId(type.typeId(), "a type id");
+            }
+            case ItemChange.SubOrder order -> {
+                String neighbour = order.afterId() != null ? order.afterId() : order.beforeId();
+                requireId(neighbour, "an issue id");
+                if (order.subId().equals(neighbour))
+                    throw new IllegalArgumentException("A sub-issue placed beside itself");
+            }
+            case ItemChange.Position position -> {
+                if (position.afterItemId() != null) {
+                    requireId(position.afterItemId(), "an item id");
+                    if (position.itemId().equals(position.afterItemId()))
+                        throw new IllegalArgumentException("An item placed after itself");
+                }
+            }
+            case ItemChange.Comment comment -> {
+                requireId(comment.subjectId(), "a subject id");
+                requireId(comment.body(), "a comment body");
+            }
+            default -> {}
+        }
         List<String> target = target(change);
-        for (String id : target.subList(1, target.size())) requireId(id, "an id");
+        if (target != null)
+            for (String id : target.subList(1, target.size())) requireId(id, "an id");
+    }
+
+    private static void requireDistinct(List<String> ids, String what) {
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (String id : ids) {
+            requireId(id, "a " + what);
+            if (!seen.add(id)) throw new IllegalArgumentException("The same " + what + " twice");
+        }
     }
 
     static void requireId(@Nullable String id, String what) {

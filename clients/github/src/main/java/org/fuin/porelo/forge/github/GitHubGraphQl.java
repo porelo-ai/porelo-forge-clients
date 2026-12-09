@@ -315,6 +315,29 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
      */
     public static final int MAX_ITEM_CHANGES = 8;
 
+    /**
+     * The most a request's changes may weigh, in tenths of a second GitHub takes for them: a close,
+     * a reopen or an item added weighs 10, a comment 8 and every other change 6, as measured, so a
+     * request ends well before GitHub's cut at about 10 s.
+     */
+    public static final int MAX_REQUEST_WEIGHT = 50;
+
+    /** What the changes weigh together, as {@link #MAX_REQUEST_WEIGHT} counts it. */
+    static int weight(List<ItemChange> changes) {
+        int weight = 0;
+        for (ItemChange change : changes) {
+            weight +=
+                    switch (change) {
+                        case ItemChange.Close close -> 10;
+                        case ItemChange.Reopen reopen -> 10;
+                        case ItemChange.AddToBoard add -> 10;
+                        case ItemChange.Comment comment -> 8;
+                        default -> 6;
+                    };
+        }
+        return weight;
+    }
+
     /** At most this many issues are read by id in one query. */
     public static final int MAX_ISSUES = 100;
 
@@ -693,30 +716,28 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
                 token,
                 ProjectBoard.batch("SetFieldValues", parts),
                 parts.size(),
-                part -> ProjectBoard.itemId(part, "projectV2Item"));
+                (index, part) -> parts.get(index).saved().apply(part));
     }
 
     /**
-     * Writes field values, issue texts and links between issues in one mutation; each saved part is
-     * the item's id for a {@link ItemChange.Value} and the {@code issueId} for every other. GitHub
-     * runs the changes in the list's order, and one it refuses stops none after it. A link already
-     * in place is refused by GitHub like any other bad one, and removing one that is not there is
-     * saved. After a failed call some parts may stand, so a caller reads each one back before
-     * sending it again.
+     * Writes changes of any kind in one mutation, as {@link GitHubProjects#changeItems} says.
      *
-     * @param changes one to {@value #MAX_ITEM_CHANGES}, no two for the same item and field, the
-     *     same issue's text, the same blocked and blocking issue or the same parent and sub-issue
+     * @param changes one to {@value #MAX_ITEM_CHANGES}, weighing at most {@value
+     *     #MAX_REQUEST_WEIGHT}, no two of one target
      */
     @Override
     public Batch<String> changeItems(String token, String projectId, List<ItemChange> changes) {
         List<ItemChange> sent = List.copyOf(changes);
         ProjectBoard.requireSize(sent, MAX_ITEM_CHANGES, "changes");
+        if (weight(sent) > MAX_REQUEST_WEIGHT)
+            throw new IllegalArgumentException("The changes weigh more than one request holds");
         ProjectBoard.requireId(projectId, "a project id");
         java.util.Set<List<String>> targets = new java.util.HashSet<>();
         List<ProjectBoard.Part> parts = new java.util.ArrayList<>();
         for (ItemChange change : sent) {
             ProjectBoard.requireChange(change);
-            if (!targets.add(ProjectBoard.target(change)))
+            List<String> target = ProjectBoard.target(change);
+            if (target != null && !targets.add(target))
                 throw new IllegalArgumentException("Two changes of one target");
             parts.add(ProjectBoard.part(projectId, change));
         }
@@ -724,11 +745,7 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
                 token,
                 ProjectBoard.batch("ChangeItems", parts),
                 parts.size(),
-                (index, part) ->
-                        ProjectBoard.sentId(
-                                part,
-                                parts.get(index).selection(),
-                                ProjectBoard.target(sent.get(index)).get(1)));
+                (index, part) -> parts.get(index).saved().apply(part));
     }
 
     /**
@@ -1725,7 +1742,10 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
         }
     }
 
-    /** One change {@link #changeItems} writes: a field value, an issue's text or a link. */
+    /**
+     * One change {@link #changeItems} writes: a field value, an issue's text, assignees, labels,
+     * type or state, a link, a sub-issue's or an item's place, an item added or a comment.
+     */
     public sealed interface ItemChange {
         /** Sets or clears a field value of a project's item. */
         record Value(FieldValue value) implements ItemChange {
@@ -1792,6 +1812,121 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
             public RemoveSub {
                 Objects.requireNonNull(issueId, "issueId");
                 Objects.requireNonNull(subId, "subId");
+            }
+        }
+
+        /**
+         * Sets the whole set of an issue's assignees, by login; an empty list clears it.
+         *
+         * @param issueId the issue's node id
+         * @param logins the accounts' logins, no login twice
+         */
+        record Assignees(String issueId, List<String> logins) implements ItemChange {
+            /** Requires the issue and keeps the logins from changing. */
+            public Assignees {
+                Objects.requireNonNull(issueId, "issueId");
+                logins = List.copyOf(logins);
+            }
+        }
+
+        /**
+         * Sets the whole set of an issue's labels, by the labels' node ids, since GitHub takes
+         * labels by id alone; an empty list clears it.
+         *
+         * @param issueId the issue's node id
+         * @param labelIds the labels' node ids, no label twice
+         */
+        record Labels(String issueId, List<String> labelIds) implements ItemChange {
+            /** Requires the issue and keeps the labels from changing. */
+            public Labels {
+                Objects.requireNonNull(issueId, "issueId");
+                labelIds = List.copyOf(labelIds);
+            }
+        }
+
+        /**
+         * Sets an issue's type.
+         *
+         * @param issueId the issue's node id
+         * @param typeId the type's node id, or null to clear it
+         */
+        record IssueType(String issueId, @Nullable String typeId) implements ItemChange {
+            /** Requires the issue. */
+            public IssueType {
+                Objects.requireNonNull(issueId, "issueId");
+            }
+        }
+
+        /**
+         * Puts a sub-issue after or before another sub-issue of the same parent.
+         *
+         * @param parentId the parent's node id
+         * @param subId the sub-issue's node id
+         * @param afterId the sub-issue it is to follow, or null when {@code beforeId} names one
+         * @param beforeId the sub-issue it is to precede, or null when {@code afterId} names one
+         */
+        record SubOrder(
+                String parentId, String subId, @Nullable String afterId, @Nullable String beforeId)
+                implements ItemChange {
+            /** Requires both issues and exactly one neighbour. */
+            public SubOrder {
+                Objects.requireNonNull(parentId, "parentId");
+                Objects.requireNonNull(subId, "subId");
+                if ((afterId == null) == (beforeId == null))
+                    throw new IllegalArgumentException("Expected an issue to follow or precede");
+            }
+        }
+
+        /**
+         * Puts a project item after another in the board's order.
+         *
+         * @param itemId the item's node id
+         * @param afterItemId the item it is to follow, or null to put it first
+         */
+        record Position(String itemId, @Nullable String afterItemId) implements ItemChange {
+            /** Requires the item. */
+            public Position {
+                Objects.requireNonNull(itemId, "itemId");
+            }
+        }
+
+        /** Closes an issue, by node id, with its reason. */
+        record Close(String issueId, StateReason reason) implements ItemChange {
+            /** Requires both. */
+            public Close {
+                Objects.requireNonNull(issueId, "issueId");
+                Objects.requireNonNull(reason, "reason");
+            }
+        }
+
+        /** Reopens an issue, by node id. */
+        record Reopen(String issueId) implements ItemChange {
+            /** Requires the issue. */
+            public Reopen {
+                Objects.requireNonNull(issueId, "issueId");
+            }
+        }
+
+        /**
+         * Puts an issue or pull request on the project, by its node id; its saved part is the new
+         * item's id, so a value for the item takes a later call.
+         */
+        record AddToBoard(String contentId) implements ItemChange {
+            /** Requires the content. */
+            public AddToBoard {
+                Objects.requireNonNull(contentId, "contentId");
+            }
+        }
+
+        /**
+         * Adds a comment to an issue or pull request; its saved part is the new comment's id. A
+         * comment sent again is a second comment.
+         */
+        record Comment(String subjectId, String body) implements ItemChange {
+            /** Requires both. */
+            public Comment {
+                Objects.requireNonNull(subjectId, "subjectId");
+                Objects.requireNonNull(body, "body");
             }
         }
     }

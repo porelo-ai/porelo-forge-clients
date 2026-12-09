@@ -197,16 +197,19 @@ public interface GitHubProjects {
     Batch<String> setFieldValues(String token, String projectId, List<FieldValue> values);
 
     /**
-     * Writes field values, issue texts and links between issues in one mutation; each saved part is
-     * the item's id for a {@link ItemChange.Value} and the {@code issueId} for every other. GitHub
-     * runs the changes in the list's order, and one it refuses stops none after it. A link already
-     * in place is refused by GitHub like any other bad one, and removing one that is not there is
-     * saved. After a failed call some parts may stand, so a caller reads each one back before
-     * sending it again.
+     * Writes changes of any kind in one mutation; each saved part is the item's id for a {@link
+     * ItemChange.Value} and a {@link ItemChange.Position}, the new item's id for a {@link
+     * ItemChange.AddToBoard}, the new comment's id for a {@link ItemChange.Comment}, the parent's
+     * for a {@link ItemChange.SubOrder}, and the {@code issueId} for every other. GitHub runs the
+     * changes in the list's order, and one it refuses stops none after it. A link already in place
+     * is refused by GitHub like any other bad one, and removing one that is not there is saved.
+     * After a failed call some parts may stand, so a caller reads each one back before sending it
+     * again.
      *
-     * @param changes one to {@value GitHubGraphQl#MAX_ITEM_CHANGES}, no two for the same item and
-     *     field, the same issue's text, the same blocked and blocking issue or the same parent and
-     *     sub-issue
+     * @param changes one to {@value GitHubGraphQl#MAX_ITEM_CHANGES}, weighing at most {@value
+     *     GitHubGraphQl#MAX_REQUEST_WEIGHT}, no two of one target: an item's field, its place or
+     *     the content added; an issue's text, assignees, labels, type or state (closed or
+     *     reopened); a blocked and blocking issue; a parent and sub-issue, linked or placed
      */
     Batch<String> changeItems(String token, String projectId, List<ItemChange> changes);
 

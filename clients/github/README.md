@@ -272,9 +272,16 @@ variables; the document holds only fixed text and, in a batch, each part's index
   beside the saved ones, and took one again about a minute after the first. After a 502 no part lands later: what a
   read 11 s after the request began saw stayed the same up to 120 s.
 - `changeItems` writes up to 8 changes of different kinds in one mutation, in the order given: a field value (`Value`),
-  an issue's title or body (`Text`), and links (`AddBlocker`, `RemoveBlocker`, `AddSub`, `RemoveSub`); each saved part
-  is the item's id for a value and the `issueId` for every other, and two changes of one target are refused before
-  sending. As measured, a refused part stops none after it; a blocker or sub-issue already in place is refused with
+  an issue's title or body (`Text`), links (`AddBlocker`, `RemoveBlocker`, `AddSub`, `RemoveSub`), an issue's whole set
+  of assignees by login (`Assignees`, through `replaceActorsForAssignable`) and of labels by label id (`Labels`, since
+  GitHub takes labels by id alone), its type or none (`IssueType`), its closing with a reason or reopening (`Close`,
+  `Reopen`), a sub-issue's place after or before another (`SubOrder`), an item's place after another or first
+  (`Position`), an issue put on the board (`AddToBoard`) and a comment (`Comment`). Each saved part is the item's id
+  for a value or a place, the new item's or comment's id for one added, the parent's for a sub-issue's place and the
+  `issueId` for every other; two changes of one target are refused before sending, a comment having none. A set of
+  labels or assignees replaces the issue's whole set, so a caller reads all of them first. A request's changes weigh
+  at most 50: a close, a reopen or an item added 10, a comment 8 and every other change 6, from the times measured,
+  so a request holds 8 values or 5 closes. As measured, a refused part stops none after it; a blocker or sub-issue already in place is refused with
   `VALIDATION`, with `replaceParent` too, and a sub-issue under another parent unless `replaceParent` moves it; removing
   a link that is not there is saved; a text with a blank title is refused whole, its body included. A value or a text
   takes about 0.6 s, a text of 60000 characters about 1 s, and a new link up to 0.5 s: 8 values took 4.6 s, 12 took

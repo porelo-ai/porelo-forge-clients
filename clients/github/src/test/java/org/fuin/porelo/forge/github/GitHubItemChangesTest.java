@@ -130,6 +130,201 @@ class GitHubItemChangesTest {
                 .containsExactly("I_1", "PVTI_1", "PVTI_1", "I_1", "I_1", "I_4", "I_5", "I_2");
     }
 
+    // Prevents a new kind of change from being sent as another, with a null that clears left out,
+    // or read back from the wrong field of its answer.
+    @Test
+    void theIssueAndBoardKindsAreSentAndReadAsTheirOwnMutations() throws Exception {
+        var http =
+                new ReplayHttpClient()
+                        .answer(
+                                200,
+                                Map.of(),
+                                "{\"data\":{\"a0\":{\"assignable\":{\"id\":\"I_1\"}},"
+                                        + "\"a1\":{\"issue\":{\"id\":\"I_1\"}},"
+                                        + "\"a2\":{\"issue\":{\"id\":\"I_1\"}},"
+                                        + "\"a3\":{\"issue\":{\"id\":\"I_5\"}},"
+                                        + "\"a4\":{\"clientMutationId\":null},"
+                                        + "\"a5\":{\"issue\":{\"id\":\"I_2\"}},"
+                                        + "\"a6\":{\"issue\":{\"id\":\"I_3\"}}}}")
+                        .answer(
+                                200,
+                                Map.of(),
+                                "{\"data\":{\"a0\":{\"commentEdge\":{\"node\":{\"id\":\"IC_1\"}}},"
+                                        + "\"a1\":{\"issue\":{\"id\":\"I_5\"}},"
+                                        + "\"a2\":{\"clientMutationId\":null},"
+                                        + "\"a3\":{\"issue\":{\"id\":\"I_1\"}},"
+                                        + "\"a4\":{\"item\":{\"id\":\"PVTI_9\"}}}}");
+        var graphQl = graphQl(http);
+        var first =
+                graphQl.changeItems(
+                        TOKEN,
+                        "P_1",
+                        List.of(
+                                new ItemChange.Assignees("I_1", List.of("someone", "other")),
+                                new ItemChange.Labels("I_1", List.of()),
+                                new ItemChange.IssueType("I_1", null),
+                                new ItemChange.SubOrder("I_5", "I_1", "I_6", null),
+                                new ItemChange.Position("PVTI_1", null),
+                                new ItemChange.Close("I_2", GitHubGraphQl.StateReason.NOT_PLANNED),
+                                new ItemChange.Reopen("I_3")));
+        var second =
+                graphQl.changeItems(
+                        TOKEN,
+                        "P_1",
+                        List.of(
+                                new ItemChange.Comment("I_1", "a note"),
+                                new ItemChange.SubOrder("I_5", "I_1", null, "I_6"),
+                                new ItemChange.Position("PVTI_1", "PVTI_2"),
+                                new ItemChange.IssueType("I_1", "IT_1"),
+                                new ItemChange.AddToBoard("I_4")));
+
+        JsonNode sent = JSON.readTree(GitHubRecordingTest.requestBody(http.requests().get(0)));
+        assertThat(sent.path("query").asText())
+                .as("each kind its own mutation, asking only what tells the part saved")
+                .isEqualTo(
+                        "mutation ChangeItems($v0: ReplaceActorsForAssignableInput!,"
+                                + " $v1: UpdateIssueInput!, $v2: UpdateIssueIssueTypeInput!,"
+                                + " $v3: ReprioritizeSubIssueInput!,"
+                                + " $v4: UpdateProjectV2ItemPositionInput!,"
+                                + " $v5: CloseIssueInput!, $v6: ReopenIssueInput!) {"
+                                + " a0: replaceActorsForAssignable(input: $v0)"
+                                + " { assignable { ... on Issue { id } } }"
+                                + " a1: updateIssue(input: $v1) { issue { id } }"
+                                + " a2: updateIssueIssueType(input: $v2) { issue { id } }"
+                                + " a3: reprioritizeSubIssue(input: $v3) { issue { id } }"
+                                + " a4: updateProjectV2ItemPosition(input: $v4) { clientMutationId }"
+                                + " a5: closeIssue(input: $v5) { issue { id } }"
+                                + " a6: reopenIssue(input: $v6) { issue { id } } }");
+        JsonNode variables = sent.path("variables");
+        assertThat(variables.path("v0"))
+                .as("assignees set by login")
+                .isEqualTo(
+                        JSON.valueToTree(
+                                Map.of(
+                                        "assignableId",
+                                        "I_1",
+                                        "actorLogins",
+                                        List.of("someone", "other"))));
+        assertThat(variables.path("v1"))
+                .as("an empty label list clears them")
+                .isEqualTo(JSON.valueToTree(Map.of("id", "I_1", "labelIds", List.of())));
+        assertThat(
+                        variables.path("v2").has("issueTypeId")
+                                && variables.path("v2").path("issueTypeId").isNull())
+                .as("a type cleared is sent as an explicit null")
+                .isTrue();
+        assertThat(variables.path("v3"))
+                .isEqualTo(
+                        JSON.valueToTree(
+                                Map.of("issueId", "I_5", "subIssueId", "I_1", "afterId", "I_6")));
+        assertThat(
+                        variables.path("v4").has("afterId")
+                                && variables.path("v4").path("afterId").isNull())
+                .as("an item put first is sent with an explicit null")
+                .isTrue();
+        assertThat(variables.path("v5"))
+                .isEqualTo(
+                        JSON.valueToTree(Map.of("issueId", "I_2", "stateReason", "NOT_PLANNED")));
+        assertThat(first.outcomes())
+                .extracting(Batch.Outcome::value)
+                .as("the issue's id, and the moved item's")
+                .containsExactly("I_1", "I_1", "I_1", "I_5", "PVTI_1", "I_2", "I_3");
+
+        JsonNode next = JSON.readTree(GitHubRecordingTest.requestBody(http.requests().get(1)));
+        assertThat(next.path("variables").path("v0"))
+                .isEqualTo(JSON.valueToTree(Map.of("subjectId", "I_1", "body", "a note")));
+        assertThat(next.path("variables").path("v1"))
+                .isEqualTo(
+                        JSON.valueToTree(
+                                Map.of("issueId", "I_5", "subIssueId", "I_1", "beforeId", "I_6")));
+        assertThat(next.path("variables").path("v2").path("afterId").asText()).isEqualTo("PVTI_2");
+        assertThat(next.path("variables").path("v3").path("issueTypeId").asText())
+                .isEqualTo("IT_1");
+        assertThat(next.path("variables").path("v4"))
+                .isEqualTo(JSON.valueToTree(Map.of("projectId", "P_1", "contentId", "I_4")));
+        assertThat(second.outcomes())
+                .extracting(Batch.Outcome::value)
+                .as("the new comment's id first, the new item's last")
+                .containsExactly("IC_1", "I_5", "PVTI_1", "I_1", "PVTI_9");
+    }
+
+    // Prevents two changes of one issue's state, assignees, labels or type, or of one item's place,
+    // from both being sent, and two comments from being refused as one.
+    @Test
+    void theNewKindsClashOnlyOnTheirOwnTarget() {
+        var graphQl = graphQl(new ReplayHttpClient());
+        for (List<ItemChange> clash :
+                List.<List<ItemChange>>of(
+                        List.of(
+                                new ItemChange.Close("I_1", GitHubGraphQl.StateReason.COMPLETED),
+                                new ItemChange.Reopen("I_1")),
+                        List.of(
+                                new ItemChange.Labels("I_1", List.of("L_1")),
+                                new ItemChange.Labels("I_1", List.of())),
+                        List.of(
+                                new ItemChange.Assignees("I_1", List.of()),
+                                new ItemChange.Assignees("I_1", List.of("someone"))),
+                        List.of(
+                                new ItemChange.IssueType("I_1", null),
+                                new ItemChange.IssueType("I_1", "IT_1")),
+                        List.of(
+                                new ItemChange.Position("PVTI_1", null),
+                                new ItemChange.Position("PVTI_1", "PVTI_2")),
+                        List.of(
+                                new ItemChange.AddToBoard("I_1"),
+                                new ItemChange.AddToBoard("I_1")))) {
+            assertThatExceptionOfType(IllegalArgumentException.class)
+                    .as("%s", clash)
+                    .isThrownBy(() -> graphQl.changeItems(TOKEN, "P_1", clash));
+        }
+        for (ItemChange bad :
+                List.<ItemChange>of(
+                        new ItemChange.Labels("I_1", List.of("L_1", "L_1")),
+                        new ItemChange.Assignees("I_1", List.of(" ")),
+                        new ItemChange.Position("PVTI_1", "PVTI_1"),
+                        new ItemChange.SubOrder("I_5", "I_1", "I_1", null),
+                        new ItemChange.SubOrder("I_5", "I_1", null, "I_1"),
+                        new ItemChange.Comment("I_1", " "))) {
+            assertThatExceptionOfType(IllegalArgumentException.class)
+                    .as("%s", bad)
+                    .isThrownBy(() -> graphQl.changeItems(TOKEN, "P_1", List.of(bad)));
+        }
+        assertThatExceptionOfType(IllegalArgumentException.class)
+                .as("a sub-issue placed by neither or both neighbours")
+                .isThrownBy(() -> new ItemChange.SubOrder("I_5", "I_1", null, null));
+    }
+
+    // Prevents a request heavy enough to pass GitHub's 10 s cut, which applies only part of it:
+    // a close takes about a second, so 5 go into one request where 8 values do.
+    @Test
+    void aRequestHoldsAsManyChangesAsItsWeightAllows() {
+        var graphQl = graphQl(new ReplayHttpClient());
+        List<ItemChange> closes =
+                IntStream.range(0, 6)
+                        .<ItemChange>mapToObj(
+                                index ->
+                                        new ItemChange.Close(
+                                                "I_" + index, GitHubGraphQl.StateReason.COMPLETED))
+                        .toList();
+        assertThatExceptionOfType(IllegalArgumentException.class)
+                .as("6 closes")
+                .isThrownBy(() -> graphQl.changeItems(TOKEN, "P_1", closes));
+        assertThat(GitHubGraphQl.weight(closes.subList(0, 5)))
+                .as("5 closes fit")
+                .isLessThanOrEqualTo(GitHubGraphQl.MAX_REQUEST_WEIGHT);
+        assertThat(
+                        GitHubGraphQl.weight(
+                                IntStream.range(0, 8)
+                                        .<ItemChange>mapToObj(
+                                                index ->
+                                                        new Value(
+                                                                FieldValue.number(
+                                                                        "PVTI_" + index, "F", 1)))
+                                        .toList()))
+                .as("8 values fit")
+                .isLessThanOrEqualTo(GitHubGraphQl.MAX_REQUEST_WEIGHT);
+    }
+
     // Prevents refused links from hiding those GitHub made beside them.
     @Test
     void refusedBlockersLeaveTheOthersSaved() throws Exception {
