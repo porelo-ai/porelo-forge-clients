@@ -738,7 +738,9 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
         dropUnknownRepositories(answer, repositories.size());
         dropUnknownNodes(answer);
         answer.failOnErrors();
-        return read(answer, data -> ProjectBoard.look(data, repositories, issueIds));
+        return read(
+                answer,
+                data -> ProjectBoard.look(data, repositories, issueIds, answer.answeredAt()));
     }
 
     /**
@@ -767,13 +769,17 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
      * @param repositories each repository GitHub knows, keyed {@code owner/name} as asked
      * @param issues each issue GitHub knows, keyed by its node id
      * @param cost what the query cost
+     * @param answeredAt GitHub's time of the answer, from its {@code Date} header, to the second;
+     *     null when the header is missing or unreadable. A poll compares a mark with it rather than
+     *     with its own clock, which may run ahead of GitHub's.
      */
     public record Look(
             Instant projectUpdatedAt,
             int itemCount,
             Map<String, RepositoryMark> repositories,
             Map<String, IssueMark> issues,
-            GraphQlCost cost) {
+            GraphQlCost cost,
+            @Nullable Instant answeredAt) {
         /** Requires every part, and keeps the maps from changing. */
         public Look {
             Objects.requireNonNull(projectUpdatedAt, "projectUpdatedAt");

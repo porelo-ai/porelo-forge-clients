@@ -1608,12 +1608,14 @@ public final class GitHubClient implements GitHub {
                 GitHubWords.requestId(answer.headers(), credentials),
                 credentials,
                 rateLimitDelay,
-                writes("POST", body));
+                writes("POST", body),
+                date(answer.headers()));
     }
 
     /**
-     * A GraphQL answer: its envelope, what its headers said of the rate limit, its request id, and
-     * the credentials any message from it is scrubbed of.
+     * A GraphQL answer: its envelope, what its headers said of the rate limit, its request id, the
+     * credentials any message from it is scrubbed of, and GitHub's time of it, null when its {@code
+     * Date} header is missing or unreadable.
      */
     record GraphQlAnswer(
             int status,
@@ -1622,7 +1624,8 @@ public final class GitHubClient implements GitHub {
             @Nullable String requestId,
             List<String> credentials,
             Duration rateLimitDelay,
-            boolean write) {
+            boolean write,
+            @Nullable Instant answeredAt) {
         /** Keeps the credentials from changing. */
         GraphQlAnswer {
             credentials = List.copyOf(credentials);

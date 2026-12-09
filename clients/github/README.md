@@ -247,7 +247,9 @@ variables; the document holds only fixed text and, in a batch, each part's index
   number is bounded. As measured, a look of two repositories and one id costs 1 point and takes 0.55 s; an unknown
   repository answers null with a `NOT_FOUND` at its alias and an unknown id a null entry with a `NOT_FOUND` at its
   place, and each is left out of the answer, while any other error fails the read. An id of another kind is left out
-  too. The project's part is not recorded: the token that measured the look sees no project. An empty list of
+  too. The look carries GitHub's time of the answer (`answeredAt`, from its `Date` header, to the second; null when
+  missing or unreadable), which a poll compares a mark with, since its own clock may run ahead of GitHub's. The
+  project's part is not recorded: the token that measured the look sees no project. An empty list of
   repositories or ids leaves its part out of the document.
 - `setFieldOptions` replaces a single-select field's options; GitHub gives every option a new id, one whose name stays
   included, so a caller takes the ids from the answer. As measured, an item's value in that field is gone afterwards,

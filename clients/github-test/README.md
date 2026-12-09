@@ -41,7 +41,8 @@ try (var github = FakeGitHub.start(board, CostModel.measured())) {
   secondary rate limit, GraphQL's `RATE_LIMITED`, GraphQL's end of a query for its resources (`RESOURCE_LIMITS`), a
   502 that has applied a write's first part, or a cut connection; none of them spends the budget. The JDK's client sends a cut GET once more on its
   own, so its caller gets the answer to the second.
-- **The look:** the one-request look of a quiet poll is answered as `GraphQL Look`, charged its measured 550 ms.
+- **The look:** the one-request look of a quiet poll is answered as `GraphQL Look`, charged its measured 550 ms. Its `answeredAt`, GitHub's `Date` header, is the real time of the
+  answer, not the board's clock: the JDK's server writes that header itself, over any the fake sets.
 - **Documents:** a GraphQL document is read by its structure: its operation's name past comments and white space,
   its variables' defaults where a variable is not sent, the look's fields and `rateLimit` under their aliases. A
   read whose selection, list or object value or list type is nested deeper than 64 levels, or that gives one name to

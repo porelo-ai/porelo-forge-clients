@@ -122,6 +122,33 @@ class GitHubLookTest {
         assertThat(look.cost().cost()).isEqualTo(1);
     }
 
+    // Prevents a poll from settling a mark by its own clock, which may run ahead of GitHub's: the
+    // look carries GitHub's time of the answer, and none when GitHub sent none it can read.
+    @Test
+    void theLookCarriesGitHubsTimeOfTheAnswer() {
+        String body = recorded(PROJECT, RECORDED_ERRORS);
+        Look dated =
+                graphQl(
+                                new ReplayHttpClient()
+                                        .answer(
+                                                200,
+                                                Map.of(
+                                                        "date",
+                                                        List.of("Wed, 09 Dec 2026 16:58:07 GMT")),
+                                                body))
+                        .look(TOKEN, "PVT_1", REPOSITORIES, UNKNOWN_ID);
+        Look undated = graphQl(answering(body)).look(TOKEN, "PVT_1", REPOSITORIES, UNKNOWN_ID);
+        Look unreadable =
+                graphQl(
+                                new ReplayHttpClient()
+                                        .answer(200, Map.of("date", List.of("yesterday")), body))
+                        .look(TOKEN, "PVT_1", REPOSITORIES, UNKNOWN_ID);
+
+        assertThat(dated.answeredAt()).isEqualTo(Instant.parse("2026-12-09T16:58:07Z"));
+        assertThat(undated.answeredAt()).as("no Date header").isNull();
+        assertThat(unreadable.answeredAt()).as("a Date header that is no date").isNull();
+    }
+
     // Prevents an error GitHub raises for anything but an unknown repository or id from being
     // dropped with them.
     @Test

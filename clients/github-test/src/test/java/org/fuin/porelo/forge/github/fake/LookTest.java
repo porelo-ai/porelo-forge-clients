@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import org.fuin.porelo.forge.github.GitHubGraphQl;
 import org.fuin.porelo.forge.github.GitHubGraphQl.IssueClose;
@@ -55,6 +56,21 @@ class LookTest {
     private Instant later(int seconds) {
         Edits.advance(board, Duration.ofSeconds(seconds));
         return board.now();
+    }
+
+    // Prevents a test from taking the look's time of the answer for the board's clock: the JDK's
+    // server writes the Date header itself from the real clock, after the fake has set its headers.
+    @Test
+    void theTimeOfTheAnswerIsTheRealClocks() {
+        later(86_400);
+        Instant before = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+
+        Look look = look();
+
+        Instant after = Instant.now();
+        assertThat(look.answeredAt())
+                .as("the real time, not the board's, a day ahead")
+                .isBetween(before, after);
     }
 
     // Prevents the look from answering marks other than the board's, or from taking more than one

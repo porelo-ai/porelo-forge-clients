@@ -1,2 +1,2 @@
-title: GitHubGraphQl.look reads in one request what a quiet poll compares - the project's last change and item count, each repository's open issue count and newest open change, and the state of issues by id - leaving out a repository or id GitHub does not know; the fake GitHub answers it.
+title: GitHubGraphQl.look reads in one request what a quiet poll compares - the project's last change and item count, each repository's open issue count and newest open change, the state of issues by id, and GitHub's time of the answer from its Date header - leaving out a repository or id GitHub does not know; the fake GitHub answers it.
 type: added

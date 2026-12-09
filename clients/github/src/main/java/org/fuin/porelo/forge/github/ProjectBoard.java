@@ -424,7 +424,11 @@ final class ProjectBoard {
      * The look's answer: a repository answered null, or an id of no issue or one GitHub does not
      * know, is left out; the project answered null, or any place missing, fails.
      */
-    static Look look(JsonNode data, List<String> repositories, List<String> issueIds) {
+    static Look look(
+            JsonNode data,
+            List<String> repositories,
+            List<String> issueIds,
+            @Nullable Instant answeredAt) {
         JsonNode project = data.path("node");
         if (!project.isObject()) throw new UnreadableAnswer("node");
         Map<String, GitHubGraphQl.RepositoryMark> marks = new LinkedHashMap<>();
@@ -467,7 +471,8 @@ final class ProjectBoard {
                 count(project.path("items")),
                 marks,
                 issues,
-                cost(data));
+                cost(data),
+                answeredAt);
     }
 
     /**
