@@ -625,8 +625,11 @@ final class WriteGraphQl implements Route {
 
     // The document
 
-    /** A selected field under its alias, or its name when it has none, with its selection. */
-    record Selected(String alias, String name, List<Selected> children) {}
+    /**
+     * A selected field under its alias, or its name when it has none, with its selection, and the
+     * type of the fragment it was asked in, if any.
+     */
+    record Selected(String alias, String name, List<Selected> children, @Nullable String on) {}
 
     /**
      * One part of a mutation: its alias, or its field's name when it has none, the field, the
@@ -657,6 +660,12 @@ final class WriteGraphQl implements Route {
         ObjectNode out = JSON.createObjectNode();
         for (Selected selected : selection) {
             JsonNode value = payload.get(selected.name());
+            // A field asked in a fragment of another type is no field of this node: GitHub leaves
+            // it out, as a number value answers no option's name.
+            if (value == null
+                    && selected.on() != null
+                    && payload.path("__typename").isTextual()
+                    && !payload.path("__typename").asText().equals(selected.on())) continue;
             if (value == null || value.isNull()) out.putNull(selected.alias());
             else if (selected.children().isEmpty()) out.set(selected.alias(), value);
             else if (value.isArray()) {
@@ -750,6 +759,10 @@ final class WriteGraphQl implements Route {
         }
 
         private List<Selected> selection(int depth) {
+            return selection(depth, null);
+        }
+
+        private List<Selected> selection(int depth, @Nullable String on) {
             if (depth > MOST_DEPTH) throw new TooDeep();
             expect('{');
             List<Selected> selected = new ArrayList<>();
@@ -764,9 +777,9 @@ final class WriteGraphQl implements Route {
                     space();
                     if (!name().equals("on")) throw new IllegalArgumentException("on");
                     space();
-                    name();
+                    String type = name();
                     space();
-                    selected.addAll(selection(depth + 1));
+                    selected.addAll(selection(depth + 1, type));
                     continue;
                 }
                 String alias = name();
@@ -782,7 +795,7 @@ final class WriteGraphQl implements Route {
                 space();
                 selected.add(
                         new Selected(
-                                alias, name, peek() == '{' ? selection(depth + 1) : List.of()));
+                                alias, name, peek() == '{' ? selection(depth + 1) : List.of(), on));
             }
         }
 

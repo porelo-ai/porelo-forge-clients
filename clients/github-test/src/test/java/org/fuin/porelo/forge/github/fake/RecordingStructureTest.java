@@ -169,22 +169,88 @@ class RecordingStructureTest {
      * Nothing else may differ.
      */
     static final Map<String, String> ACCEPTED =
+            Map.ofEntries(
+                    Map.entry(
+                            "issueBoardByNumber $.data.r0.i0.stateReason: recorded string, fake null",
+                            "the state, not the shape: GitHub's issue was closed and reopened before this"
+                                    + " read, the board's never was; a reopened issue reads REOPENED there"),
+                    Map.entry(
+                            "issueBoardByNumber $.data.r0.i2.stateReason: recorded string, fake null",
+                            "the state, not the shape: as the first issue, closed and reopened before"),
+                    Map.entry(
+                            "issueBoardByNumber $.data.r1.i1.parent: recorded null, fake object",
+                            "the state, not the shape: the other repository's issue had left its parent"
+                                    + " before this read, on the board it is a sub-issue for the reads"
+                                    + " of sub-issues"),
+                    Map.entry(
+                            "issues $[0].parent_issue_url: not in the recording",
+                            "the state, not the shape: GitHub sends parent_issue_url only for a sub-issue,"
+                                    + " as subIssues.json shows, and the issues were listed before one was"
+                                    + " made a sub-issue"),
+                    Map.entry(
+                            "issuesIfChanged $[0].parent_issue_url: not in the recording",
+                            "the state, not the shape: as issues"),
+                    Map.entry(
+                            "changeIssuesReadBack $.data.a0.projectV2Item.content.stateReason: recorded string, fake null",
+                            "the state, not the shape: GitHub's issue was closed and reopened before this read, the board's never was"),
+                    Map.entry(
+                            "changeIssuesReadBack $.data.a0.projectV2Item.content.parent: recorded object, fake null",
+                            "the state, not the shape: GitHub's item was a sub-issue from earlier steps, the board's is not"),
+                    Map.entry(
+                            "changeIssuesReadBack $.data.a1.issue.projectItems.nodes[0].content.blockedBy.nodes: empty in the fake only",
+                            "the state, not the shape: the issue GitHub closed had blockers from earlier steps, the board's has none"),
+                    Map.entry(
+                            "changeIssuesReadBack $.data.a1.issue.projectItems.nodes[0].content.issueType: recorded object, fake null",
+                            "the state, not the shape: GitHub's issue was typed in an earlier step, the board's is not"),
+                    Map.entry(
+                            "changeIssuesReadBack $.data.a1.issue.projectItems.nodes[0].content.subIssues.nodes: empty in the fake only",
+                            "the state, not the shape: the issue GitHub closed had sub-issues from earlier steps, the board's has none"),
+                    Map.entry(
+                            "changeIssuesReadBack $.data.a2.issue.projectItems.nodes[0].content.parent: recorded object, fake null",
+                            "the state, not the shape: as the first part's parent"),
+                    Map.entry(
+                            "changeIssuesReadBack $.data.a2.issue.projectItems.nodes[0].content.stateReason: recorded string, fake null",
+                            "the state, not the shape: GitHub's issue was closed and reopened before this read, the board's never was"),
+                    Map.entry(
+                            "issueBoardByNumber $.data.r0.i2.closedAt: recorded string, fake null",
+                            "the state, not the shape: GitHub's issue was closed before, so it keeps the time, the board's never was"),
+                    Map.entry(
+                            "issueBoardByNumber $.data.r1.i1.projectItems.nodes: empty in the fake only",
+                            "the state, not the shape: the other repository's issue was put on GitHub's board by its parent's automation, the board's is not on it"),
+                    Map.entry(
+                            "issues $[0].type: recorded object, fake null",
+                            "the state, not the shape: GitHub's issue was typed before it was listed, the board's first issue is not"),
+                    Map.entry(
+                            "issuesIfChanged $[0].type: recorded object, fake null",
+                            "the state, not the shape: as issues"));
+
+    /**
+     * Lists empty on one side only, by the field's last name and the side that is empty, with the
+     * reason; each must still occur, so none stays listed past its reason. Nothing else may be.
+     */
+    static final Map<String, String> EMPTY_ON_ONE_SIDE =
             Map.of(
-                    "issueBoardByNumber $.data.r0.i0.stateReason: recorded string, fake null",
-                    "the state, not the shape: GitHub's issue was closed and reopened before this"
-                            + " read, the board's never was; a reopened issue reads REOPENED there",
-                    "issueBoardByNumber $.data.r0.i2.stateReason: recorded string, fake null",
-                    "the state, not the shape: as the first issue, closed and reopened before",
-                    "issueBoardByNumber $.data.r1.i1.parent: recorded null, fake object",
-                    "the state, not the shape: the other repository's issue had left its parent"
-                            + " before this read, on the board it is a sub-issue for the reads"
-                            + " of sub-issues",
-                    "issues $[0].parent_issue_url: not in the recording",
-                    "the state, not the shape: GitHub sends parent_issue_url only for a sub-issue,"
-                            + " as subIssues.json shows, and the issues were listed before one was"
-                            + " made a sub-issue",
-                    "issuesIfChanged $[0].parent_issue_url: not in the recording",
-                    "the state, not the shape: as issues");
+                    "labels: empty in the recording only",
+                    "the state, not the shape: the recorded issues carry no label, the board's do;"
+                            + " labels' shape is compared where a recording holds some",
+                    "labels.nodes: empty in the recording only",
+                    "the state, not the shape: as labels",
+                    "issue_field_values: empty in the fake only",
+                    "not modelled: the fake has no issue fields, which no call it serves sets",
+                    "issueFieldValues.nodes: empty in the fake only",
+                    "not modelled: as issue_field_values",
+                    "projectItems.nodes: empty in the recording only",
+                    "the state, not the shape: the recorded issue was off the board, the board's is"
+                            + " on it",
+                    "timelineItems.nodes: empty in the fake only",
+                    "the state, not the shape: the board's item has no status change before this"
+                            + " read, GitHub's had one");
+
+    private static @org.jspecify.annotations.Nullable String emptyOnOneSide(String difference) {
+        for (String accepted : EMPTY_ON_ONE_SIDE.keySet())
+            if (difference.endsWith("." + accepted)) return accepted;
+        return null;
+    }
 
     /**
      * The verb of each recorded REST write, as the client module's recorders send it; a recording
@@ -289,6 +355,17 @@ class RecordingStructureTest {
                 .as("every accepted difference still occurs, so none stays listed past its reason")
                 .containsAll(ACCEPTED.keySet());
         differences.removeIf(difference -> ACCEPTED.containsKey(difference));
+        Set<String> emptiesSeen = new TreeSet<>();
+        differences.removeIf(
+                difference -> {
+                    String accepted = emptyOnOneSide(difference);
+                    if (accepted == null) return false;
+                    emptiesSeen.add(accepted);
+                    return true;
+                });
+        assertThat(emptiesSeen)
+                .as("every list accepted as empty on one side still is somewhere")
+                .isEqualTo(new TreeSet<>(EMPTY_ON_ONE_SIDE.keySet()));
         assertThat(unserved)
                 .as("the recordings the fake does not serve, as listed; compared were %s", compared)
                 .isEqualTo(new TreeSet<>(NOT_SERVED));
@@ -485,7 +562,16 @@ class RecordingStructureTest {
                     structure(
                             name, path + "." + key, recorded.get(key), fake.get(key), differences);
             }
-        } else if (recorded.isArray() && !recorded.isEmpty() && !fake.isEmpty()) {
+        } else if (recorded.isArray() && recorded.isEmpty() != fake.isEmpty()) {
+            // One side's list empty hides every field the other holds.
+            differences.add(
+                    name
+                            + " "
+                            + path
+                            + ": empty "
+                            + (recorded.isEmpty() ? "in the recording" : "in the fake")
+                            + " only");
+        } else if (recorded.isArray() && !recorded.isEmpty()) {
             if (!recorded.get(0).has("__typename")) {
                 structure(name, path + "[0]", recorded.get(0), fake.get(0), differences);
                 return;
@@ -558,7 +644,17 @@ class RecordingStructureTest {
                                 + one.path("type")
                                 + ", fake "
                                 + other.path("type"));
-            if (!pathForm(one.path("path")).equals(pathForm(other.path("path"))))
+            // The fake is sent the recorded document, so its errors name the same places in it.
+            if (!one.path("locations").equals(other.path("locations")))
+                differences.add(
+                        name
+                                + " "
+                                + at
+                                + ".locations: recorded "
+                                + one.path("locations")
+                                + ", fake "
+                                + other.path("locations"));
+            if (!one.path("path").equals(other.path("path")))
                 differences.add(
                         name
                                 + " "
@@ -740,6 +836,11 @@ class RecordingStructureTest {
                 String unknownIssue = c.path("unknownIssueId").asText("");
                 ids(sent.body().path("variables"), b, repo, unknownIssue);
             }
+            // The read-back's issues were on the board when it was recorded, as its payloads show.
+            if (sent.name().equals("changeIssuesReadBack"))
+                for (Board.Issue issue : List.copyOf(b.issues.values()))
+                    if (b.items.stream().noneMatch(item -> issue.id.equals(item.contentId)))
+                        item(b, "", issue);
         }
 
         /** Makes on the board every issue, item, label and field a request's variables name. */

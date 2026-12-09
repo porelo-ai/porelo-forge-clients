@@ -395,16 +395,21 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
     }
 
     /**
-     * What the changes weigh when each part reads its item back: one more for each part that reads
-     * one. Not measured: a guess that reading an item back takes GitHub about 0.1 s, so the
-     * requests stay short of GitHub's cut until a measurement replaces it.
+     * What the changes weigh when each part reads its item back: {@value #READ_BACK_WEIGHT} more
+     * for each part that reads one. As measured, a value, a close, labels and a sub-issue that
+     * weigh 2.8 s together took GitHub 3.2 to 4.4 s with their read-backs, 0.1 to 0.4 s more a
+     * part; the upper end keeps a request short of GitHub's cut.
      */
     static int weight(List<ItemChange> changes, boolean readBack) {
         int weight = weight(changes);
         if (readBack)
-            for (ItemChange change : changes) if (ProjectBoard.readsBack(change)) weight++;
+            for (ItemChange change : changes)
+                if (ProjectBoard.readsBack(change)) weight += READ_BACK_WEIGHT;
         return weight;
     }
+
+    /** What reading a part's item back adds to its weight, in tenths of a second as measured. */
+    static final int READ_BACK_WEIGHT = 4;
 
     /** At most this many issues are read by id in one query. */
     public static final int MAX_ISSUES = 100;
@@ -963,7 +968,7 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
      * when its issue has no item on the project among its first {@value
      * ProjectBoard#READ_BACK_PROJECTS} projects. A part GitHub answered without its payload, or
      * with its payload and an error inside it, reads {@code UNKNOWN}. Each part that reads back
-     * weighs one more, so a request holds fewer.
+     * weighs what reading it back was measured to take, so a request holds fewer.
      *
      * @param changes one or more, no two of one target
      */
@@ -1326,7 +1331,10 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
         return requests(changes, false);
     }
 
-    /** As {@link #requests(List)}, weighing each part that reads its item back one more. */
+    /**
+     * As {@link #requests(List)}, weighing each part that reads its item back as {@link
+     * #weight(List, boolean)} does.
+     */
     static List<List<ItemChange>> requests(List<ItemChange> changes, boolean readBack) {
         List<List<ItemChange>> requests = new java.util.ArrayList<>();
         List<ItemChange> request = new java.util.ArrayList<>();

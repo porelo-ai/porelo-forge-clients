@@ -71,8 +71,9 @@ class RecorderTest {
         ObjectNode data = (ObjectNode) body.path("data");
         JsonNode first = data.path("r0").path("i0");
         JsonNode second = data.path("r0").path("i2");
-        assertThat(first.path("number").asInt()).isEqualTo(544);
-        assertThat(second.path("number").asInt()).isEqualTo(545);
+        assertThat(second.path("number").asInt())
+                .as("the run's first two issues, which the board holds")
+                .isEqualTo(first.path("number").asInt() + 1);
         ObjectNode repository = JSON.createObjectNode();
         repository.set("i0", first);
         repository.set("i1", second);
@@ -197,12 +198,11 @@ class RecorderTest {
         }
         assertThat(values)
                 .as("the scan covers names, titles and ids")
-                .contains(
-                        "fixture-org/fixture-repo",
-                        "forge-client-issues-d4d78813-a",
-                        "fixture-reviewer",
-                        "I_kwDOVc0D888AAAABmo6Tsg",
-                        "6888002482");
+                .contains("fixture-org/fixture-repo", "fixture-reviewer")
+                // Each recording run names its issues anew, so their kinds are looked for.
+                .anyMatch(value -> value.startsWith("forge-client-issues-"))
+                .anyMatch(value -> value.startsWith("I_kwDO"))
+                .anyMatch(value -> value.matches("[0-9]{9,}"));
         // The files' own keys are the record's component names, fixed in code, so only what the
         // run filled in is scanned: every value, and the request kinds that key the times.
         List<String> filled = new ArrayList<>();

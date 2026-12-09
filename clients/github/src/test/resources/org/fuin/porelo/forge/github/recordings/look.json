@@ -1,0 +1,46 @@
+{
+  "request_uri" : "/graphql",
+  "status" : 200,
+  "headers" : {
+    "content-type" : [ "application/json; charset=utf-8" ],
+    "date" : [ "Wed, 09 Dec 2026 18:27:41 GMT" ],
+    "x-github-request-id" : [ "e967:112427:8b5381:d30b49:6b199d9c" ],
+    "x-ratelimit-limit" : [ "5000" ],
+    "x-ratelimit-remaining" : [ "4516" ],
+    "x-ratelimit-reset" : [ "1796843008" ]
+  },
+  "body" : "{\"data\":{\"node\":{\"updatedAt\":\"2026-12-09T18:27:40Z\",\"items\":{\"totalCount\":4}},\"r0\":{\"issues\":{\"totalCount\":6},\"newest\":{\"nodes\":[{\"updatedAt\":\"2026-12-09T18:26:53Z\"}]}},\"r1\":{\"issues\":{\"totalCount\":1},\"newest\":{\"nodes\":[{\"updatedAt\":\"2026-12-09T18:26:00Z\"}]}},\"r2\":null,\"nodes\":[{\"id\":\"I_kwDOVc0D888AAAABm3CUhQ\",\"updatedAt\":\"2026-12-09T18:26:53Z\",\"state\":\"OPEN\"},null],\"rateLimit\":{\"cost\":1,\"remaining\":4516,\"resetAt\":\"2026-12-09T19:03:28Z\"}},\"errors\":[{\"type\":\"NOT_FOUND\",\"path\":[\"r2\"],\"locations\":[{\"line\":1,\"column\":581}],\"message\":\"Could not resolve to a Repository with the name 'fixture-org/forge-clients-absent'.\"},{\"type\":\"NOT_FOUND\",\"path\":[\"nodes\",1],\"locations\":[{\"line\":1,\"column\":769}],\"message\":\"Could not resolve to a node with the global id of 'I_kwDOAAAAAM4AAAAB'.\"}]}",
+  "exchanges" : [ {
+    "request_uri" : "/graphql",
+    "status" : 200,
+    "headers" : {
+      "content-type" : [ "application/json; charset=utf-8" ],
+      "date" : [ "Wed, 09 Dec 2026 18:27:41 GMT" ],
+      "x-github-request-id" : [ "e967:112427:8b5381:d30b49:6b199d9c" ],
+      "x-ratelimit-limit" : [ "5000" ],
+      "x-ratelimit-remaining" : [ "4516" ],
+      "x-ratelimit-reset" : [ "1796843008" ]
+    },
+    "body" : "{\"data\":{\"node\":{\"updatedAt\":\"2026-12-09T18:27:40Z\",\"items\":{\"totalCount\":4}},\"r0\":{\"issues\":{\"totalCount\":6},\"newest\":{\"nodes\":[{\"updatedAt\":\"2026-12-09T18:26:53Z\"}]}},\"r1\":{\"issues\":{\"totalCount\":1},\"newest\":{\"nodes\":[{\"updatedAt\":\"2026-12-09T18:26:00Z\"}]}},\"r2\":null,\"nodes\":[{\"id\":\"I_kwDOVc0D888AAAABm3CUhQ\",\"updatedAt\":\"2026-12-09T18:26:53Z\",\"state\":\"OPEN\"},null],\"rateLimit\":{\"cost\":1,\"remaining\":4516,\"resetAt\":\"2026-12-09T19:03:28Z\"}},\"errors\":[{\"type\":\"NOT_FOUND\",\"path\":[\"r2\"],\"locations\":[{\"line\":1,\"column\":581}],\"message\":\"Could not resolve to a Repository with the name 'fixture-org/forge-clients-absent'.\"},{\"type\":\"NOT_FOUND\",\"path\":[\"nodes\",1],\"locations\":[{\"line\":1,\"column\":769}],\"message\":\"Could not resolve to a node with the global id of 'I_kwDOAAAAAM4AAAAB'.\"}]}"
+  } ],
+  "context" : {
+    "projectId" : "PVT_kwDOFN-d0c4BvQR3",
+    "repositories" : [ "fixture-org/fixture-repo", "fixture-org/fixture-other-repo" ],
+    "unknownRepository" : "fixture-org/forge-clients-absent",
+    "knownIssueId" : "I_kwDOVc0D888AAAABm3CUhQ",
+    "unknownIssueId" : "I_kwDOAAAAAM4AAAAB"
+  },
+  "request_body" : {
+    "variables" : {
+      "project" : "PVT_kwDOFN-d0c4BvQR3",
+      "o0" : "fixture-org",
+      "n0" : "fixture-repo",
+      "o1" : "fixture-org",
+      "n1" : "fixture-other-repo",
+      "o2" : "fixture-org",
+      "n2" : "forge-clients-absent",
+      "issues" : [ "I_kwDOVc0D888AAAABm3CUhQ", "I_kwDOAAAAAM4AAAAB" ]
+    },
+    "query" : "query Look($project: ID!, $o0: String!, $n0: String!, $o1: String!, $n1: String!, $o2: String!, $n2: String!, $issues: [ID!]!) { node(id: $project) { ... on ProjectV2 { updatedAt items { totalCount } } } r0: repository(owner: $o0, name: $n0) { issues(states: OPEN) { totalCount } newest: issues(states: OPEN, orderBy: {field: UPDATED_AT, direction: DESC}, first: 1) { nodes { updatedAt } } } r1: repository(owner: $o1, name: $n1) { issues(states: OPEN) { totalCount } newest: issues(states: OPEN, orderBy: {field: UPDATED_AT, direction: DESC}, first: 1) { nodes { updatedAt } } } r2: repository(owner: $o2, name: $n2) { issues(states: OPEN) { totalCount } newest: issues(states: OPEN, orderBy: {field: UPDATED_AT, direction: DESC}, first: 1) { nodes { updatedAt } } } nodes(ids: $issues) { ... on Issue { id updatedAt state } } rateLimit { cost remaining resetAt } }"
+  }
+}

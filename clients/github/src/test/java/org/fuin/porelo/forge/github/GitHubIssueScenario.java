@@ -714,12 +714,14 @@ final class GitHubIssueScenario implements AutoCloseable {
         GitHubBoardSteps.saved(
                 graphql.deleteProjectItems(token, projectId, List.of(removed.id())), "The removal");
         awaitPageChanged(cursors.getFirst(), tagsRead.getFirst());
+        awaitPagesSettled(cursors);
         var second = GitHubBoardSteps.pages(client, token, pending, tagsRead);
         var tagsAfterRemoval = GitHubBoardSteps.tags(second);
         String added =
                 GitHubBoardSteps.saved(
                         graphql.addProjectItems(token, projectId, List.of(content)), "The add");
         awaitPageChanged(cursors.getLast(), tagsAfterRemoval.getLast());
+        awaitPagesSettled(cursors);
         var third = GitHubBoardSteps.pages(client, token, pending, tagsAfterRemoval);
         // The later operations address the issue's item by its new id.
         List<String> ids = new ArrayList<>(itemIds);
@@ -777,6 +779,10 @@ final class GitHubIssueScenario implements AutoCloseable {
         GitHubBoardSteps.saved(
                 graphql.deleteProjectItems(token, projectId, List.of(removed.id())), "The removal");
         awaitPageChanged(null, Objects.requireNonNull(first.etag(), "the first page's tag"));
+        List<@Nullable String> both = new ArrayList<>();
+        both.add(null);
+        both.add(cursor);
+        awaitPagesSettled(both);
         var withTag = itemPage(cursor, pageTag);
         var without = itemPage(cursor, null);
         var withoutPage = Objects.requireNonNull(without.value(), "the page read without a tag");
@@ -877,6 +883,46 @@ final class GitHubIssueScenario implements AutoCloseable {
      * Waits until a page read with its tag answers changed, so the recorded reads see the write;
      * then waits once more as long, so every other page has caught up too.
      */
+    /**
+     * Waits until every page answers the same tags twice, 3 s apart: GitHub shows a change on one
+     * page before another, so tags taken right after the first change shows may still move.
+     */
+    private void awaitPagesSettled(List<@Nullable String> cursors) throws Exception {
+        List<String> before = pageTags(cursors);
+        for (int attempt = 0; attempt < 10; attempt++) {
+            Thread.sleep(3000);
+            List<String> now = pageTags(cursors);
+            if (now.equals(before)) {
+                report("pages settled after about " + 3 * (attempt + 1) + " s");
+                return;
+            }
+            before = now;
+        }
+        throw new IllegalStateException("The pages' tags did not settle in 30 s");
+    }
+
+    private List<String> pageTags(List<@Nullable String> cursors) throws Exception {
+        List<String> tags = new ArrayList<>();
+        for (String cursor : cursors)
+            tags.add(
+                    Objects.requireNonNull(
+                            setupStep(
+                                            "read a page for its tag",
+                                            () ->
+                                                    GitHubBoardSteps.page(
+                                                            setup,
+                                                            token,
+                                                            GitHubFixture.OWNER,
+                                                            projectNumber,
+                                                            GitHubBoardSteps.PAGE_SIZE,
+                                                            fieldDatabaseIds,
+                                                            cursor,
+                                                            null))
+                                    .etag(),
+                            "a page's tag"));
+        return tags;
+    }
+
     private void awaitPageChanged(@Nullable String cursor, String tag) throws Exception {
         for (int attempt = 0; attempt < 15; attempt++) {
             var read =
@@ -964,6 +1010,7 @@ final class GitHubIssueScenario implements AutoCloseable {
                         issueA,
                         thirdIssue);
         long started = System.nanoTime();
+        boolean recorded = false;
         var written = GitHubBoardSteps.readBack(graphql, token, context);
         long millis = (System.nanoTime() - started) / 1_000_000;
         try {
@@ -985,29 +1032,62 @@ final class GitHubIssueScenario implements AutoCloseable {
                             + (written.projectUpdatedAt() != null));
             if (outcomes.stream().anyMatch(o -> o.error() != null))
                 throw new IllegalStateException("A part of the read-back write was refused");
-            return capture("changeIssuesReadBack", context, true);
+            var captured = capture("changeIssuesReadBack", context, true);
+            recorded = true;
+            return captured;
         } finally {
-            checkedStep(
-                    "reopen the first issue",
-                    () -> setupGraphql.reopenIssues(token, List.of(issueA)));
-            checkedStep(
-                    "take the sub-issue off",
+            // Each undone on its own, so one that fails, as when its part was refused, neither
+            // hides the write's own failure nor leaves the others done. The run made issue B, so
+            // it carried no label before.
+            List<Exception> failed = new ArrayList<>();
+            undo(
+                    failed,
                     () ->
-                            setup.removeSubIssue(
-                                    token,
-                                    GitHubFixture.OWNER,
-                                    GitHubFixture.REPO,
-                                    number,
-                                    thirdIssueId));
-            checkedStep(
-                    "take the label off",
+                            checkedStep(
+                                    "reopen the first issue",
+                                    () -> setupGraphql.reopenIssues(token, List.of(issueA))));
+            undo(
+                    failed,
                     () ->
-                            setupGraphql.changeItems(
-                                    token,
-                                    projectId,
-                                    List.of(
-                                            new GitHubGraphQl.ItemChange.Labels(
-                                                    issueB, List.of()))));
+                            checkedStep(
+                                    "take the sub-issue off",
+                                    () ->
+                                            setup.removeSubIssue(
+                                                    token,
+                                                    GitHubFixture.OWNER,
+                                                    GitHubFixture.REPO,
+                                                    number,
+                                                    thirdIssueId)));
+            undo(
+                    failed,
+                    () ->
+                            checkedStep(
+                                    "take the label off",
+                                    () ->
+                                            setupGraphql.changeItems(
+                                                    token,
+                                                    projectId,
+                                                    List.of(
+                                                            new GitHubGraphQl.ItemChange.Labels(
+                                                                    issueB, List.of())))));
+            // Loud only when the write stood, so a failed undo never hides why the write failed.
+            if (recorded && !failed.isEmpty()) {
+                var failure = new IllegalStateException("A read-back undo step failed");
+                failed.forEach(failure::addSuppressed);
+                throw failure;
+            }
+        }
+    }
+
+    private interface Undo {
+        void run() throws Exception;
+    }
+
+    private void undo(List<Exception> failed, Undo step) {
+        try {
+            step.run();
+        } catch (Exception failure) {
+            failed.add(failure);
         }
     }
 

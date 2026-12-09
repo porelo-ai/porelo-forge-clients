@@ -1,0 +1,2 @@
+title: The fake GitHub leaves out a field asked in a fragment of another type, as GitHub answers a number value without an option's name, places a read error at the field its path names, and keeps a cursor whose item was removed in its place.
+type: fixed

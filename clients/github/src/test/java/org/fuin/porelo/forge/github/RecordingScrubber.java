@@ -26,12 +26,17 @@ final class RecordingScrubber {
     // A URI template such as {/other_user} ends the address and stays in the text unchanged.
     private static final Pattern URL =
             Pattern.compile(
-                    "(https?)://([^/?#\\s\"'<>\\\\{]*)([^?#\\s\"'<>\\\\{]*)(?:[?#][^\\s\"'<>\\\\{]*)?",
+                    "(https?)://([^/?#\\s\"'<>\\\\{]*)([^?#\\s\"'<>\\\\{]*)"
+                            + "(?:\\?([^#\\s\"'<>\\\\{]*))?(?:#[^\\s\"'<>\\\\{]*)?",
                     Pattern.CASE_INSENSITIVE);
     private static final String API_HOST = "api.github.com";
     private static final Set<String> GIT_IDENTITIES = Set.of("author", "committer", "tagger");
     private static final String GITHUB_COMMITTER = "noreply@github.com";
     private static final Set<String> COMMIT_ACCOUNTS = Set.of("author", "committer");
+
+    // GitHub's own accounts, which may appear anywhere and name no person: its project automation
+    // makes the item of an issue that becomes a sub-issue of one on the board.
+    private static final Set<String> GITHUB_ACCOUNTS = Set.of("github-project-automation[bot]");
     // Without a space, so a name replaced inside an address keeps it one address.
     private static final String GIT_NAME = "Fixture-User";
     // A signed commit's raw text names its author as git does, so neither it nor the signature
@@ -89,7 +94,9 @@ final class RecordingScrubber {
                 String login = input.path("login").asText();
                 // A commit may be written or committed by any account, GitHub's own among them;
                 // anywhere else only an account the recording was told about may appear.
-                if (!told.contains(login)) {
+                // GitHub's own account keeps its name; its ids are aliased as any account's.
+                if (GITHUB_ACCOUNTS.contains(login)) identities.putIfAbsent(login, login);
+                else if (!told.contains(login)) {
                     if (!inCommit || !COMMIT_ACCOUNTS.contains(parentKey))
                         throw new IllegalStateException(
                                 "A recording names an account it was not told about, under "
@@ -255,6 +262,13 @@ final class RecordingScrubber {
         return fictional + port;
     }
 
+    private static String cursor(@org.jspecify.annotations.Nullable String query) {
+        if (query == null) return "";
+        for (String parameter : query.split("&"))
+            if (parameter.matches("(?:after|before)=[A-Za-z0-9%_=+/-]+")) return "?" + parameter;
+        return "";
+    }
+
     private String scrubText(String input) {
         String value = input;
         for (String secret : secrets) {
@@ -301,10 +315,14 @@ final class RecordingScrubber {
         var matcher = URL.matcher(value);
         StringBuilder result = new StringBuilder();
         while (matcher.find()) {
-            // The query and fragment are dropped: redirect query credentials must never enter the
-            // recording.
+            // The query and fragment are dropped, but for a page's cursor: redirect query
+            // credentials must never enter the recording, and a cursor is none.
             String replacement =
-                    matcher.group(1) + "://" + fictionalHost(matcher.group(2)) + matcher.group(3);
+                    matcher.group(1)
+                            + "://"
+                            + fictionalHost(matcher.group(2))
+                            + matcher.group(3)
+                            + cursor(matcher.group(4));
             matcher.appendReplacement(
                     result, java.util.regex.Matcher.quoteReplacement(replacement));
         }

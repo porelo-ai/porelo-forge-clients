@@ -71,6 +71,8 @@ final class RecordingHttpClient extends HttpClient {
         for (String name :
                 List.of(
                         "content-type",
+                        // The time of the answer, which a look reports as GitHub's.
+                        "date",
                         "location",
                         "link",
                         "etag",

@@ -229,7 +229,7 @@ class ReadBackTest {
                         .orElseThrow()
                         .id;
         List<ItemChange> changes = new ArrayList<>();
-        for (int index = 0; index < 24; index++)
+        for (int index = 0; index < 20; index++)
             changes.add(
                     new ItemChange.Value(
                             FieldValue.number(generated.items.get(index).id, rank, index)));
@@ -247,12 +247,12 @@ class ReadBackTest {
                             .changeIssuesReadBack(TOKEN, generated.projectId(), changes);
 
             assertThat(written.batch().complete()).isTrue();
-            assertThat(other.served()).as("7 values a request with their read-backs").hasSize(4);
+            assertThat(other.served()).as("5 values a request with their read-backs").hasSize(4);
             assertThat(written.batch().outcomes())
                     .extracting(outcome -> outcome.value().id())
                     .containsExactlyElementsOf(
-                            generated.items.subList(0, 24).stream().map(item -> item.id).toList());
-            for (int index = 0; index < 24; index++) {
+                            generated.items.subList(0, 20).stream().map(item -> item.id).toList());
+            for (int index = 0; index < 20; index++) {
                 double rankSet = index;
                 assertThat(written.batch().outcomes().get(index).value().values())
                         .as("each item's own value")

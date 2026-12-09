@@ -72,11 +72,12 @@ class GitHubReadBackTest {
                                 new ItemChange.Close("I_1", GitHubGraphQl.StateReason.COMPLETED),
                                 new ItemChange.AddSub("I_2", "I_3", false),
                                 new ItemChange.Assignees("I_4", List.of("someone")),
+                                // Past the weight with its read-back, so the second request's.
                                 new ItemChange.AddToBoard("I_5"),
                                 new ItemChange.Comment("I_6", "echo marker"),
                                 new ItemChange.Position("PVTI_2", null)));
 
-        assertThat(http.requests()).as("a comment past the weight goes on").hasSize(2);
+        assertThat(http.requests()).as("the parts past the weight go on").hasSize(2);
         JsonNode sent = JSON.readTree(GitHubRecordingTest.requestBody(http.requests().get(0)));
         String query = sent.path("query").asText();
         String second =
@@ -96,16 +97,16 @@ class GitHubReadBackTest {
                         "a2: addSubIssue(input: $v2) { issue { id } subIssue { " + issue + " } }",
                         "a3: replaceActorsForAssignable(input: $v3) { assignable { ... on Issue { "
                                 + issue
-                                + " } } }",
-                        "a4: addProjectV2ItemById(input: $v4) { item { "
-                                + item
-                                + " project { updatedAt } } }")
+                                + " } } }")
                 .contains("$labels: Int!, $subIssues: Int!, $blockedBy: Int!, $fieldValues: Int!");
         assertThat(second)
-                .as("a comment and a place read nothing back")
+                .as("an add reads its item back, a comment and a place nothing")
                 .contains(
-                        "a0: addComment(input: $v0) { commentEdge { node { id } } }",
-                        "a1: updateProjectV2ItemPosition(input: $v1) { clientMutationId }");
+                        "a0: addProjectV2ItemById(input: $v0) { item { "
+                                + item
+                                + " project { updatedAt } } }",
+                        "a1: addComment(input: $v1) { commentEdge { node { id } } }",
+                        "a2: updateProjectV2ItemPosition(input: $v2) { clientMutationId }");
         assertThat(ProjectBoard.PROJECT_ITEMS)
                 .as("the page of items selects the same item")
                 .contains("nodes { " + item + " } ");
@@ -305,9 +306,9 @@ class GitHubReadBackTest {
     }
 
     // Prevents the read-back from leaving requests as heavy as GitHub cuts: each part that reads
-    // back weighs one more, a comment and a place none.
+    // back weighs what reading it back was measured to take, a comment and a place nothing.
     @Test
-    void aPartThatReadsBackWeighsOneMore() {
+    void aPartThatReadsBackWeighsWhatItsReadBackTook() {
         List<ItemChange> values =
                 java.util.stream.IntStream.range(0, 8)
                         .<ItemChange>mapToObj(
@@ -318,8 +319,8 @@ class GitHubReadBackTest {
         assertThat(GitHubGraphQl.requests(values, false)).extracting(List::size).containsExactly(8);
         assertThat(GitHubGraphQl.requests(values, true))
                 .extracting(List::size)
-                .as("8 values weigh 56 with their read-backs")
-                .containsExactly(7, 1);
+                .as("8 values weigh 80 with their read-backs, 5 of them 50")
+                .containsExactly(5, 3);
         assertThat(
                         GitHubGraphQl.weight(
                                 List.of(

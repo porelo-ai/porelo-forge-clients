@@ -58,7 +58,9 @@ class GitHubBoardStepsRecordingTest {
         assertThat(look.issues().keySet())
                 .as("the known issue alone, the id of no issue dropped")
                 .containsExactly(context.knownIssueId());
-        assertThat(look.itemCount()).as("the board's five items").isEqualTo(5);
+        assertThat(look.itemCount())
+                .as("the board's items, one fewer after the kept cursor's removal")
+                .isEqualTo(4);
         assertThat(look.cost().cost()).as("a charged query").isPositive();
         assertThat(look.answeredAt()).as("GitHub's time of the answer").isNotNull();
     }

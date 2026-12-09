@@ -534,6 +534,25 @@ class GitHubRecorderTest {
                                 + "rel=\"next\"");
     }
 
+    // Prevents a replayed page of project items from losing its next page: GitHub names that page
+    // by a cursor in the link's query, which is no credential, while the rest of the query may be.
+    @Test
+    void aPagesLinkKeepsItsCursorAlone() throws Exception {
+        var scrubber = new RecordingScrubber(List.of(), Map.of());
+        var input =
+                new ObjectMapper()
+                        .readTree(
+                                "{\"headers\":{\"link\":[\"<https://api.github.com/orgs/o/"
+                                        + "projectsV2/1/items?per_page=2&after=Y3Vyc29y%3D&"
+                                        + "sig=hidden>; rel=\\\"next\\\"\"]}}");
+        String link = scrubber.scrub(input).path("headers").path("link").path(0).asText();
+        assertThat(link)
+                .as("the cursor kept, the signature and the page size gone")
+                .isEqualTo(
+                        "<https://example.org/orgs/o/projectsV2/1/items?after=Y3Vyc29y%3D>;"
+                                + " rel=\"next\"");
+    }
+
     // Prevents the recorder from crashing on the URI templates every GitHub account object carries,
     // and a log redirect that left the API origin from staying on it when replayed.
     @Test

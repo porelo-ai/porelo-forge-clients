@@ -108,7 +108,10 @@ final class GitHubBoardSteps {
             String projectId,
             int perPage,
             List<Long> fieldIds,
-            List<@Nullable String> cursors,
+            // The first page is read with no cursor, which the strict reader otherwise refuses.
+            @com.fasterxml.jackson.annotation.JsonSetter(
+                            contentNulls = com.fasterxml.jackson.annotation.Nulls.SET)
+                    List<@Nullable String> cursors,
             int removedPage,
             String removedItemId,
             String removedContentId,

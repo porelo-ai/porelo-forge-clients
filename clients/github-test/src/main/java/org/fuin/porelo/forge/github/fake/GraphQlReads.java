@@ -877,6 +877,9 @@ final class GraphQlReads {
             return value.canConvertToInt() ? value.asInt() : fallback;
         }
 
+        private static final java.util.regex.Pattern INLINE_FRAGMENT =
+                java.util.regex.Pattern.compile("\\.\\.\\.\\s*on\\s+[A-Za-z0-9_]+\\s*$");
+
         void notFound(String message, Object... path) {
             ObjectNode error = errors.addObject();
             error.put("type", "NOT_FOUND");
@@ -898,18 +901,85 @@ final class GraphQlReads {
          * Where GitHub places a refusal: the offset in the document of the field the path ends in,
          * found by its alias or name, or 0 when the document does not name it so.
          */
+        /**
+         * Where the field the path names starts: each named step is looked for among the fields
+         * directly in the selection of the step before, as GitHub places an error; the start of the
+         * document when a step is not found.
+         */
         private int place(Object... path) {
-            for (int step = path.length - 1; step >= 0; step--) {
-                if (!(path[step] instanceof String name)) continue;
-                java.util.regex.Matcher at =
-                        java.util.regex.Pattern.compile(
-                                        "(?<![A-Za-z0-9_$])"
-                                                + java.util.regex.Pattern.quote(name)
-                                                + "\\s*[:({]")
-                                .matcher(document);
-                if (at.find()) return at.start();
+            int from = document.indexOf('{');
+            if (from < 0) return 0;
+            int found = 0;
+            for (Object step : path) {
+                if (!(step instanceof String name)) continue;
+                int at = field(name, from + 1);
+                if (at < 0) return found;
+                found = at;
+                int open = selection(at);
+                if (open < 0) return found;
+                from = open;
             }
-            return 0;
+            return found;
+        }
+
+        /** Where the selection of the field starting at this place opens, or -1 for a leaf. */
+        private int selection(int field) {
+            int parens = 0;
+            boolean quoted = false;
+            for (int index = field; index < document.length(); index++) {
+                char c = document.charAt(index);
+                if (quoted) {
+                    if (c == '\\') index++;
+                    else if (c == '"') quoted = false;
+                } else if (c == '"') quoted = true;
+                else if (c == '(') parens++;
+                else if (c == ')') parens--;
+                else if (parens == 0 && c == '{') return index;
+                else if (parens == 0 && c == '}') return -1;
+            }
+            return -1;
+        }
+
+        /**
+         * Where the field or alias of this name starts directly in the selection that opens just
+         * before {@code from}, inline fragments seen through, or -1.
+         */
+        private int field(String name, int from) {
+            java.util.Deque<Boolean> fragments = new java.util.ArrayDeque<>();
+            int parens = 0;
+            boolean quoted = false;
+            for (int index = from; index < document.length(); index++) {
+                char c = document.charAt(index);
+                if (quoted) {
+                    if (c == '\\') index++;
+                    else if (c == '"') quoted = false;
+                    continue;
+                }
+                if (c == '"') quoted = true;
+                else if (c == '(') parens++;
+                else if (c == ')') parens--;
+                else if (parens > 0) continue;
+                else if (c == '{')
+                    fragments.push(INLINE_FRAGMENT.matcher(document.substring(from, index)).find());
+                else if (c == '}') {
+                    if (fragments.isEmpty()) return -1;
+                    fragments.pop();
+                } else if (!fragments.contains(false)
+                        && document.startsWith(name, index)
+                        && (index == 0 || !namePart(document.charAt(index - 1)))) {
+                    int after = index + name.length();
+                    if (after < document.length() && namePart(document.charAt(after))) continue;
+                    while (after < document.length()
+                            && Character.isWhitespace(document.charAt(after))) after++;
+                    if (after < document.length() && ":({".indexOf(document.charAt(after)) >= 0)
+                        return index;
+                }
+            }
+            return -1;
+        }
+
+        private static boolean namePart(char c) {
+            return Character.isLetterOrDigit(c) || c == '_' || c == '$';
         }
 
         void error(String message) {
