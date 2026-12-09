@@ -52,8 +52,6 @@ public final class FakeGitHub implements AutoCloseable {
     private final ExecutorService executor;
     private final Control control;
     private Duration frontier = Duration.ZERO;
-    private int restRemaining = 5000;
-    private int graphQlRemaining = 5000;
 
     private FakeGitHub(Board board, CostModel cost, List<Route> routes, int port)
             throws IOException {
@@ -107,6 +105,15 @@ public final class FakeGitHub implements AutoCloseable {
         String name = host.getHostAddress();
         if (host instanceof Inet6Address) name = "[" + name.replace("%", "%25") + "]";
         return URI.create("http://" + name + ":" + address.getPort() + "/");
+    }
+
+    /**
+     * Sets the size of the rate limit's budgets an hour, GitHub's 5,000 unless set: the requests
+     * REST allows, and the points GraphQL allows. A smaller budget lets a test run it out with a
+     * few requests; the board's clock moved past its reset makes it whole again.
+     */
+    public void rateLimit(int perHour) {
+        board.budget().limit(perHour);
     }
 
     /** The board the fake answers from. */
@@ -199,6 +206,7 @@ public final class FakeGitHub implements AutoCloseable {
                                 unreadable.reply.status(),
                                 unreadable.reply.body().length,
                                 "none");
+                board.budget().spend(unreadable.request.graphQl(), 1);
                 waitFor(charged);
                 answered(start.plus(charged));
                 send(exchange, unreadable.reply, unreadable.request);
@@ -224,9 +232,7 @@ public final class FakeGitHub implements AutoCloseable {
                 }
                 board.lock().lock();
                 try {
-                    if (fault != null) reply = faulted(fault, request, route);
-                    else if (route == null) reply = unknown(request);
-                    else reply = route.answer(request, board);
+                    reply = answer(request, route, fault);
                 } finally {
                     board.lock().unlock();
                 }
@@ -245,6 +251,46 @@ public final class FakeGitHub implements AutoCloseable {
             answered(start.plus(charged));
             send(exchange, reply, request);
         }
+    }
+
+    /**
+     * The answer to a request: a planned fault's, the primary rate limit's once the request's
+     * budget is spent, or the route's, each spending what GitHub would spend of it.
+     */
+    private Reply answer(Request request, @Nullable Route route, @Nullable Fault fault) {
+        RateBudget budget = board.budget();
+        boolean graphQl = request.graphQl();
+        if (fault == null && budget.spent(graphQl)) {
+            // GitHub refuses a request past the limit without counting it.
+            long reset = budget.snapshot(graphQl).reset().getEpochSecond();
+            return graphQl ? graphQlRateLimited() : rateLimited(reset);
+        }
+        Reply reply;
+        if (fault != null) reply = faulted(fault, request, route);
+        else if (route == null) reply = unknown(request);
+        else reply = route.answer(request, board);
+        boolean spent = fault == null && route != null && route.spendsItself();
+        if (!spent && reply.status() != 304) budget.spend(graphQl, 1);
+        return reply;
+    }
+
+    /** GitHub's primary rate limit for REST: 403, no request left, and the reset named. */
+    static Reply rateLimited(long reset) {
+        ObjectNode message = JSON.createObjectNode();
+        message.put("message", "API rate limit exceeded");
+        return Reply.json(
+                403,
+                message,
+                Map.of("x-ratelimit-remaining", "0", "x-ratelimit-reset", Long.toString(reset)));
+    }
+
+    /** GitHub's primary rate limit for GraphQL: 200 whose only error is {@code RATE_LIMITED}. */
+    static Reply graphQlRateLimited() {
+        ObjectNode message = JSON.createObjectNode();
+        ObjectNode error = message.putArray("errors").addObject();
+        error.put("type", "RATE_LIMITED");
+        error.put("message", "API rate limit exceeded");
+        return Reply.json(200, message);
     }
 
     private static Reply failure(RuntimeException failure) {
@@ -266,27 +312,12 @@ public final class FakeGitHub implements AutoCloseable {
         long reset = board.now().plusSeconds(60).getEpochSecond();
         ObjectNode message = JSON.createObjectNode();
         return switch (fault) {
-            case RATE_LIMIT -> {
-                message.put("message", "API rate limit exceeded");
-                yield Reply.json(
-                        403,
-                        message,
-                        Map.of(
-                                "x-ratelimit-remaining",
-                                "0",
-                                "x-ratelimit-reset",
-                                Long.toString(reset)));
-            }
+            case RATE_LIMIT -> rateLimited(reset);
             case SECONDARY_RATE_LIMIT -> {
                 message.put("message", "You have exceeded a secondary rate limit.");
                 yield Reply.json(403, message, Map.of("Retry-After", "60"));
             }
-            case GRAPHQL_RATE_LIMIT -> {
-                ObjectNode error = message.putArray("errors").addObject();
-                error.put("type", "RATE_LIMITED");
-                error.put("message", "API rate limit exceeded");
-                yield Reply.json(200, message);
-            }
+            case GRAPHQL_RATE_LIMIT -> graphQlRateLimited();
             case RESOURCE_LIMITS -> {
                 // The client knows this end by its message alone; GitHubProjectsTest holds the
                 // answer it reads, with no data of the query beside it.
@@ -355,10 +386,6 @@ public final class FakeGitHub implements AutoCloseable {
                         fault,
                         start,
                         start.plus(charged)));
-        if (status != 304) {
-            if (request.graphQl()) graphQlRemaining = Math.max(0, graphQlRemaining - 1);
-            else restRemaining = Math.max(0, restRemaining - 1);
-        }
         return charged;
     }
 
@@ -372,19 +399,19 @@ public final class FakeGitHub implements AutoCloseable {
         }
     }
 
-    private synchronized Map<String, String> limitHeaders(boolean graphQl) {
-        int remaining = graphQl ? graphQlRemaining : restRemaining;
+    private Map<String, String> limitHeaders(boolean graphQl) {
+        RateBudget.Snapshot budget = board.budget().snapshot(graphQl);
         return Map.of(
                 "x-ratelimit-limit",
-                "5000",
+                Integer.toString(budget.limit()),
                 "x-ratelimit-remaining",
-                Integer.toString(remaining),
+                Integer.toString(budget.remaining()),
                 "x-ratelimit-used",
-                Integer.toString(5000 - remaining),
+                Integer.toString(budget.used()),
                 "x-ratelimit-reset",
-                Long.toString(board.now().plusSeconds(3600).getEpochSecond()),
+                Long.toString(budget.reset().getEpochSecond()),
                 "x-ratelimit-resource",
-                graphQl ? "graphql" : "core",
+                budget.resource(),
                 "x-github-request-id",
                 "FAKE:" + Long.toHexString(System.nanoTime()));
     }

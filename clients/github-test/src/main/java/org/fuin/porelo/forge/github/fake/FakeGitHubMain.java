@@ -1,6 +1,5 @@
 package org.fuin.porelo.forge.github.fake;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintStream;
@@ -120,7 +119,7 @@ public final class FakeGitHubMain {
 
     private static BoardShape shape(Path file) {
         try {
-            return new ObjectMapper().readValue(file.toFile(), BoardShape.class);
+            return Shapes.read(file);
         } catch (IOException unreadable) {
             throw new IllegalArgumentException(
                     "Cannot read the shape " + file + ": " + unreadable.getMessage(), unreadable);

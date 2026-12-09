@@ -16,4 +16,12 @@ public interface Route {
 
     /** Answers a request whose kind this route named. */
     Reply answer(Request request, Board board);
+
+    /**
+     * Whether the route spends the rate limit's budget itself, as a GraphQL read spends its query's
+     * cost; for any other route the fake spends one request, none for a 304.
+     */
+    default boolean spendsItself() {
+        return false;
+    }
 }

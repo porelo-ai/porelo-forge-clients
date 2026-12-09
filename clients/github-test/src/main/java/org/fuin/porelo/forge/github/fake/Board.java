@@ -20,6 +20,9 @@ public final class Board {
     // Read outside the lock too, for the rate limit's reset of every answer.
     private volatile Clock clock;
     private long sequence;
+    // The rate limit's budgets, spent by the fake answering from this board and by its GraphQL
+    // reads, which answer what is left.
+    private final RateBudget budget = new RateBudget(this);
 
     final String org;
     final int projectNumber;
@@ -86,6 +89,11 @@ public final class Board {
     /** Replaces the board's clock, so a test moves time on. */
     public void clock(Clock clock) {
         this.clock = Objects.requireNonNull(clock, "clock");
+    }
+
+    /** The rate limit's budgets of the requests answered from this board. */
+    RateBudget budget() {
+        return budget;
     }
 
     /** A new number for an id, unique on this board. */

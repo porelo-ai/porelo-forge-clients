@@ -40,7 +40,43 @@ public record BoardShape(
         int titleBytes,
         int statusOptions,
         int extraFields) {
-    /** Requires counts of 0 or more and shares between 0 and 1. */
+    /** The most repositories a shape names. */
+    static final int MOST_REPOSITORIES = 1_000;
+
+    /** The most items a shape names. */
+    static final int MOST_ITEMS = 200_000;
+
+    /** The most issues off the board a shape names. */
+    static final int MOST_ISSUES_OFF_BOARD = 1_000_000;
+
+    /** The most labels of a repository a shape names. */
+    static final int MOST_LABELS_PER_REPOSITORY = 200;
+
+    /** The most options of the status field a shape names. */
+    static final int MOST_STATUS_OPTIONS = 100;
+
+    /** The most fields beside the status field a shape names. */
+    static final int MOST_EXTRA_FIELDS = 100;
+
+    /** The largest mean a shape names: of sub-issues, labels and comments of an issue. */
+    static final double MOST_MEAN = 100;
+
+    /** The largest mean title in bytes: GitHub's 256 characters, at most 4 bytes each. */
+    static final int MOST_TITLE_BYTES = 1024;
+
+    /** The largest body in bytes at a percentile: GitHub's 65,536 characters, 4 bytes each. */
+    static final int MOST_BODY_BYTES = 262_144;
+
+    /**
+     * Requires counts of 0 or more and shares between 0 and 1, and bounds every count and mean, so
+     * a shape file cannot ask for a board beyond memory, nor for counts whose sums overflow: at
+     * most {@value #MOST_REPOSITORIES} repositories, {@value #MOST_ITEMS} items, {@value
+     * #MOST_ISSUES_OFF_BOARD} issues off the board, {@value #MOST_LABELS_PER_REPOSITORY} labels of
+     * a repository, {@value #MOST_STATUS_OPTIONS} status options, {@value #MOST_EXTRA_FIELDS} extra
+     * fields, means of at most {@value #MOST_MEAN}, a title of {@value #MOST_TITLE_BYTES} bytes and
+     * bodies of {@value #MOST_BODY_BYTES}. NaN and infinite shares and means are refused, since
+     * every comparison lets NaN pass.
+     */
     public BoardShape {
         bodyBytes = Map.copyOf(Objects.requireNonNull(bodyBytes, "bodyBytes"));
         if (repositories < 1
@@ -54,8 +90,45 @@ public record BoardShape(
                 || statusOptions < 1
                 || extraFields < 0)
             throw new IllegalArgumentException("Expected counts of 0 or more");
-        if (closedShare < 0 || closedShare > 1 || blockedShare < 0 || blockedShare > 1)
+        if (!share(closedShare) || !share(blockedShare))
             throw new IllegalArgumentException("Expected shares between 0 and 1");
+        if (!mean(subIssuesPerStory) || !mean(labelsPerIssue) || !mean(commentsPerIssue))
+            throw new IllegalArgumentException("Expected means between 0 and " + MOST_MEAN);
+        if (repositories > MOST_REPOSITORIES
+                || items > MOST_ITEMS
+                || issuesOffBoard > MOST_ISSUES_OFF_BOARD
+                || labelsPerRepository > MOST_LABELS_PER_REPOSITORY
+                || statusOptions > MOST_STATUS_OPTIONS
+                || extraFields > MOST_EXTRA_FIELDS
+                || titleBytes > MOST_TITLE_BYTES)
+            throw new IllegalArgumentException(
+                    "Expected at most "
+                            + MOST_REPOSITORIES
+                            + " repositories, "
+                            + MOST_ITEMS
+                            + " items, "
+                            + MOST_ISSUES_OFF_BOARD
+                            + " issues off the board, "
+                            + MOST_LABELS_PER_REPOSITORY
+                            + " labels of a repository, "
+                            + MOST_STATUS_OPTIONS
+                            + " status options, "
+                            + MOST_EXTRA_FIELDS
+                            + " extra fields and a title of "
+                            + MOST_TITLE_BYTES
+                            + " bytes");
+        for (Map.Entry<Integer, Integer> size : bodyBytes.entrySet())
+            if (size.getValue() < 0 || size.getValue() > MOST_BODY_BYTES)
+                throw new IllegalArgumentException(
+                        "Expected body sizes between 0 and " + MOST_BODY_BYTES + " bytes");
+    }
+
+    private static boolean share(double share) {
+        return Double.isFinite(share) && share >= 0 && share <= 1;
+    }
+
+    private static boolean mean(double mean) {
+        return Double.isFinite(mean) && mean >= 0 && mean <= MOST_MEAN;
     }
 
     /** 3 repositories and 50 items. */

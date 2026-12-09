@@ -7,7 +7,9 @@ import java.util.List;
 final class ReadRoutes {
     private ReadRoutes() {}
 
-    /** Fresh routes for one fake, whose GraphQL points spent count from its start. */
+    /**
+     * Fresh routes for one fake; the points their queries cost are spent from the board's budget.
+     */
     static List<Route> all() {
         List<Route> all = new ArrayList<>(new GraphQlReads().routes());
         all.addAll(RestReads.routes());

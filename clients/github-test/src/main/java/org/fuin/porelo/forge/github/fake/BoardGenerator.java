@@ -249,6 +249,7 @@ public final class BoardGenerator {
             SplittableRandom random,
             List<Board.Repo> repos,
             Instant now) {
+        // At the shape's bounds at most 1,200,000, and no product below grows past an int.
         int count = shape.items() - shape.drafts() + shape.issuesOffBoard();
         long[] created = new long[count];
         for (int index = 0; index < count; index++)

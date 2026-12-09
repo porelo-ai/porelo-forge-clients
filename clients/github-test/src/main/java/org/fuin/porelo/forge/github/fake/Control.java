@@ -9,8 +9,12 @@ import com.sun.net.httpserver.HttpExchange;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.URI;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The fake's own endpoint under {@code /_fake/}, which is never a GitHub path: it reads and clears
@@ -30,6 +34,12 @@ final class Control {
     }
 
     void handle(HttpExchange exchange) throws IOException {
+        String refusal = refusal(exchange);
+        if (refusal != null) {
+            exchange.getRequestBody().close();
+            send(exchange, message(403, refusal));
+            return;
+        }
         byte[] body;
         try (InputStream in = exchange.getRequestBody()) {
             body = in.readAllBytes();
@@ -40,11 +50,35 @@ final class Control {
         } catch (JsonProcessingException | IllegalArgumentException refused) {
             reply = message(400, String.valueOf(refused.getMessage()));
         }
+        send(exchange, reply);
+    }
+
+    private static void send(HttpExchange exchange, Reply reply) throws IOException {
         reply.headers().forEach((name, value) -> exchange.getResponseHeaders().set(name, value));
         exchange.sendResponseHeaders(reply.status(), reply.body().length);
         try (OutputStream out = exchange.getResponseBody()) {
             out.write(reply.body());
         }
+    }
+
+    /**
+     * Why a control request is refused, or null when it may pass. The endpoint changes the board
+     * and reads the record, so it answers only a caller on this machine that names the fake as it
+     * listens: a {@code Host} of the loopback address or {@code localhost} with the fake's port,
+     * which a page of another name rebound to the loopback address cannot send, and no {@code
+     * Origin}, which a browser sends with a page's request and a test client does not.
+     */
+    private @Nullable String refusal(HttpExchange exchange) {
+        if (exchange.getRequestHeaders().containsKey("Origin"))
+            return "The control endpoint answers no request from a page in a browser";
+        String host = exchange.getRequestHeaders().getFirst("Host");
+        URI base = fake.base();
+        String port = ":" + base.getPort();
+        List<String> names = new ArrayList<>(List.of("localhost" + port, base.getHost() + port));
+        if (base.getHost().startsWith("[")) names.add("[::1]" + port);
+        if (host == null || !names.contains(host.toLowerCase(Locale.ROOT)))
+            return "The control endpoint answers only a Host of " + String.join(" or ", names);
+        return null;
     }
 
     private Reply answer(String method, String path, byte[] body) throws IOException {

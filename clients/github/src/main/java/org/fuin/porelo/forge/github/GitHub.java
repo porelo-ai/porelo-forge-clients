@@ -391,7 +391,7 @@ public interface GitHub {
     /**
      * Marks this issue as blocked by another, named by its {@code id}, not its number.
      *
-     * @return the blocking issue
+     * @return this issue, the one now blocked, as GitHub answers it
      */
     Issue addBlockedBy(
             String token, String owner, String repo, long issueNumber, long blockingIssueId);
@@ -399,7 +399,7 @@ public interface GitHub {
     /**
      * Removes the issue named by its {@code id} from those this issue is blocked by.
      *
-     * @return the issue no longer blocking
+     * @return this issue, the one no longer blocked by it, as GitHub answers it
      */
     Issue removeBlockedBy(
             String token, String owner, String repo, long issueNumber, long blockingIssueId);
