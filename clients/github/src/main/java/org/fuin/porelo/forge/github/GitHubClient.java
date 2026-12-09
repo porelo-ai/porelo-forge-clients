@@ -1704,8 +1704,10 @@ public final class GitHubClient implements GitHub {
 
         /**
          * Whether GitHub ended the request on its side: no data, and an error that names no type,
-         * no place in the answer and no fault of the document, as its "Something went wrong while
-         * executing your query" does. A mutation so ended may have run in part.
+         * no place in the answer or the document and no details, as its "Something went wrong while
+         * executing your query" does. A mutation so ended may have run in part. A variable of
+         * invalid value and a document that does not parse name their place in the document, or
+         * their details in {@code extensions}, and nothing of them ran.
          */
         private boolean endedUnnamed() {
             JsonNode data = envelope.path("data");
@@ -1713,7 +1715,9 @@ public final class GitHubClient implements GitHub {
             for (JsonNode error : envelope.path("errors")) {
                 if (error.path("type").isTextual()
                         || error.path("path").isArray() && !error.path("path").isEmpty()
-                        || error.path("extensions").path("code").isTextual()) return false;
+                        || error.path("locations").isArray() && !error.path("locations").isEmpty()
+                        || error.path("extensions").isObject()
+                                && !error.path("extensions").isEmpty()) return false;
             }
             return envelope.path("errors").isArray() && !envelope.path("errors").isEmpty();
         }

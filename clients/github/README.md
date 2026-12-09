@@ -276,7 +276,9 @@ variables; the document holds only fixed text and, in a batch, each part's index
   having applied part of it: a close or reopen takes about a second, a comment 0.6 to 0.8 s, so 5 closes took about 5
   s, 10 up to 10 s, and 25 or 50 closes or comments always answered 502; 5 new issues took 3 to 4 s, 10 up to 8 s and
   50 answered 502; 5 items added to a project took 4.6 to 5.3 s, 10 up to 9.4 s and 25 or 50 answered 502. Requests
-  sent at once run side by side: 25 closes as 5 requests of 5 took 6 s. GitHub counts every part against its limit of
+  sent at once run side by side: 25 closes as 5 requests of 5 took 6 s. GitHub asks clients to send requests one after
+  another, so requests side by side (`withRequestsSideBySide`) may meet its secondary rate limit, which reads
+  `RATE_LIMITED` and stops the call. GitHub counts every part against its limit of
   80 new comments a minute: 20 requests of 5 made 80 comments, it refused each further part as submitted too quickly,
   beside the saved ones, and took one again about a minute after the first. After a 502 no part lands later: what a
   read 11 s after the request began saw stayed the same up to 120 s.
@@ -320,8 +322,8 @@ variables; the document holds only fixed text and, in a batch, each part's index
   change of an issue that issue's item on the project, found among the issue's first 20 projects (`issue`, or
   `assignable` for assignees): the sub-issue's (`subIssue`) for a sub-issue added or removed, the blocked issue's for a
   blocker, the parent's for a sub-issue's place. A comment and an item's place read nothing back, and an issue on no
-  item of the project reads none: each is saved with a null value. A part GitHub answered without its payload is
-  `UNKNOWN`. Each part that reads back weighs one more, a guess not yet measured, so a request holds 7 values.
+  item of the project reads none: each is saved with a null value. A part GitHub answered without its payload, or with
+  its payload and an error inside it, is `UNKNOWN`. Each part that reads back weighs one more, a guess not yet measured, so a request holds 7 values.
 - `closeIssues` closes each issue with its `StateReason`, `COMPLETED` or `NOT_PLANNED`, and `reopenIssues` reopens
   them; each saved part is the issue's node id. As measured, closing a closed issue saves and takes the new reason,
   and reopening an open one saves, so either is safe to send again. `addComments` adds each `NewComment`'s body to

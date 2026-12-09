@@ -168,6 +168,19 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
      * for every earlier one that touches an issue, item or other node it touches, so changes of one
      * issue keep their order.
      *
+     * <p>Changes in different requests are not ordered against each other unless they touch the
+     * same node. A change of a project item ({@code Value}, {@code Position}) and a change of its
+     * issue ({@code Close}, {@code Reopen}, {@code Labels}) touch different nodes, so either may
+     * land first. A caller whose changes must land in order puts them within one request's reach or
+     * into later calls.
+     *
+     * <p>With {@link #changeIssuesReadBack}, each part reads its item right after its own write,
+     * while a request beside it may still change that item; so a caller lays the outcomes on its
+     * copy by the time each item read back carries, such as its issue's {@code updatedAt}, not by
+     * their place in the batch.
+     *
+     * <p>A listener set with {@link #withListener} may be called from several threads at once.
+     *
      * @param requests 1 to {@value #MAX_SIDE_BY_SIDE}
      */
     public GitHubGraphQl withRequestsSideBySide(int requests) {
@@ -208,7 +221,8 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
 
     /**
      * Returns a copy that tells the listener of every answer it reads, keeping every other setting,
-     * as {@link GitHubClient#withListener} says.
+     * as {@link GitHubClient#withListener} says. With {@link #withRequestsSideBySide}, one call
+     * calls it from several threads at once.
      *
      * @param listener what is told of each answer, replacing any listener this client has
      */
@@ -921,8 +935,9 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
      * sub-issue added or removed, the blocked issue's for a blocker, the parent's for a sub-issue's
      * place. A part saved reads null when it reads nothing back, a comment or an item's place, or
      * when its issue has no item on the project among its first {@value
-     * ProjectBoard#READ_BACK_PROJECTS} projects. A part GitHub answered without its payload reads
-     * {@code UNKNOWN}. Each part that reads back weighs one more, so a request holds fewer.
+     * ProjectBoard#READ_BACK_PROJECTS} projects. A part GitHub answered without its payload, or
+     * with its payload and an error inside it, reads {@code UNKNOWN}. Each part that reads back
+     * weighs one more, so a request holds fewer.
      *
      * @param changes one or more, no two of one target
      */
@@ -1074,6 +1089,16 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
                 if (failure.kind() == FailureKind.CREDENTIAL_REFUSED)
                     stop = "GitHub refused the token";
                 set(index, failed, failure.rateLimit(), stop);
+            } catch (RuntimeException failure) {
+                // A failure outside GitHub's answer, such as in the HTTP client, may come after
+                // the request left, so its parts are unknown; the others keep what they saved.
+                set(
+                        index,
+                        unknown(
+                                request.size(),
+                                "A request failed outside GitHub's answer: " + failure),
+                        null,
+                        "An earlier request did not complete");
             }
         }
 
@@ -1083,8 +1108,28 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
                 @Nullable RateLimit limit,
                 @Nullable String stop) {
             outcomes.set(index, outcome);
-            if (limit != null) rateLimit = limit;
+            rateLimit = lower(rateLimit, limit);
             if (stop != null && stopped == null) stopped = stop;
+        }
+
+        /**
+         * The limit that leaves fewer requests, and on a tie the one whose window resets later:
+         * requests side by side complete in any order, and the last to complete may not be the last
+         * GitHub counted.
+         */
+        private static @Nullable RateLimit lower(
+                @Nullable RateLimit kept, @Nullable RateLimit next) {
+            if (next == null) return kept;
+            if (kept == null) return next;
+            Long keptLeft = kept.remaining();
+            Long nextLeft = next.remaining();
+            if (nextLeft == null) return keptLeft == null ? next : kept;
+            if (keptLeft == null || nextLeft < keptLeft) return next;
+            if (nextLeft > keptLeft) return kept;
+            Instant keptReset = kept.reset();
+            Instant nextReset = next.reset();
+            if (keptReset == null) return next;
+            return nextReset != null && nextReset.isAfter(keptReset) ? next : kept;
         }
 
         /**

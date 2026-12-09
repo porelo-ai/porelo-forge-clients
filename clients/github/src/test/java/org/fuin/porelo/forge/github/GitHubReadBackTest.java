@@ -112,6 +112,138 @@ class GitHubReadBackTest {
         assertThat(sent.path("variables").path("fieldValues").asInt())
                 .as("the nested lists' sizes travel as variables")
                 .isEqualTo(GitHubGraphQl.ItemLimits.DEFAULT.fieldValues());
+
+        var others =
+                new ReplayHttpClient()
+                        .otherwise(request -> new ReplayHttpClient.Answer(200, Map.of(), refused));
+        graphQl(others)
+                .changeIssuesReadBack(
+                        TOKEN,
+                        PROJECT,
+                        List.of(
+                                new ItemChange.Labels("I_10", List.of("LA_1")),
+                                new ItemChange.IssueType("I_11", null),
+                                new ItemChange.Text("I_12", "a title", null),
+                                new ItemChange.Reopen("I_13"),
+                                new ItemChange.AddBlocker("I_14", "I_15"),
+                                new ItemChange.RemoveBlocker("I_16", "I_17"),
+                                new ItemChange.RemoveSub("I_18", "I_19"),
+                                new ItemChange.SubOrder("I_20", "I_21", "I_22", null)));
+        StringBuilder all = new StringBuilder();
+        for (var request : others.requests())
+            all.append(
+                            JSON.readTree(GitHubRecordingTest.requestBody(request))
+                                    .path("query")
+                                    .asText())
+                    .append('\n');
+        String onIssue = "issue { " + issue + " }";
+        assertThat(all.toString())
+                .as("every other kind asks for the item in its payload")
+                .containsPattern(payload("updateIssueIssueType", onIssue))
+                .containsPattern(payload("reopenIssue", onIssue))
+                .containsPattern(payload("addBlockedBy", onIssue))
+                .containsPattern(payload("removeBlockedBy", onIssue))
+                .containsPattern(
+                        payload("removeSubIssue", "issue { id } subIssue { " + issue + " }"))
+                .containsPattern(payload("reprioritizeSubIssue", onIssue));
+        assertThat(
+                        java.util.regex.Pattern.compile(payload("updateIssue", onIssue))
+                                .matcher(all)
+                                .results()
+                                .count())
+                .as("a label change and a text change each ask for the item")
+                .isEqualTo(2);
+    }
+
+    /** A pattern of one aliased payload of a field, asking for exactly this selection. */
+    private static String payload(String field, String selection) {
+        return "a\\d+: "
+                + java.util.regex.Pattern.quote(field + "(input: $v")
+                + "\\d+"
+                + java.util.regex.Pattern.quote(") { " + selection + " }");
+    }
+
+    // Prevents an error deep in a part's read-back from reading as refused, although its write
+    // ran and its payload came back: only an error on the part itself, or on a part answered
+    // null, says nothing ran.
+    @Test
+    void anErrorInsideAnAnsweredPayloadReadsAsUnknown() throws Exception {
+        ObjectNode data = JSON.createObjectNode();
+        ObjectNode answered = data.putObject("a0").putObject("issue");
+        answered.put("id", "I_1");
+        answered.putNull("projectItems");
+        data.putNull("a1");
+        data.putNull("a2");
+        ObjectNode saved = data.putObject("a3").putObject("issue");
+        saved.put("id", "I_4");
+        saved.putObject("projectItems").putArray("nodes");
+        String errors =
+                "[{\"path\":[\"a0\",\"issue\",\"projectItems\"],\"message\":\"deep\"},"
+                        + "{\"path\":[\"a1\"],\"message\":\"on the part\"},"
+                        + "{\"path\":[\"a2\",\"issue\"],\"message\":\"deep, part null\"}]";
+        var http =
+                new ReplayHttpClient()
+                        .answer(
+                                200,
+                                Map.of(),
+                                "{\"data\":"
+                                        + JSON.writeValueAsString(data)
+                                        + ",\"errors\":"
+                                        + errors
+                                        + "}");
+
+        var outcomes =
+                graphQl(http)
+                        .changeIssuesReadBack(
+                                TOKEN,
+                                PROJECT,
+                                java.util.stream.IntStream.rangeClosed(1, 4)
+                                        .<ItemChange>mapToObj(
+                                                index ->
+                                                        new ItemChange.Labels(
+                                                                "I_" + index, List.of("LA_1")))
+                                        .toList())
+                        .batch()
+                        .outcomes();
+
+        assertThat(outcomes)
+                .extracting(Batch.Outcome::kind)
+                .containsExactly(
+                        Batch.Kind.UNKNOWN,
+                        Batch.Kind.REFUSED,
+                        Batch.Kind.REFUSED,
+                        Batch.Kind.SAVED);
+        assertThat(outcomes.get(0).error()).contains("deep");
+    }
+
+    // Prevents a sub-issue's read-back from reading the item of another sub-issue than the one
+    // the change named.
+    @Test
+    void aSubIssueAnsweredForAnotherIssueIsNotRead() throws Exception {
+        ObjectNode data = JSON.createObjectNode();
+        ObjectNode part = data.putObject("a0");
+        part.putObject("issue").put("id", "I_2");
+        ObjectNode sub = part.putObject("subIssue");
+        sub.put("id", "I_9");
+        sub.putObject("projectItems").putArray("nodes");
+        String answer = JSON.writeValueAsString(Map.of("data", data));
+
+        for (ItemChange change :
+                List.<ItemChange>of(
+                        new ItemChange.AddSub("I_2", "I_3", false),
+                        new ItemChange.RemoveSub("I_2", "I_3"))) {
+            var http = new ReplayHttpClient().answer(200, Map.of(), answer);
+
+            var outcome =
+                    graphQl(http)
+                            .changeIssuesReadBack(TOKEN, PROJECT, List.of(change))
+                            .batch()
+                            .outcomes()
+                            .get(0);
+
+            assertThat(outcome.kind()).as("%s", change).isEqualTo(Batch.Kind.UNKNOWN);
+            assertThat(outcome.error()).as("%s", change).contains("subIssue.id");
+        }
     }
 
     // Prevents a read-back from reading another project's item, a recorded item from failing the

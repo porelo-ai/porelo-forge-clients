@@ -35,9 +35,14 @@ class SideBySideTest {
                         FieldSpec.number("Estimate")));
     }
 
-    // Every request is charged 1 s, of which the fake waits 5 %, so requests sent at once overlap.
+    // Every request is charged 1 s, of which the fake waits half. Requests share a start only when
+    // each arrives before the others' answers end, so the wait leaves a loaded machine 500 ms to
+    // send them, while a test of two rounds stays near 1 s.
+    private static final double WAIT_FACTOR = 0.5;
+
     private static FakeGitHub start(Board board) throws Exception {
-        return FakeGitHub.start(board, new CostModel(Map.of(), LATENCY, Long.MAX_VALUE / 2, 0.05));
+        return FakeGitHub.start(
+                board, new CostModel(Map.of(), LATENCY, Long.MAX_VALUE / 2, WAIT_FACTOR));
     }
 
     private static GitHubGraphQl client(FakeGitHub github, int sideBySide) {

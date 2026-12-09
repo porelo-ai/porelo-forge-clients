@@ -239,6 +239,29 @@ class GitHubChangeIssuesTest {
                                 .toList());
     }
 
+    // Prevents a call from reporting more requests left than GitHub last allowed: the lowest of
+    // its answers' remaining counts stands, not the last to come, and on a tie the later reset.
+    @Test
+    void theLowestRateLimitOfTheRequestsStands() {
+        var http =
+                new ReplayHttpClient()
+                        .answer(200, limit(100, 2000), savedValues(0, 8))
+                        .answer(200, limit(4000, 3000), savedValues(8, 8))
+                        .answer(200, limit(100, 1000), savedValues(16, 8));
+
+        var batch = graphQl(http).changeIssues(TOKEN, "P_1", values(24));
+
+        assertThat(batch.rateLimit())
+                .isEqualTo(new RateLimit(5000L, 100L, Instant.ofEpochSecond(2000), null));
+    }
+
+    private static Map<String, List<String>> limit(long remaining, long reset) {
+        return Map.of(
+                "x-ratelimit-limit", List.of("5000"),
+                "x-ratelimit-remaining", List.of(Long.toString(remaining)),
+                "x-ratelimit-reset", List.of(Long.toString(reset)));
+    }
+
     // Prevents GitHub's answer to a request it ended on its side (HTTP 200, no data, an error
     // naming neither a part nor a type) from reading as refused: some of its parts may be saved,
     // so they are unknown and nothing more is sent.
@@ -266,6 +289,81 @@ class GitHubChangeIssuesTest {
                                                 index < 8
                                                         ? Batch.Kind.UNKNOWN
                                                         : Batch.Kind.NOT_SENT)
+                                .toList());
+    }
+
+    // Prevents a failure outside GitHub's answer in one request side by side from throwing away
+    // what the others saved: its parts read as unknown, and the call stops like after one.
+    @Test
+    void aFailureOutsideTheAnswerSideBySideKeepsWhatTheOthersSaved() {
+        var http =
+                new ReplayHttpClient()
+                        .otherwise(
+                                request -> {
+                                    if (GitHubRecordingTest.requestBody(request).contains("PVTI_0"))
+                                        throw new IllegalStateException("transport broke");
+                                    return new ReplayHttpClient.Answer(
+                                            200, Map.of(), savedValues(8, 8));
+                                });
+        List<ItemChange> changes = new java.util.ArrayList<>(values(16));
+        for (int index = 0; index < 8; index++)
+            changes.add(new ItemChange.Value(FieldValue.number("PVTI_" + index, "F_ESTIMATE", 1)));
+
+        var batch = graphQl(http).withRequestsSideBySide(2).changeIssues(TOKEN, "P_1", changes);
+
+        assertThat(batch.outcomes().subList(0, 8))
+                .allSatisfy(
+                        o -> {
+                            assertThat(o.kind()).isEqualTo(Batch.Kind.UNKNOWN);
+                            assertThat(o.error()).contains("transport broke");
+                        });
+        assertThat(batch.outcomes().subList(8, 16))
+                .as("the request beside it keeps what it saved")
+                .allSatisfy(o -> assertThat(o.kind()).isEqualTo(Batch.Kind.SAVED));
+        assertThat(batch.outcomes().subList(16, 24))
+                .as("the request that waited for it is not sent")
+                .allSatisfy(o -> assertThat(o.kind()).isEqualTo(Batch.Kind.NOT_SENT));
+    }
+
+    // Prevents a variable of invalid value, or a document that does not parse, from reading as
+    // unknown and stopping the call: GitHub answers both with no data, no code and no path, but
+    // with the place in the document or the problem's details, and nothing of it ran.
+    @Test
+    void aRefusalNamingItsPlaceOrDetailsReadsAsRefusedAndTheCallGoesOn() {
+        var http =
+                new ReplayHttpClient()
+                        .answer(
+                                200,
+                                Map.of(),
+                                "{\"errors\":[{\"extensions\":{\"value\":{\"projectId\":1},"
+                                        + "\"problems\":[{\"path\":[\"projectId\"],"
+                                        + "\"explanation\":\"Could not coerce value 1 to ID\"}]},"
+                                        + "\"locations\":[{\"line\":1,\"column\":10}],"
+                                        + "\"message\":\"Variable $input0 of type"
+                                        + " UpdateProjectV2ItemFieldValueInput! was provided"
+                                        + " invalid value for projectId\"}]}")
+                        .answer(
+                                200,
+                                Map.of(),
+                                "{\"errors\":[{\"message\":\"Parse error on \\\"}\\\" (RCURLY)"
+                                        + " at [1, 20]\",\"locations\":[{\"line\":1,"
+                                        + "\"column\":20}]}]}")
+                        .answer(
+                                200,
+                                Map.of(),
+                                "{\"errors\":[{\"message\":\"Invalid value\","
+                                        + "\"extensions\":{\"problems\":[]}}]}")
+                        .answer(200, Map.of(), savedValues(24, 2));
+
+        var batch = graphQl(http).changeIssues(TOKEN, "P_1", values(26));
+
+        assertThat(http.requests()).as("every request is sent").hasSize(4);
+        assertThat(batch.outcomes())
+                .extracting(Batch.Outcome::kind)
+                .containsExactlyElementsOf(
+                        IntStream.range(0, 26)
+                                .mapToObj(
+                                        index -> index < 24 ? Batch.Kind.REFUSED : Batch.Kind.SAVED)
                                 .toList());
     }
 

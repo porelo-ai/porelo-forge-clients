@@ -576,18 +576,9 @@ final class ProjectBoard {
                             written, "projectV2Item { " + READ_BACK_ITEM + " }", "projectV2Item");
             case ItemChange.AddToBoard add ->
                     itemReadBack(written, "item { " + READ_BACK_ITEM + " }", "item");
-            case ItemChange.AddSub add ->
-                    issueReadBack(
-                            written,
-                            "issue { id } subIssue { " + READ_BACK_ISSUE + " }",
-                            "subIssue",
-                            projectId);
+            case ItemChange.AddSub add -> subIssueReadBack(written, add.subId(), projectId);
             case ItemChange.RemoveSub remove ->
-                    issueReadBack(
-                            written,
-                            "issue { id } subIssue { " + READ_BACK_ISSUE + " }",
-                            "subIssue",
-                            projectId);
+                    subIssueReadBack(written, remove.subId(), projectId);
             case ItemChange.Assignees assignees ->
                     issueReadBack(
                             written,
@@ -644,6 +635,25 @@ final class ProjectBoard {
                                     true, projectItem(item), instant(project, "updatedAt"));
                     }
                     return new ReadBack(true, null, null);
+                });
+    }
+
+    /**
+     * As {@link #issueReadBack}, reading the sub-issue's item, so the sub-issue answered must be
+     * the one the change named, as the parent issue must.
+     */
+    private static ReadBackPart subIssueReadBack(Part written, String subId, String projectId) {
+        ReadBackPart back =
+                issueReadBack(
+                        written,
+                        "issue { id } subIssue { " + READ_BACK_ISSUE + " }",
+                        "subIssue",
+                        projectId);
+        return new ReadBackPart(
+                back.part(),
+                answer -> {
+                    if (answer.path("subIssue").isObject()) sentId(answer, "subIssue", subId);
+                    return back.read().apply(answer);
                 });
     }
 
@@ -1232,6 +1242,7 @@ final class ProjectBoard {
             int parts,
             java.util.function.BiFunction<Integer, JsonNode, T> read) {
         JsonNode envelope = answer.envelope();
+        JsonNode data = envelope.path("data");
         Map<Integer, Batch.Outcome<T>> refused = new LinkedHashMap<>();
         for (JsonNode error : envelope.path("errors")) {
             String alias = error.path("path").path(0).asText();
@@ -1239,15 +1250,21 @@ final class ProjectBoard {
             // A rate limit on the whole request names no part, so it fails the call.
             if (index == null) throw answer.failure(error);
             String message = answer.scrubbed(error);
+            Batch.Outcome<T> first = refused.get(index);
+            // An error inside a payload GitHub answered came after the part's write ran: what it
+            // read back is not whole, so whether it saved what the caller meant is not known.
+            if (first != null && first.kind() == Batch.Kind.UNKNOWN) continue;
+            if (error.path("path").size() > 1 && data.path(alias).isObject()) {
+                refused.put(index, Batch.Outcome.unknown(message));
+                continue;
+            }
             boolean limited = GitHubClient.GraphQlAnswer.limits(error);
             // A part's first error stands, unless a later one says it may pass when tried again.
-            Batch.Outcome<T> first = refused.get(index);
             if (first != null && (first.rateLimited() || !limited)) continue;
             refused.put(
                     index,
                     limited ? Batch.Outcome.rateLimited(message) : Batch.Outcome.refused(message));
         }
-        JsonNode data = envelope.path("data");
         List<Batch.Outcome<T>> outcomes = new ArrayList<>();
         for (int index = 0; index < parts; index++) {
             JsonNode part = data.path("a" + index);

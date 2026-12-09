@@ -20,10 +20,13 @@ import org.junit.jupiter.api.Test;
 class CriticalPathTest {
     private static final Duration LATENCY = Duration.ofMillis(1000);
 
-    // Each request is charged 1 s and the fake waits 5 % of it, so requests sent at once do
-    // overlap in real time while a run stays short.
+    // Each request is charged 1 s and the fake waits half of it. Requests share a start only when
+    // each arrives before the others' answers end, so the wait leaves a loaded machine 500 ms to
+    // send them, while a chain of three stays near 1.5 s.
+    private static final double WAIT_FACTOR = 0.5;
+
     private static CostModel cost() {
-        return new CostModel(Map.of(), LATENCY, Long.MAX_VALUE / 2, 0.05);
+        return new CostModel(Map.of(), LATENCY, Long.MAX_VALUE / 2, WAIT_FACTOR);
     }
 
     private static Board board() {
