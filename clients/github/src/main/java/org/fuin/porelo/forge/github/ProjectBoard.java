@@ -634,7 +634,13 @@ final class ProjectBoard {
             case ItemChange.Text text -> {
                 if (text.title() != null) requireId(text.title(), "a title");
             }
-            case ItemChange.Assignees assignees -> requireDistinct(assignees.logins(), "login");
+            case ItemChange.Assignees assignees ->
+                    // GitHub's logins ignore case.
+                    requireDistinct(
+                            assignees.logins().stream()
+                                    .map(login -> login.toLowerCase(java.util.Locale.ROOT))
+                                    .toList(),
+                            "login");
             case ItemChange.Labels labels -> requireDistinct(labels.labelIds(), "label id");
             case ItemChange.IssueType type -> {
                 if (type.typeId() != null) requireId(type.typeId(), "a type id");

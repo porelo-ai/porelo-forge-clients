@@ -220,12 +220,13 @@ public interface GitHubProjects {
      * answers one outcome per change in that order. GitHub goes on past a refused part, so a change
      * that needs an earlier one to stand goes into a later call. Every change is checked before the
      * first request; once one was sent, the call does not throw. A request GitHub refuses whole
-     * makes its parts {@link Batch.Kind#REFUSED} and the next request is sent; one that meets the
-     * rate limit, fails after it was sent or is not sent stops the call, its parts reading {@link
-     * Batch.Kind#RATE_LIMITED}, {@link Batch.Kind#UNKNOWN} or {@link Batch.Kind#NOT_SENT} and every
-     * later part {@link Batch.Kind#NOT_SENT}, as does a request the client's deadline leaves less
-     * than 10 s for. A part reading unknown is read back before it is sent again; a comment sent
-     * again is a second comment.
+     * makes its parts {@link Batch.Kind#REFUSED} and the next request is sent, unless GitHub
+     * refused the token; one that meets the rate limit, fails after it was sent, an interrupt
+     * included, or is not sent stops the call, its parts reading {@link Batch.Kind#RATE_LIMITED},
+     * {@link Batch.Kind#UNKNOWN} or {@link Batch.Kind#NOT_SENT} and every later part {@link
+     * Batch.Kind#NOT_SENT}, as does a request the client's deadline leaves less than 10 s for. A
+     * part reading unknown is read back before it is sent again; a comment sent again is a second
+     * comment.
      *
      * @param changes one or more, no two of one target, as {@link #changeItems} names them
      */

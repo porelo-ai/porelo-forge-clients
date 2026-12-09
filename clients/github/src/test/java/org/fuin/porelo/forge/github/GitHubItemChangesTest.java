@@ -290,6 +290,38 @@ class GitHubItemChangesTest {
                     .isThrownBy(() -> graphQl.changeItems(TOKEN, "P_1", List.of(bad)));
         }
         assertThatExceptionOfType(IllegalArgumentException.class)
+                .as("one login in two spellings")
+                .isThrownBy(
+                        () ->
+                                graphQl.changeItems(
+                                        TOKEN,
+                                        "P_1",
+                                        List.of(
+                                                new ItemChange.Assignees(
+                                                        "I_1", List.of("Someone", "someone")))));
+        var http =
+                new ReplayHttpClient()
+                        .answer(
+                                200,
+                                Map.of(),
+                                "{\"data\":{\"a0\":{\"commentEdge\":{\"node\":{\"id\":\"IC_1\"}}},"
+                                        + "\"a1\":{\"commentEdge\":{\"node\":{\"id\":\"IC_2\"}}},"
+                                        + "\"a2\":{\"issue\":{\"id\":\"I_1\"}},"
+                                        + "\"a3\":{\"issue\":{\"id\":\"I_1\"}}}}");
+        assertThat(
+                        graphQl(http)
+                                .changeItems(
+                                        TOKEN,
+                                        "P_1",
+                                        List.of(
+                                                new ItemChange.Comment("I_1", "a"),
+                                                new ItemChange.Comment("I_1", "a"),
+                                                new Text("I_1", "title", null),
+                                                new ItemChange.Labels("I_1", List.of())))
+                                .complete())
+                .as("two comments are two, and a text beside labels of one issue no clash")
+                .isTrue();
+        assertThatExceptionOfType(IllegalArgumentException.class)
                 .as("a sub-issue placed by neither or both neighbours")
                 .isThrownBy(() -> new ItemChange.SubOrder("I_5", "I_1", null, null));
     }
@@ -309,6 +341,9 @@ class GitHubItemChangesTest {
         assertThatExceptionOfType(IllegalArgumentException.class)
                 .as("6 closes")
                 .isThrownBy(() -> graphQl.changeItems(TOKEN, "P_1", closes));
+        assertThat(GitHubGraphQl.weight(List.of(new Text("I_1", null, "x".repeat(60000)))))
+                .as("a long text weighs as a second")
+                .isEqualTo(10);
         assertThat(GitHubGraphQl.weight(closes.subList(0, 5)))
                 .as("5 closes fit")
                 .isLessThanOrEqualTo(GitHubGraphQl.MAX_REQUEST_WEIGHT);

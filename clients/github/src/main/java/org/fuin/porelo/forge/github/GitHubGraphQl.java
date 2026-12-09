@@ -322,6 +322,14 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
      */
     public static final int MAX_REQUEST_WEIGHT = 50;
 
+    /** A text this long takes GitHub about a second, as measured with 60000 characters. */
+    private static final int LONG_TEXT = 10_000;
+
+    private static int length(ItemChange.Text text) {
+        return (text.title() != null ? text.title().length() : 0)
+                + (text.body() != null ? text.body().length() : 0);
+    }
+
     /** What the changes weigh together, as {@link #MAX_REQUEST_WEIGHT} counts it. */
     static int weight(List<ItemChange> changes) {
         int weight = 0;
@@ -332,6 +340,7 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
                         case ItemChange.Reopen reopen -> 10;
                         case ItemChange.AddToBoard add -> 10;
                         case ItemChange.Comment comment -> 8;
+                        case ItemChange.Text text -> length(text) > LONG_TEXT ? 10 : 6;
                         default -> 6;
                     };
         }
@@ -757,6 +766,7 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
     public Batch<String> changeIssues(String token, String projectId, List<ItemChange> changes) {
         List<ItemChange> sent = List.copyOf(changes);
         if (sent.isEmpty()) throw new IllegalArgumentException("Expected a change");
+        ProjectBoard.requireId(token, "a token");
         ProjectBoard.requireId(projectId, "a project id");
         java.util.Set<List<String>> targets = new java.util.HashSet<>();
         for (ItemChange change : sent) {
@@ -792,6 +802,8 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
                 for (int index = 0; index < request.size(); index++)
                     outcomes.add(new Batch.Outcome<>(null, message, kind));
                 if (kind != Batch.Kind.REFUSED) stopped = "An earlier request did not complete";
+                if (failure.kind() == FailureKind.CREDENTIAL_REFUSED)
+                    stopped = "GitHub refused the token";
             }
         }
         return new Batch<>(outcomes, rateLimit, client.rateLimitDelay());

@@ -278,9 +278,10 @@ variables; the document holds only fixed text and, in a batch, each part's index
   `Reopen`), a sub-issue's place after or before another (`SubOrder`), an item's place after another or first
   (`Position`), an issue put on the board (`AddToBoard`) and a comment (`Comment`). Each saved part is the item's id
   for a value or a place, the new item's or comment's id for one added, the parent's for a sub-issue's place and the
-  `issueId` for every other; two changes of one target are refused before sending, a comment having none. A set of
-  labels or assignees replaces the issue's whole set, so a caller reads all of them first. A request's changes weigh
-  at most 50: a close, a reopen or an item added 10, a comment 8 and every other change 6, from the times measured,
+  `issueId` for every other; two changes of one target are refused before sending, a comment having none. Logins ignore case, so one
+  login in two spellings is refused. A set of labels or assignees replaces the issue's whole set, so a caller reads all of them first. A request's changes weigh
+  at most 50: a close, a reopen, an item added or a text of more than 10000 characters 10, a comment 8 and every other
+  change 6, from the times measured,
   so a request holds 8 values or 5 closes. As measured, an issue already on the board added again answers its
   existing item's id; an empty label list and a null type clear them; an unknown login, label or item is refused
   `NOT_FOUND` and a neighbour that is no sub-issue of the parent `VALIDATION`, the parts beside them saved. Six parts of
@@ -297,9 +298,9 @@ variables; the document holds only fixed text and, in a batch, each part's index
   `Batch` with one outcome per change in that order. Every change is checked before the first request; once one was
   sent, the call does not throw. Each outcome has its `kind()`: `SAVED`, `REFUSED`, `RATE_LIMITED`, `UNKNOWN` (sent,
   and its answer failed or could not be read, so GitHub may have saved it) or `NOT_SENT`; each part not saved keeps its
-  message. A request GitHub refuses whole makes its parts `REFUSED` and the next request is sent. A request that meets
-  the rate limit, in whole or in a part, fails after it was sent or is not sent stops the call, and every later part
-  reads `NOT_SENT`, since GitHub may still apply a request it cut at 10 s and refuses everything past its rate limit;
+  message. A request GitHub refuses whole makes its parts `REFUSED` and the next request is sent, unless GitHub refused
+  the token. A request that meets the rate limit, in whole or in a part, fails after it was sent (an interrupt
+  included, since its bytes may have left) or is not sent stops the call, and every later part reads `NOT_SENT`, since GitHub may still apply a request it cut at 10 s and refuses everything past its rate limit;
   so does a request the client's deadline leaves less than 10 s for. GitHub goes on past a refused part, so a change
   that needs an earlier one to stand goes into a later call. `Batch.unknown()` says whether any part must be read back
   before it is sent again; a comment sent again is a second comment.

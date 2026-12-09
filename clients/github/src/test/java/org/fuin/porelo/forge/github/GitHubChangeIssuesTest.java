@@ -85,7 +85,14 @@ class GitHubChangeIssuesTest {
     void aFailedRequestStopsTheCallAndKeepsWhatWasSaved() {
         var http =
                 new ReplayHttpClient()
-                        .answer(200, Map.of(), savedValues(0, 8))
+                        .answer(
+                                200,
+                                Map.of(
+                                        "x-ratelimit-remaining",
+                                        List.of("4000"),
+                                        "x-ratelimit-reset",
+                                        List.of("1900000000")),
+                                savedValues(0, 8))
                         .answer(502, Map.of(), "{\"message\":\"Server Error\"}");
 
         var batch = graphQl(http).changeIssues(TOKEN, "P_1", values(20));
@@ -105,6 +112,7 @@ class GitHubChangeIssuesTest {
                                                                 : Batch.Kind.NOT_SENT)
                                 .toList());
         assertThat(batch.unknown()).isTrue();
+        assertThat(batch.rateLimit()).as("the rate limit the first answer named").isNotNull();
         assertThat(batch.outcomes().get(8).error()).as("why").isNotBlank();
     }
 
@@ -151,6 +159,64 @@ class GitHubChangeIssuesTest {
         assertThat(batch.outcomes().subList(7, 10))
                 .extracting(Batch.Outcome::kind)
                 .containsExactly(Batch.Kind.RATE_LIMITED, Batch.Kind.NOT_SENT, Batch.Kind.NOT_SENT);
+    }
+
+    // Prevents an answer that names another item than the one sent from throwing away what was
+    // saved before it, or from being trusted.
+    @Test
+    void anUnreadableAnswerReadsAsUnknownAndStopsTheCall() {
+        var http =
+                new ReplayHttpClient()
+                        .answer(200, Map.of(), savedValues(0, 8))
+                        .answer(200, Map.of(), savedValues(0, 8));
+
+        var batch = graphQl(http).changeIssues(TOKEN, "P_1", values(20));
+
+        assertThat(http.requests()).hasSize(2);
+        assertThat(batch.outcomes().subList(7, 17))
+                .extracting(Batch.Outcome::kind)
+                .as("the first request saved, the second unknown, the third not sent")
+                .containsExactly(
+                        Batch.Kind.SAVED,
+                        Batch.Kind.UNKNOWN,
+                        Batch.Kind.UNKNOWN,
+                        Batch.Kind.UNKNOWN,
+                        Batch.Kind.UNKNOWN,
+                        Batch.Kind.UNKNOWN,
+                        Batch.Kind.UNKNOWN,
+                        Batch.Kind.UNKNOWN,
+                        Batch.Kind.UNKNOWN,
+                        Batch.Kind.NOT_SENT);
+    }
+
+    // Prevents a refused token from being sent again with every later request.
+    @Test
+    void aRefusedTokenStopsTheCall() {
+        var http =
+                new ReplayHttpClient().answer(401, Map.of(), "{\"message\":\"Bad credentials\"}");
+
+        var batch = graphQl(http).changeIssues(TOKEN, "P_1", values(10));
+
+        assertThat(http.requests()).hasSize(1);
+        assertThat(batch.outcomes())
+                .extracting(Batch.Outcome::kind)
+                .containsExactlyElementsOf(
+                        IntStream.range(0, 10)
+                                .mapToObj(
+                                        index ->
+                                                index < 8
+                                                        ? Batch.Kind.REFUSED
+                                                        : Batch.Kind.NOT_SENT)
+                                .toList());
+    }
+
+    // Prevents a blank token from reading as a call whose parts were merely not sent.
+    @Test
+    void aBlankTokenIsRefusedBeforeSending() {
+        var http = new ReplayHttpClient();
+        assertThatExceptionOfType(IllegalArgumentException.class)
+                .isThrownBy(() -> graphQl(http).changeIssues(" ", "P_1", values(2)));
+        assertThat(http.requests()).isEmpty();
     }
 
     // Prevents a request GitHub refused whole, which saved nothing, from stopping the others.
