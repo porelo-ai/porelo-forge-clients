@@ -135,18 +135,18 @@ public final class Recorder {
             err.println("Expected a project number");
             return 2;
         }
-        Path out;
-        try {
-            out = prepare(Path.of(required(options, "--out")));
-        } catch (IOException | IllegalArgumentException refused) {
-            err.println("Refused the output directory: " + refused.getMessage());
-            return 2;
-        }
         String token;
         try {
             token = token(in);
         } catch (IOException | IllegalArgumentException refused) {
             err.println(refused.getMessage());
+            return 2;
+        }
+        Path out;
+        try {
+            out = prepare(Path.of(required(options, "--out")));
+        } catch (IOException | IllegalArgumentException refused) {
+            err.println("Refused the output directory: " + refused.getMessage());
             return 2;
         }
         try {

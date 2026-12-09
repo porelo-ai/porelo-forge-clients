@@ -443,6 +443,9 @@ class RecorderTest {
         assertThat(status).isEqualTo(2);
         assertThat(err.toString()).contains("Expected the token");
         assertThat(replay.requests()).isEmpty();
+        assertThat(temp.resolve("o"))
+                .as("a run refused for its token leaves no folder behind")
+                .doesNotExist();
     }
 
     // Prevents a shape written by the recorder from reading back as another.
