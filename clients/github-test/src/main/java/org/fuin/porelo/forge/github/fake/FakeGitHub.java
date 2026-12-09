@@ -45,15 +45,18 @@ public final class FakeGitHub implements AutoCloseable {
     private volatile CostModel cost;
     private final HttpServer server;
     private final ExecutorService executor;
+    private final Control control;
     private int restRemaining = 5000;
     private int graphQlRemaining = 5000;
 
-    private FakeGitHub(Board board, CostModel cost, List<Route> routes) throws IOException {
+    private FakeGitHub(Board board, CostModel cost, List<Route> routes, int port)
+            throws IOException {
         this.board = Objects.requireNonNull(board, "board");
         this.cost = Objects.requireNonNull(cost, "cost");
         this.routes = List.copyOf(routes);
+        this.control = new Control(this);
         this.server =
-                HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+                HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), port), 0);
         this.executor = Executors.newVirtualThreadPerTaskExecutor();
         server.setExecutor(executor);
         server.createContext("/", this::handle);
@@ -61,7 +64,15 @@ public final class FakeGitHub implements AutoCloseable {
 
     /** Starts a fake answering from the board, charging time by the cost model. */
     public static FakeGitHub start(Board board, CostModel cost) throws IOException {
-        FakeGitHub fake = new FakeGitHub(board, cost, routes());
+        return start(board, cost, 0);
+    }
+
+    /**
+     * Starts a fake answering from the board on the loopback address's port given, 0 for a free
+     * one, charging time by the cost model.
+     */
+    public static FakeGitHub start(Board board, CostModel cost, int port) throws IOException {
+        FakeGitHub fake = new FakeGitHub(board, cost, routes(), port);
         fake.server.start();
         return fake;
     }
@@ -119,6 +130,12 @@ public final class FakeGitHub implements AutoCloseable {
 
     private void handle(HttpExchange exchange) throws IOException {
         try (exchange) {
+            // The control endpoint is the fake's own, never GitHub's: not recorded, charged or
+            // faulted.
+            if (exchange.getRequestURI().getPath().startsWith(Control.PREFIX)) {
+                control.handle(exchange);
+                return;
+            }
             Request request = request(exchange);
             Route route = null;
             String kind = "unknown";

@@ -77,6 +77,11 @@ public final class Board {
         return clock.instant();
     }
 
+    /** The board's clock. */
+    Clock clock() {
+        return clock;
+    }
+
     /** Replaces the board's clock, so a test moves time on. */
     public void clock(Clock clock) {
         this.clock = Objects.requireNonNull(clock, "clock");
