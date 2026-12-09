@@ -592,9 +592,20 @@ final class ProjectBoard {
                             projectId);
             case ItemChange.Position position -> nothingBack(written);
             case ItemChange.Comment comment -> nothingBack(written);
-            default ->
-                    issueReadBack(written, "issue { " + READ_BACK_ISSUE + " }", "issue", projectId);
+            case ItemChange.Text text -> issueBack(written, projectId);
+            case ItemChange.AddBlocker add -> issueBack(written, projectId);
+            case ItemChange.RemoveBlocker remove -> issueBack(written, projectId);
+            case ItemChange.Labels labels -> issueBack(written, projectId);
+            case ItemChange.IssueType type -> issueBack(written, projectId);
+            case ItemChange.SubOrder order -> issueBack(written, projectId);
+            case ItemChange.Close close -> issueBack(written, projectId);
+            case ItemChange.Reopen reopen -> issueBack(written, projectId);
         };
+    }
+
+    /** A part whose payload names its issue as {@code issue}, reading back the issue's item. */
+    private static ReadBackPart issueBack(Part written, String projectId) {
+        return issueReadBack(written, "issue { " + READ_BACK_ISSUE + " }", "issue", projectId);
     }
 
     /** Whether a change's part reads an item back, and so weighs more. */
@@ -941,7 +952,14 @@ final class ProjectBoard {
                 requireId(comment.subjectId(), "a subject id");
                 requireId(comment.body(), "a comment body");
             }
-            default -> {}
+            // Their ids are checked as the change's target below.
+            case ItemChange.AddBlocker add -> {}
+            case ItemChange.RemoveBlocker remove -> {}
+            case ItemChange.AddSub add -> {}
+            case ItemChange.RemoveSub remove -> {}
+            case ItemChange.Close close -> {}
+            case ItemChange.Reopen reopen -> {}
+            case ItemChange.AddToBoard add -> {}
         }
         List<String> target = target(change);
         if (target != null)

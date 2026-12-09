@@ -292,6 +292,129 @@ class GitHubChangeIssuesTest {
                                 .toList());
     }
 
+    // Prevents an error with no data that carries details but names no place, path, type or code
+    // from reading as refused: nothing positively says GitHub refused it before it ran, so some
+    // of its parts may be saved, and sending on could write a comment twice.
+    @Test
+    void anErrorCarryingOnlyDetailsReadsAsUnknownAndStopsTheCall() {
+        var http =
+                new ReplayHttpClient()
+                        .answer(
+                                200,
+                                Map.of(),
+                                "{\"errors\":[{\"message\":\"Invalid value\","
+                                        + "\"extensions\":{\"problems\":[{\"explanation\":"
+                                        + "\"echo marker\"}]}}]}")
+                        .answer(200, Map.of(), savedValues(8, 2));
+
+        var batch = graphQl(http).changeIssues(TOKEN, "P_1", values(10));
+
+        assertThat(http.requests()).as("the second request is not sent").hasSize(1);
+        assertThat(batch.outcomes())
+                .extracting(Batch.Outcome::kind)
+                .containsExactlyElementsOf(
+                        IntStream.range(0, 10)
+                                .mapToObj(
+                                        index ->
+                                                index < 8
+                                                        ? Batch.Kind.UNKNOWN
+                                                        : Batch.Kind.NOT_SENT)
+                                .toList());
+    }
+
+    // Prevents an error that names a path, a type or a code alone from reading as unknown: each
+    // is GitHub naming what it refused, nothing of it ran, so the call goes on.
+    @Test
+    void aRefusalNamingAPathATypeOrACodeReadsAsRefusedAndTheCallGoesOn() {
+        var http =
+                new ReplayHttpClient()
+                        .answer(
+                                200,
+                                Map.of(),
+                                "{\"errors\":[{\"message\":\"Could not resolve\","
+                                        + "\"path\":[\"mutation\",\"a0\",\"input\"]}]}")
+                        .answer(
+                                200,
+                                Map.of(),
+                                "{\"errors\":[{\"message\":\"Not found\","
+                                        + "\"type\":\"NOT_FOUND\"}]}")
+                        .answer(
+                                200,
+                                Map.of(),
+                                "{\"errors\":[{\"message\":\"Missing attribute\","
+                                        + "\"extensions\":{\"code\":"
+                                        + "\"missingRequiredInputObjectAttribute\"}}]}")
+                        .answer(200, Map.of(), savedValues(24, 2));
+
+        var batch = graphQl(http).changeIssues(TOKEN, "P_1", values(26));
+
+        assertThat(http.requests()).as("every request is sent").hasSize(4);
+        assertThat(batch.outcomes())
+                .extracting(Batch.Outcome::kind)
+                .containsExactlyElementsOf(
+                        IntStream.range(0, 26)
+                                .mapToObj(
+                                        index -> index < 24 ? Batch.Kind.REFUSED : Batch.Kind.SAVED)
+                                .toList());
+    }
+
+    // Prevents the token from reaching an outcome through a failure outside GitHub's answer whose
+    // message carries it, as a transport's may.
+    @Test
+    void aFailureOutsideTheAnswerNeverShowsTheToken() {
+        var http =
+                new ReplayHttpClient()
+                        .otherwise(
+                                request -> {
+                                    throw new IllegalStateException("broke with " + TOKEN);
+                                });
+
+        var batch = graphQl(http).changeIssues(TOKEN, "P_1", values(2));
+
+        assertThat(batch.outcomes())
+                .allSatisfy(
+                        o -> {
+                            assertThat(o.kind()).isEqualTo(Batch.Kind.UNKNOWN);
+                            assertThat(o.error()).contains("broke with").doesNotContain(TOKEN);
+                        });
+    }
+
+    // Prevents a request refused before it went on the wire, by a check while it is written or
+    // by the client's deadline, from reading as unknown or refused: nothing was sent, and the
+    // call stops as after any request not sent.
+    @Test
+    void aRequestRefusedBeforeSendingReadsAsNotSent() {
+        var graphQl = graphQl(new ReplayHttpClient());
+
+        Batch<String> checked =
+                graphQl.send(
+                        TOKEN,
+                        "P_1",
+                        values(10),
+                        false,
+                        request -> {
+                            throw new IllegalArgumentException("echo marker");
+                        });
+        Batch<String> late =
+                graphQl.send(
+                        TOKEN,
+                        "P_1",
+                        values(10),
+                        false,
+                        request ->
+                                () -> {
+                                    throw new GitHubException(
+                                            0,
+                                            "GitHub request not sent: the call's deadline passed");
+                                });
+
+        assertThat(checked.outcomes())
+                .allSatisfy(o -> assertThat(o.kind()).isEqualTo(Batch.Kind.NOT_SENT));
+        assertThat(checked.outcomes().get(0).error()).contains("echo marker");
+        assertThat(late.outcomes())
+                .allSatisfy(o -> assertThat(o.kind()).isEqualTo(Batch.Kind.NOT_SENT));
+    }
+
     // Prevents a failure outside GitHub's answer in one request side by side from throwing away
     // what the others saved: its parts read as unknown, and the call stops like after one.
     @Test
@@ -339,9 +462,9 @@ class GitHubChangeIssuesTest {
 
     // Prevents a variable of invalid value, or a document that does not parse, from reading as
     // unknown and stopping the call: GitHub answers both with no data, no code and no path, but
-    // with the place in the document or the problem's details, and nothing of it ran.
+    // with the place in the document, and nothing of it ran.
     @Test
-    void aRefusalNamingItsPlaceOrDetailsReadsAsRefusedAndTheCallGoesOn() {
+    void aRefusalNamingItsPlaceReadsAsRefusedAndTheCallGoesOn() {
         var http =
                 new ReplayHttpClient()
                         .answer(
@@ -360,22 +483,17 @@ class GitHubChangeIssuesTest {
                                 "{\"errors\":[{\"message\":\"Parse error on \\\"}\\\" (RCURLY)"
                                         + " at [1, 20]\",\"locations\":[{\"line\":1,"
                                         + "\"column\":20}]}]}")
-                        .answer(
-                                200,
-                                Map.of(),
-                                "{\"errors\":[{\"message\":\"Invalid value\","
-                                        + "\"extensions\":{\"problems\":[]}}]}")
-                        .answer(200, Map.of(), savedValues(24, 2));
+                        .answer(200, Map.of(), savedValues(16, 2));
 
-        var batch = graphQl(http).changeIssues(TOKEN, "P_1", values(26));
+        var batch = graphQl(http).changeIssues(TOKEN, "P_1", values(18));
 
-        assertThat(http.requests()).as("every request is sent").hasSize(4);
+        assertThat(http.requests()).as("every request is sent").hasSize(3);
         assertThat(batch.outcomes())
                 .extracting(Batch.Outcome::kind)
                 .containsExactlyElementsOf(
-                        IntStream.range(0, 26)
+                        IntStream.range(0, 18)
                                 .mapToObj(
-                                        index -> index < 24 ? Batch.Kind.REFUSED : Batch.Kind.SAVED)
+                                        index -> index < 16 ? Batch.Kind.REFUSED : Batch.Kind.SAVED)
                                 .toList());
     }
 

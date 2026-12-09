@@ -1706,11 +1706,13 @@ public final class GitHubClient implements GitHub {
         }
 
         /**
-         * Whether GitHub ended the request on its side: no data, and an error that names no type,
-         * no place in the answer or the document and no details, as its "Something went wrong while
-         * executing your query" does. A mutation so ended may have run in part. A variable of
-         * invalid value and a document that does not parse name their place in the document, or
-         * their details in {@code extensions}, and nothing of them ran.
+         * Whether a request with no data may have run: no error positively says GitHub refused it
+         * before it ran, by a type, a path, a place in the document or a code in {@code
+         * extensions}. GitHub's "Something went wrong while executing your query" names none of
+         * them, and a mutation so ended may have run in part. A variable of invalid value and a
+         * document that does not parse name their place in the document, and nothing of them ran.
+         * Details in {@code extensions} without a code or a place say nothing of whether it ran, so
+         * they read as possibly applied.
          */
         private boolean endedUnnamed() {
             JsonNode data = envelope.path("data");
@@ -1719,8 +1721,7 @@ public final class GitHubClient implements GitHub {
                 if (error.path("type").isTextual()
                         || error.path("path").isArray() && !error.path("path").isEmpty()
                         || error.path("locations").isArray() && !error.path("locations").isEmpty()
-                        || error.path("extensions").isObject()
-                                && !error.path("extensions").isEmpty()) return false;
+                        || error.path("extensions").path("code").isTextual()) return false;
             }
             return envelope.path("errors").isArray() && !envelope.path("errors").isEmpty();
         }

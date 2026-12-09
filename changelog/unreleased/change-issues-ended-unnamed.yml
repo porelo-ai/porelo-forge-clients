@@ -1,2 +1,2 @@
-title: A GraphQL mutation GitHub answers with no data and an error naming no type, place or document fault, as it ends a request on its side, now reads as possibly applied, so changeIssues reports its parts as unknown and sends nothing more instead of reading them as refused.
+title: A GraphQL mutation GitHub answers with no data reads as refused only when an error names a type, a path, a place in the document or a code; any other, its "Something went wrong" or details in extensions alone, now reads as possibly applied, so changeIssues reports its parts as unknown and sends nothing more. A request refused before it was sent reads as not sent, and a failure outside GitHub's answer no longer shows the token in an outcome.
 type: fixed

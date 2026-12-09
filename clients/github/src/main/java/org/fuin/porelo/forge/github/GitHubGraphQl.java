@@ -379,7 +379,16 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
                         case ItemChange.AddToBoard add -> 10;
                         case ItemChange.Comment comment -> 8;
                         case ItemChange.Text text -> length(text) > LONG_TEXT ? 10 : 6;
-                        default -> 6;
+                        case ItemChange.Value value -> 6;
+                        case ItemChange.AddBlocker add -> 6;
+                        case ItemChange.RemoveBlocker remove -> 6;
+                        case ItemChange.AddSub add -> 6;
+                        case ItemChange.RemoveSub remove -> 6;
+                        case ItemChange.Assignees assignees -> 6;
+                        case ItemChange.Labels labels -> 6;
+                        case ItemChange.IssueType type -> 6;
+                        case ItemChange.SubOrder order -> 6;
+                        case ItemChange.Position position -> 6;
                     };
         }
         return weight;
@@ -897,6 +906,15 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
      */
     @Override
     public Batch<String> changeItems(String token, String projectId, List<ItemChange> changes) {
+        return changeItemsRequest(token, projectId, changes).get();
+    }
+
+    /**
+     * Checks the changes and writes their mutation, and answers what sends it: a refusal here
+     * leaves nothing on the wire.
+     */
+    private java.util.function.Supplier<Batch<String>> changeItemsRequest(
+            String token, String projectId, List<ItemChange> changes) {
         List<ItemChange> sent = List.copyOf(changes);
         ProjectBoard.requireSize(sent, MAX_ITEM_CHANGES, "changes");
         if (weight(sent) > MAX_REQUEST_WEIGHT)
@@ -911,11 +929,13 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
                 throw new IllegalArgumentException("Two changes of one target");
             parts.add(ProjectBoard.part(projectId, change));
         }
-        return batch(
-                token,
-                ProjectBoard.batch("ChangeItems", parts),
-                parts.size(),
-                (index, part) -> parts.get(index).saved().apply(part));
+        Map<String, Object> request = ProjectBoard.batch("ChangeItems", parts);
+        return () ->
+                batch(
+                        token,
+                        request,
+                        parts.size(),
+                        (index, part) -> parts.get(index).saved().apply(part));
     }
 
     /**
@@ -930,7 +950,7 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
                 projectId,
                 changes,
                 false,
-                request -> changeItems(token, projectId, request));
+                request -> changeItemsRequest(token, projectId, request));
     }
 
     /**
@@ -992,33 +1012,40 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
         }
     }
 
-    /** One mutation of up to {@value #MAX_ITEM_CHANGES} changes, each reading its item back. */
-    private Batch<ProjectBoard.ReadBack> changeItemsReadBack(
+    /**
+     * What sends one mutation of up to {@value #MAX_ITEM_CHANGES} changes, each reading its item
+     * back; a refusal while it is written leaves nothing on the wire.
+     */
+    private java.util.function.Supplier<Batch<ProjectBoard.ReadBack>> changeItemsReadBack(
             String token, String projectId, List<ItemChange> changes) {
         if (weight(changes, true) > MAX_REQUEST_WEIGHT)
             throw new IllegalArgumentException("The changes weigh more than one request holds");
         List<ProjectBoard.ReadBackPart> parts = new java.util.ArrayList<>();
         for (ItemChange change : changes) parts.add(ProjectBoard.readBackPart(projectId, change));
-        return batch(
-                token,
+        Map<String, Object> request =
                 ProjectBoard.batch(
                         "ChangeItems",
                         parts.stream().map(ProjectBoard.ReadBackPart::part).toList(),
-                        ItemLimits.DEFAULT),
-                parts.size(),
-                (index, part) -> parts.get(index).read().apply(part));
+                        ItemLimits.DEFAULT);
+        return () ->
+                batch(
+                        token,
+                        request,
+                        parts.size(),
+                        (index, part) -> parts.get(index).read().apply(part));
     }
 
     /**
      * Checks every change, splits them into requests and sends them, one after the other or side by
-     * side, each written by the function given.
+     * side, each written by the function given and sent by what it answers.
      */
-    private <T> Batch<T> send(
+    <T> Batch<T> send(
             String token,
             String projectId,
             List<ItemChange> changes,
             boolean readBack,
-            java.util.function.Function<List<ItemChange>, Batch<T>> write) {
+            java.util.function.Function<List<ItemChange>, java.util.function.Supplier<Batch<T>>>
+                    write) {
         List<ItemChange> sent = List.copyOf(changes);
         if (sent.isEmpty()) throw new IllegalArgumentException("Expected a change");
         ProjectBoard.requireId(token, "a token");
@@ -1031,7 +1058,7 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
                 throw new IllegalArgumentException("Two changes of one target");
         }
         List<List<ItemChange>> requests = requests(sent, readBack);
-        Sending<T> sending = new Sending<>(requests, write);
+        Sending<T> sending = new Sending<>(requests, write, List.of(token));
         if (sideBySide == 1 || requests.size() == 1) {
             for (int index = 0; index < requests.size(); index++) sending.send(index);
         } else {
@@ -1046,16 +1073,22 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
      */
     private final class Sending<T> {
         private final List<List<ItemChange>> requests;
-        private final java.util.function.Function<List<ItemChange>, Batch<T>> write;
+        private final java.util.function.Function<
+                        List<ItemChange>, java.util.function.Supplier<Batch<T>>>
+                write;
         private final List<@Nullable List<Batch.Outcome<T>>> outcomes;
         private @Nullable RateLimit rateLimit;
+        private final List<String> credentials;
         private @Nullable String stopped;
 
         Sending(
                 List<List<ItemChange>> requests,
-                java.util.function.Function<List<ItemChange>, Batch<T>> write) {
+                java.util.function.Function<List<ItemChange>, java.util.function.Supplier<Batch<T>>>
+                        write,
+                List<String> credentials) {
             this.requests = requests;
             this.write = write;
+            this.credentials = List.copyOf(credentials);
             this.outcomes = new java.util.ArrayList<>();
             for (int index = 0; index < requests.size(); index++) outcomes.add(null);
         }
@@ -1077,15 +1110,35 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
                 set(index, notSent(request.size(), reason), null, null);
                 return;
             }
+            java.util.function.Supplier<Batch<T>> sender;
             try {
-                Batch<T> batch = write.apply(request);
+                sender = write.apply(request);
+            } catch (RuntimeException refused) {
+                // Refused while it was written, the request never went on the wire.
+                set(
+                        index,
+                        notSent(
+                                request.size(),
+                                GitHubJson.safe(
+                                        "The request was refused before it was sent: "
+                                                + refused.getMessage(),
+                                        credentials)),
+                        null,
+                        "An earlier request was not sent");
+                return;
+            }
+            try {
+                Batch<T> batch = sender.get();
                 set(
                         index,
                         batch.outcomes(),
                         batch.rateLimit(),
                         batch.rateLimited() ? "An earlier request met GitHub's rate limit" : null);
             } catch (GitHubException failure) {
-                String message = failure.getMessage() != null ? failure.getMessage() : "failed";
+                String message =
+                        GitHubJson.safe(
+                                failure.getMessage() != null ? failure.getMessage() : "failed",
+                                credentials);
                 Batch.Kind kind = kind(failure);
                 List<Batch.Outcome<T>> failed = new java.util.ArrayList<>();
                 for (int part = 0; part < request.size(); part++)
@@ -1102,7 +1155,9 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
                         index,
                         unknown(
                                 request.size(),
-                                "A request failed outside GitHub's answer: " + failure),
+                                GitHubJson.safe(
+                                        "A request failed outside GitHub's answer: " + failure,
+                                        credentials)),
                         null,
                         "An earlier request did not complete");
             }
