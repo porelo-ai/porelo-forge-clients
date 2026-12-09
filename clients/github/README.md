@@ -313,6 +313,15 @@ variables; the document holds only fixed text and, in a batch, each part's index
   so does a request the client's deadline leaves less than 10 s for. GitHub goes on past a refused part, so a change
   that needs an earlier one to stand goes into a later call. `Batch.unknown()` says whether any part must be read back
   before it is sent again; a comment sent again is a second comment.
+- `changeIssuesReadBack` writes as `changeIssues` does, and each part reads back the item it changed, so a caller lays
+  every result on its copy of the board without a read of its own. It answers `Written`: the `Batch` of `ProjectItem`s,
+  each read as `projectItems` reads an item, and `projectUpdatedAt`, the latest `updatedAt` of the project any saved
+  part answered, or null. A value reads back its item (`projectV2Item`), an item added the new item (`item`), and a
+  change of an issue that issue's item on the project, found among the issue's first 20 projects (`issue`, or
+  `assignable` for assignees): the sub-issue's (`subIssue`) for a sub-issue added or removed, the blocked issue's for a
+  blocker, the parent's for a sub-issue's place. A comment and an item's place read nothing back, and an issue on no
+  item of the project reads none: each is saved with a null value. A part GitHub answered without its payload is
+  `UNKNOWN`. Each part that reads back weighs one more, a guess not yet measured, so a request holds 7 values.
 - `closeIssues` closes each issue with its `StateReason`, `COMPLETED` or `NOT_PLANNED`, and `reopenIssues` reopens
   them; each saved part is the issue's node id. As measured, closing a closed issue saves and takes the new reason,
   and reopening an open one saves, so either is safe to send again. `addComments` adds each `NewComment`'s body to

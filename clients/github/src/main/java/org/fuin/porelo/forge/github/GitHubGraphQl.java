@@ -371,6 +371,18 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
         return weight;
     }
 
+    /**
+     * What the changes weigh when each part reads its item back: one more for each part that reads
+     * one. Not measured: a guess that reading an item back takes GitHub about 0.1 s, so the
+     * requests stay short of GitHub's cut until a measurement replaces it.
+     */
+    static int weight(List<ItemChange> changes, boolean readBack) {
+        int weight = weight(changes);
+        if (readBack)
+            for (ItemChange change : changes) if (ProjectBoard.readsBack(change)) weight++;
+        return weight;
+    }
+
     /** At most this many issues are read by id in one query. */
     public static final int MAX_ISSUES = 100;
 
@@ -893,6 +905,98 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
      */
     @Override
     public Batch<String> changeIssues(String token, String projectId, List<ItemChange> changes) {
+        return send(
+                token,
+                projectId,
+                changes,
+                false,
+                request -> changeItems(token, projectId, request));
+    }
+
+    /**
+     * Writes any number of changes as {@link #changeIssues} does, each part reading back the item
+     * it changed, so a caller lays every result on its copy of the board without a read of its own.
+     * A saved part's value is the item as {@link #projectItems} reads it: a value's or a new
+     * item's, an issue's item on the project for a change of an issue, the sub-issue's for a
+     * sub-issue added or removed, the blocked issue's for a blocker, the parent's for a sub-issue's
+     * place. A part saved reads null when it reads nothing back, a comment or an item's place, or
+     * when its issue has no item on the project among its first {@value
+     * ProjectBoard#READ_BACK_PROJECTS} projects. A part GitHub answered without its payload reads
+     * {@code UNKNOWN}. Each part that reads back weighs one more, so a request holds fewer.
+     *
+     * @param changes one or more, no two of one target
+     */
+    public Written changeIssuesReadBack(String token, String projectId, List<ItemChange> changes) {
+        Batch<ProjectBoard.ReadBack> read =
+                send(
+                        token,
+                        projectId,
+                        changes,
+                        true,
+                        request -> changeItemsReadBack(token, projectId, request));
+        List<Batch.Outcome<ProjectItem>> outcomes = new java.util.ArrayList<>();
+        Instant latest = null;
+        for (Batch.Outcome<ProjectBoard.ReadBack> outcome : read.outcomes()) {
+            ProjectBoard.ReadBack back = outcome.value();
+            if (!outcome.saved() || back == null) {
+                outcomes.add(
+                        new Batch.Outcome<>(
+                                null, Objects.requireNonNull(outcome.error()), outcome.kind()));
+            } else if (!back.answered()) {
+                outcomes.add(
+                        Batch.Outcome.unknown("GitHub answered the part without what it wrote"));
+            } else {
+                ProjectItem item = back.item();
+                outcomes.add(item != null ? Batch.Outcome.of(item) : Batch.Outcome.savedWithout());
+                Instant at = back.projectUpdatedAt();
+                if (at != null && (latest == null || at.isAfter(latest))) latest = at;
+            }
+        }
+        return new Written(new Batch<>(outcomes, read.rateLimit(), read.rateLimitDelay()), latest);
+    }
+
+    /**
+     * What {@link #changeIssuesReadBack} wrote.
+     *
+     * @param batch one outcome per change, in order; a saved one holds the item it read back, or
+     *     null where it reads none
+     * @param projectUpdatedAt the latest {@code updatedAt} of the project any saved part answered,
+     *     or null when none answered one
+     */
+    public record Written(Batch<ProjectItem> batch, @Nullable Instant projectUpdatedAt) {
+        /** Requires the batch. */
+        public Written {
+            Objects.requireNonNull(batch, "batch");
+        }
+    }
+
+    /** One mutation of up to {@value #MAX_ITEM_CHANGES} changes, each reading its item back. */
+    private Batch<ProjectBoard.ReadBack> changeItemsReadBack(
+            String token, String projectId, List<ItemChange> changes) {
+        if (weight(changes, true) > MAX_REQUEST_WEIGHT)
+            throw new IllegalArgumentException("The changes weigh more than one request holds");
+        List<ProjectBoard.ReadBackPart> parts = new java.util.ArrayList<>();
+        for (ItemChange change : changes) parts.add(ProjectBoard.readBackPart(projectId, change));
+        return batch(
+                token,
+                ProjectBoard.batch(
+                        "ChangeItems",
+                        parts.stream().map(ProjectBoard.ReadBackPart::part).toList(),
+                        ItemLimits.DEFAULT),
+                parts.size(),
+                (index, part) -> parts.get(index).read().apply(part));
+    }
+
+    /**
+     * Checks every change, splits them into requests and sends them, one after the other or side by
+     * side, each written by the function given.
+     */
+    private <T> Batch<T> send(
+            String token,
+            String projectId,
+            List<ItemChange> changes,
+            boolean readBack,
+            java.util.function.Function<List<ItemChange>, Batch<T>> write) {
         List<ItemChange> sent = List.copyOf(changes);
         if (sent.isEmpty()) throw new IllegalArgumentException("Expected a change");
         ProjectBoard.requireId(token, "a token");
@@ -904,8 +1008,8 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
             if (target != null && !targets.add(target))
                 throw new IllegalArgumentException("Two changes of one target");
         }
-        List<List<ItemChange>> requests = requests(sent);
-        Sending sending = new Sending(token, projectId, requests);
+        List<List<ItemChange>> requests = requests(sent, readBack);
+        Sending<T> sending = new Sending<>(requests, write);
         if (sideBySide == 1 || requests.size() == 1) {
             for (int index = 0; index < requests.size(); index++) sending.send(index);
         } else {
@@ -918,18 +1022,18 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
      * One call's requests and what came of each: sent one after the other or side by side, each not
      * sent once an earlier one stopped the call.
      */
-    private final class Sending {
-        private final String token;
-        private final String projectId;
+    private final class Sending<T> {
         private final List<List<ItemChange>> requests;
-        private final List<@Nullable List<Batch.Outcome<String>>> outcomes;
+        private final java.util.function.Function<List<ItemChange>, Batch<T>> write;
+        private final List<@Nullable List<Batch.Outcome<T>>> outcomes;
         private @Nullable RateLimit rateLimit;
         private @Nullable String stopped;
 
-        Sending(String token, String projectId, List<List<ItemChange>> requests) {
-            this.token = token;
-            this.projectId = projectId;
+        Sending(
+                List<List<ItemChange>> requests,
+                java.util.function.Function<List<ItemChange>, Batch<T>> write) {
             this.requests = requests;
+            this.write = write;
             this.outcomes = new java.util.ArrayList<>();
             for (int index = 0; index < requests.size(); index++) outcomes.add(null);
         }
@@ -952,7 +1056,7 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
                 return;
             }
             try {
-                Batch<String> batch = changeItems(token, projectId, request);
+                Batch<T> batch = write.apply(request);
                 set(
                         index,
                         batch.outcomes(),
@@ -961,7 +1065,7 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
             } catch (GitHubException failure) {
                 String message = failure.getMessage() != null ? failure.getMessage() : "failed";
                 Batch.Kind kind = kind(failure);
-                List<Batch.Outcome<String>> failed = new java.util.ArrayList<>();
+                List<Batch.Outcome<T>> failed = new java.util.ArrayList<>();
                 for (int part = 0; part < request.size(); part++)
                     failed.add(new Batch.Outcome<>(null, message, kind));
                 String stop = null;
@@ -974,7 +1078,7 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
 
         private synchronized void set(
                 int index,
-                List<Batch.Outcome<String>> outcome,
+                List<Batch.Outcome<T>> outcome,
                 @Nullable RateLimit limit,
                 @Nullable String stop) {
             outcomes.set(index, outcome);
@@ -1033,10 +1137,10 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
             }
         }
 
-        synchronized Batch<String> batch() {
-            List<Batch.Outcome<String>> all = new java.util.ArrayList<>();
+        synchronized Batch<T> batch() {
+            List<Batch.Outcome<T>> all = new java.util.ArrayList<>();
             for (int index = 0; index < requests.size(); index++) {
-                List<Batch.Outcome<String>> outcome = outcomes.get(index);
+                List<Batch.Outcome<T>> outcome = outcomes.get(index);
                 // Only an interrupt leaves a request without an outcome: it was sent, or it was
                 // about to be, and whether GitHub saved it is not known.
                 all.addAll(
@@ -1048,14 +1152,14 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
         }
     }
 
-    private static List<Batch.Outcome<String>> notSent(int count, String reason) {
-        List<Batch.Outcome<String>> outcomes = new java.util.ArrayList<>();
+    private static <T> List<Batch.Outcome<T>> notSent(int count, String reason) {
+        List<Batch.Outcome<T>> outcomes = new java.util.ArrayList<>();
         for (int index = 0; index < count; index++) outcomes.add(Batch.Outcome.notSent(reason));
         return outcomes;
     }
 
-    private static List<Batch.Outcome<String>> unknown(int count, String reason) {
-        List<Batch.Outcome<String>> outcomes = new java.util.ArrayList<>();
+    private static <T> List<Batch.Outcome<T>> unknown(int count, String reason) {
+        List<Batch.Outcome<T>> outcomes = new java.util.ArrayList<>();
         for (int index = 0; index < count; index++)
             outcomes.add(new Batch.Outcome<>(null, reason, Batch.Kind.UNKNOWN));
         return outcomes;
@@ -1110,13 +1214,19 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
 
     /** The changes in requests of at most {@value #MAX_ITEM_CHANGES} and their weight's bound. */
     static List<List<ItemChange>> requests(List<ItemChange> changes) {
+        return requests(changes, false);
+    }
+
+    /** As {@link #requests(List)}, weighing each part that reads its item back one more. */
+    static List<List<ItemChange>> requests(List<ItemChange> changes, boolean readBack) {
         List<List<ItemChange>> requests = new java.util.ArrayList<>();
         List<ItemChange> request = new java.util.ArrayList<>();
         for (ItemChange change : changes) {
             List<ItemChange> grown = new java.util.ArrayList<>(request);
             grown.add(change);
             if (!request.isEmpty()
-                    && (grown.size() > MAX_ITEM_CHANGES || weight(grown) > MAX_REQUEST_WEIGHT)) {
+                    && (grown.size() > MAX_ITEM_CHANGES
+                            || weight(grown, readBack) > MAX_REQUEST_WEIGHT)) {
                 requests.add(List.copyOf(request));
                 request = new java.util.ArrayList<>(List.of(change));
             } else {

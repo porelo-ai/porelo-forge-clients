@@ -93,25 +93,61 @@ final class GraphQlReads {
         ObjectNode project = project(answer);
         if (project == null) return;
         Limits limits = Limits.of(answer);
-        itemPage(
-                project,
-                answer,
-                (node, item) -> {
-                    node.put("id", item.id);
-                    node.put("isArchived", item.archived);
-                    content(
-                            node,
-                            item,
-                            answer,
-                            (content, issue) -> issue(content, issue, limits, answer));
-                    values(
-                            node.putObject("fieldValues"),
-                            item,
-                            limits.fieldValues,
-                            null,
-                            true,
-                            answer);
-                });
+        itemPage(project, answer, (node, item) -> item(node, item, limits, answer));
+    }
+
+    /** An item as the page of items answers it. */
+    private static void item(ObjectNode node, Board.Item item, Limits limits, Answer answer) {
+        node.put("id", item.id);
+        node.put("isArchived", item.archived);
+        content(node, item, answer, (content, issue) -> issue(content, issue, limits, answer));
+        values(node.putObject("fieldValues"), item, limits.fieldValues, null, true, answer);
+    }
+
+    // What a write reads back
+
+    /**
+     * An item as the page of items answers it, with its project, for a write's payload; the nested
+     * lists as long as a read's variables of the same names ask.
+     */
+    static ObjectNode writtenItem(Board board, Board.Item item, JsonNode variables) {
+        Answer answer = new Answer(new BoardView(board), variables);
+        ObjectNode node = JSON.objectNode();
+        item(node, item, Limits.of(answer), answer);
+        project(node, board);
+        return node;
+    }
+
+    /**
+     * An issue as a read answers it, with its item on the board's project, for a write's payload;
+     * the nested lists as long as a read's variables of the same names ask.
+     */
+    static ObjectNode writtenIssue(Board board, Board.Issue issue, JsonNode variables) {
+        Answer answer = new Answer(new BoardView(board), variables);
+        Limits limits = Limits.of(answer);
+        ObjectNode node = JSON.objectNode();
+        node.put("__typename", "Issue");
+        issue(node, issue, limits, answer);
+        node.put("url", "https://github.com/" + issue.repo.fullName() + "/issues/" + issue.number);
+        ObjectNode projectItems = node.putObject("projectItems");
+        ArrayNode nodes = projectItems.putArray("nodes");
+        Board.Item item = answer.view.itemOf(issue.id);
+        if (item != null) {
+            ObjectNode onBoard = nodes.addObject();
+            item(onBoard, item, limits, answer);
+            project(onBoard, board);
+        }
+        ObjectNode page = projectItems.putObject("pageInfo");
+        page.put("hasNextPage", false);
+        if (item != null) page.put("endCursor", BoardView.place(1));
+        else page.putNull("endCursor");
+        return node;
+    }
+
+    private static void project(ObjectNode item, Board board) {
+        ObjectNode project = item.putObject("project");
+        project.put("id", board.projectId);
+        project.put("updatedAt", BoardView.time(board.projectUpdatedAt));
     }
 
     private void projectItemStamps(Answer answer) {
@@ -795,6 +831,13 @@ final class GraphQlReads {
             this.variables = sent == null ? MissingNode.getInstance() : sent;
             String text = request.document();
             this.document = text == null ? "" : text;
+        }
+
+        /** What a write's payload renders, with the write's variables. */
+        Answer(BoardView view, JsonNode variables) {
+            this.view = view;
+            this.variables = variables;
+            this.document = "";
         }
 
         @Nullable String optional(String name) {

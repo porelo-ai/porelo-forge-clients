@@ -33,19 +33,67 @@ final class WriteGraphQl implements Route {
     /** The deepest selection read; a deeper one is refused rather than followed. */
     static final int MOST_DEPTH = 25;
 
-    /** What a payload answers of an issue. */
+    /** What a payload answers of an issue, as {@link GraphQlReads} reads one. */
+    private static final ObjectNode ISSUE_READ = issueRead();
+
+    /** What a payload answers of an item, as the page of items reads one, with its project. */
+    private static final ObjectNode ITEM = item();
+
+    /** What a payload answers of an issue: as a read has it, with its items on the board. */
     private static final ObjectNode ISSUE =
-            leaves(
-                    "__typename",
-                    "id",
-                    "databaseId",
-                    "number",
-                    "title",
-                    "body",
-                    "state",
-                    "stateReason",
-                    "updatedAt",
-                    "url");
+            ISSUE_READ.deepCopy().set("projectItems", connection(ITEM, false));
+
+    private static ObjectNode issueRead() {
+        ObjectNode issue =
+                leaves(
+                        "__typename",
+                        "id",
+                        "databaseId",
+                        "number",
+                        "title",
+                        "body",
+                        "state",
+                        "stateReason",
+                        "updatedAt",
+                        "closedAt",
+                        "authorAssociation",
+                        "url");
+        ObjectNode ref = leaves("id", "databaseId", "number");
+        ref.set("repository", leaves("nameWithOwner"));
+        issue.set("author", leaves("login"));
+        issue.set("assignees", connection(leaves("login"), true));
+        issue.set("repository", leaves("nameWithOwner"));
+        issue.set("issueType", leaves("name"));
+        issue.set("labels", connection(leaves("name"), true));
+        ObjectNode parent = leaves("id", "number");
+        parent.set("repository", leaves("nameWithOwner"));
+        issue.set("parent", parent);
+        issue.set("subIssues", connection(ref, true));
+        issue.set("blockedBy", connection(ref.deepCopy(), true));
+        issue.set(
+                "issueFieldValues",
+                connection(leaves("__typename", "name").set("field", leaves("name")), true));
+        return issue;
+    }
+
+    private static ObjectNode item() {
+        ObjectNode item = leaves("id", "isArchived");
+        item.set("content", ISSUE_READ);
+        // One node holds every kind's fields, since the fragments of a union read as one.
+        ObjectNode value = leaves("__typename", "optionId", "name", "text", "number", "updatedAt");
+        value.set("field", leaves("id"));
+        item.set("fieldValues", connection(value, true));
+        item.set("project", leaves("id", "updatedAt"));
+        return item;
+    }
+
+    /** A list GitHub pages: its nodes, its page and, where asked, its count. */
+    private static ObjectNode connection(ObjectNode node, boolean total) {
+        ObjectNode connection = total ? leaves("totalCount") : JSON.createObjectNode();
+        connection.set("nodes", JSON.createArrayNode().add(node));
+        connection.set("pageInfo", leaves("hasNextPage", "endCursor"));
+        return connection;
+    }
 
     /**
      * Each mutation's payload as the fake models it: a selection asking for more is a gap, refused
@@ -53,11 +101,8 @@ final class WriteGraphQl implements Route {
      */
     static final Map<String, ObjectNode> PAYLOADS =
             Map.ofEntries(
-                    Map.entry(
-                            "updateProjectV2ItemFieldValue",
-                            payload("projectV2Item", leaves("id"))),
-                    Map.entry(
-                            "clearProjectV2ItemFieldValue", payload("projectV2Item", leaves("id"))),
+                    Map.entry("updateProjectV2ItemFieldValue", payload("projectV2Item", ITEM)),
+                    Map.entry("clearProjectV2ItemFieldValue", payload("projectV2Item", ITEM)),
                     Map.entry("updateIssue", payload("issue", ISSUE)),
                     Map.entry("addBlockedBy", payload("issue", ISSUE, "blockingIssue", ISSUE)),
                     Map.entry("removeBlockedBy", payload("issue", ISSUE, "blockingIssue", ISSUE)),
@@ -69,7 +114,7 @@ final class WriteGraphQl implements Route {
                     Map.entry("updateProjectV2ItemPosition", payload()),
                     Map.entry("closeIssue", payload("issue", ISSUE)),
                     Map.entry("reopenIssue", payload("issue", ISSUE)),
-                    Map.entry("addProjectV2ItemById", payload("item", leaves("id"))),
+                    Map.entry("addProjectV2ItemById", payload("item", ITEM)),
                     Map.entry("deleteProjectV2Item", payload("deletedItemId", NullNode.instance)),
                     Map.entry(
                             "addComment",
@@ -149,7 +194,7 @@ final class WriteGraphQl implements Route {
                 if (input == null || input.isNull())
                     throw new Invalid("(Expected value to not be null)");
                 if (!input.isObject()) throw new Invalid("(Expected an input object)");
-                writes.add(prepare(part.field(), input));
+                writes.add(prepare(part.field(), input, variables));
             } catch (Invalid invalid) {
                 // The words for a variable GitHub cannot take are not recorded.
                 ObjectNode error = errors.addObject();
@@ -231,8 +276,11 @@ final class WriteGraphQl implements Route {
         }
     }
 
-    /** Reads a part's input whole, so a malformed one is found before any part is applied. */
-    private static Write prepare(String field, JsonNode input) {
+    /**
+     * Reads a part's input whole, so a malformed one is found before any part is applied; the
+     * request's variables size the lists of what the part's payload reads back.
+     */
+    private static Write prepare(String field, JsonNode input, JsonNode variables) {
         return switch (field) {
             case "updateProjectV2ItemFieldValue" -> {
                 String projectId = text(input, "projectId");
@@ -249,7 +297,7 @@ final class WriteGraphQl implements Route {
                     Board.Item item =
                             BoardWrites.setValue(board, itemId, fieldId, optionId, text, number);
                     ObjectNode payload = JSON.createObjectNode();
-                    payload.putObject("projectV2Item").put("id", item.id);
+                    payload.set("projectV2Item", GraphQlReads.writtenItem(board, item, variables));
                     payload.putNull("clientMutationId");
                     return payload;
                 };
@@ -262,7 +310,7 @@ final class WriteGraphQl implements Route {
                     BoardWrites.project(board, projectId);
                     Board.Item item = BoardWrites.clearValue(board, itemId, fieldId);
                     ObjectNode payload = JSON.createObjectNode();
-                    payload.putObject("projectV2Item").put("id", item.id);
+                    payload.set("projectV2Item", GraphQlReads.writtenItem(board, item, variables));
                     payload.putNull("clientMutationId");
                     return payload;
                 };
@@ -275,7 +323,7 @@ final class WriteGraphQl implements Route {
                 yield board -> {
                     Board.Issue issue = BoardWrites.issue(board, id);
                     BoardWrites.updateIssue(board, issue, title, body, labelIds);
-                    return issuePayload("issue", issue);
+                    return issuePayload(board, "issue", issue, variables);
                 };
             }
             case "addBlockedBy", "removeBlockedBy" -> {
@@ -287,8 +335,8 @@ final class WriteGraphQl implements Route {
                     Board.Issue blocker = BoardWrites.issue(board, blockerId);
                     if (add) BoardWrites.addBlocker(issue, blocker);
                     else BoardWrites.removeBlocker(issue, blocker);
-                    ObjectNode payload = issuePayload("issue", issue);
-                    payload.set("blockingIssue", issue(blocker));
+                    ObjectNode payload = issuePayload(board, "issue", issue, variables);
+                    payload.set("blockingIssue", issue(board, blocker, variables));
                     return payload;
                 };
             }
@@ -302,8 +350,8 @@ final class WriteGraphQl implements Route {
                     Board.Issue sub = BoardWrites.issue(board, subId);
                     if (add) BoardWrites.addSub(board, parent, sub, replaceParent);
                     else BoardWrites.removeSub(parent, sub);
-                    ObjectNode payload = issuePayload("issue", parent);
-                    payload.set("subIssue", issue(sub));
+                    ObjectNode payload = issuePayload(board, "issue", parent, variables);
+                    payload.set("subIssue", issue(board, sub, variables));
                     return payload;
                 };
             }
@@ -313,7 +361,7 @@ final class WriteGraphQl implements Route {
                 yield board -> {
                     Board.Issue issue = BoardWrites.issue(board, id);
                     BoardWrites.assign(board, issue, logins);
-                    return issuePayload("assignable", issue);
+                    return issuePayload(board, "assignable", issue, variables);
                 };
             }
             case "updateIssueIssueType" -> {
@@ -322,7 +370,7 @@ final class WriteGraphQl implements Route {
                 yield board -> {
                     Board.Issue issue = BoardWrites.issue(board, id);
                     BoardWrites.type(board, issue, typeId);
-                    return issuePayload("issue", issue);
+                    return issuePayload(board, "issue", issue, variables);
                 };
             }
             case "reprioritizeSubIssue" -> {
@@ -333,8 +381,9 @@ final class WriteGraphQl implements Route {
                 yield board -> {
                     Board.Issue parent = BoardWrites.issue(board, parentId);
                     BoardWrites.reorderSub(parent, subId, afterId, beforeId);
-                    ObjectNode payload = issuePayload("issue", parent);
-                    payload.set("subIssue", issue(BoardWrites.issue(board, subId)));
+                    ObjectNode payload = issuePayload(board, "issue", parent, variables);
+                    payload.set(
+                            "subIssue", issue(board, BoardWrites.issue(board, subId), variables));
                     return payload;
                 };
             }
@@ -356,7 +405,7 @@ final class WriteGraphQl implements Route {
                 yield board -> {
                     Board.Issue issue = BoardWrites.issue(board, id);
                     BoardWrites.close(board, issue, reason == null ? "COMPLETED" : reason);
-                    return issuePayload("issue", issue);
+                    return issuePayload(board, "issue", issue, variables);
                 };
             }
             case "reopenIssue" -> {
@@ -364,7 +413,7 @@ final class WriteGraphQl implements Route {
                 yield board -> {
                     Board.Issue issue = BoardWrites.issue(board, id);
                     BoardWrites.reopen(board, issue);
-                    return issuePayload("issue", issue);
+                    return issuePayload(board, "issue", issue, variables);
                 };
             }
             case "addProjectV2ItemById" -> {
@@ -374,7 +423,7 @@ final class WriteGraphQl implements Route {
                     BoardWrites.project(board, projectId);
                     Board.Item item = BoardWrites.addItem(board, contentId);
                     ObjectNode payload = JSON.createObjectNode();
-                    payload.putObject("item").put("id", item.id);
+                    payload.set("item", GraphQlReads.writtenItem(board, item, variables));
                     return payload;
                 };
             }
@@ -421,7 +470,7 @@ final class WriteGraphQl implements Route {
                                     body,
                                     labelIds == null ? List.of() : labelIds,
                                     parent);
-                    return issuePayload("issue", issue);
+                    return issuePayload(board, "issue", issue, variables);
                 };
             }
             case "updateProjectV2Field" -> {
@@ -461,26 +510,16 @@ final class WriteGraphQl implements Route {
         };
     }
 
-    private static ObjectNode issuePayload(String name, Board.Issue issue) {
+    private static ObjectNode issuePayload(
+            Board board, String name, Board.Issue issue, JsonNode variables) {
         ObjectNode payload = JSON.createObjectNode();
-        payload.set(name, issue(issue));
+        payload.set(name, issue(board, issue, variables));
         return payload;
     }
 
-    /** What a payload may answer of an issue. */
-    private static ObjectNode issue(Board.Issue issue) {
-        ObjectNode node = JSON.createObjectNode();
-        node.put("__typename", "Issue");
-        node.put("id", issue.id);
-        node.put("databaseId", issue.databaseId);
-        node.put("number", issue.number);
-        node.put("title", issue.title);
-        node.put("body", issue.body);
-        node.put("state", issue.open ? "OPEN" : "CLOSED");
-        node.put("stateReason", issue.stateReason);
-        node.put("updatedAt", BoardView.time(issue.updatedAt));
-        node.put("url", "https://github.com/" + issue.repo.fullName() + "/issues/" + issue.number);
-        return node;
+    /** What a payload may answer of an issue: what a read answers, and its item on the board. */
+    private static ObjectNode issue(Board board, Board.Issue issue, JsonNode variables) {
+        return GraphQlReads.writtenIssue(board, issue, variables);
     }
 
     private static String text(JsonNode node, String name) {

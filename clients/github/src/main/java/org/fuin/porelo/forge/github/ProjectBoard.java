@@ -119,18 +119,18 @@ final class ProjectBoard {
                     + COST
                     + " }";
 
+    /** An item as the page of a project's items selects it, and as a write reads it back. */
+    static final String ITEM =
+            "id isArchived content { __typename ... on Issue { " + ISSUE + " } } " + VALUES;
+
     static final String PROJECT_ITEMS =
             "query ProjectItems($org: String!, $number: Int!, $first: Int!, $after: String,"
                     + " $query: String, "
                     + LIMITS
                     + ") {"
                     + " organization(login: $org) { projectV2(number: $number) {"
-                    + " items(first: $first, after: $after, query: $query) { totalCount nodes {"
-                    + " id isArchived"
-                    + " content { __typename ... on Issue { "
-                    + ISSUE
-                    + " } } "
-                    + VALUES
+                    + " items(first: $first, after: $after, query: $query) { totalCount nodes { "
+                    + ITEM
                     + " } "
                     + PAGE
                     + " } } } "
@@ -494,6 +494,14 @@ final class ProjectBoard {
 
     /** As the other, for parts that each name their own mutation and input type. */
     static Map<String, Object> batch(String name, List<Part> parts) {
+        return batch(name, parts, null);
+    }
+
+    /**
+     * As {@link #batch(String, List)}, declaring the nested lists' sizes too when the parts read
+     * items back with {@link #ITEM}.
+     */
+    static Map<String, Object> batch(String name, List<Part> parts, @Nullable ItemLimits limits) {
         StringBuilder header = new StringBuilder("mutation ").append(name).append('(');
         StringBuilder body = new StringBuilder();
         Map<String, Object> variables = new LinkedHashMap<>();
@@ -516,7 +524,132 @@ final class ProjectBoard {
                     .append(" }");
             variables.put("v" + index, part.input());
         }
+        if (limits != null) {
+            header.append(", ").append(LIMITS);
+            variables = withLimits(variables, limits);
+        }
         return request(header.append(") {").append(body).append(" }").toString(), variables);
+    }
+
+    // Reading back
+
+    /** The most of an issue's projects a write reads back, to find its item on the project. */
+    static final int READ_BACK_PROJECTS = 20;
+
+    /** An item read back, with its project's time of last change. */
+    private static final String READ_BACK_ITEM = ITEM + " project { updatedAt }";
+
+    /** An issue read back: its items in its first projects, each with its project. */
+    private static final String READ_BACK_ISSUE =
+            "id projectItems(first: "
+                    + READ_BACK_PROJECTS
+                    + ") { nodes { "
+                    + ITEM
+                    + " project { id updatedAt } } }";
+
+    /**
+     * What a saved part read back: whether GitHub answered its payload, the item it found, null
+     * when the part reads none back or its issue is on no item of the project among the issue's
+     * first {@value #READ_BACK_PROJECTS} projects, and that project's {@code updatedAt}.
+     */
+    record ReadBack(
+            boolean answered, @Nullable ProjectItem item, @Nullable Instant projectUpdatedAt) {}
+
+    /**
+     * A part that reads back what it wrote: its {@link Part}, whose selection asks for the item,
+     * and how its answer reads, after the part's own check of the id it names.
+     */
+    record ReadBackPart(Part part, Function<JsonNode, ReadBack> read) {}
+
+    /**
+     * A change as {@link #part(String, ItemChange)} writes it, its selection asking for the item it
+     * changed: a value's item, an issue's item on the project, the sub-issue's for a sub-issue
+     * added or removed, the blocked issue's for a blocker, the parent's for a sub-issue's place,
+     * the new item for one added. A comment and an item's place read nothing back: a comment is on
+     * no item, and the payload of a place names no item whose field this client knows.
+     */
+    static ReadBackPart readBackPart(String projectId, ItemChange change) {
+        Part written = part(projectId, change);
+        return switch (change) {
+            case ItemChange.Value value ->
+                    itemReadBack(
+                            written, "projectV2Item { " + READ_BACK_ITEM + " }", "projectV2Item");
+            case ItemChange.AddToBoard add ->
+                    itemReadBack(written, "item { " + READ_BACK_ITEM + " }", "item");
+            case ItemChange.AddSub add ->
+                    issueReadBack(
+                            written,
+                            "issue { id } subIssue { " + READ_BACK_ISSUE + " }",
+                            "subIssue",
+                            projectId);
+            case ItemChange.RemoveSub remove ->
+                    issueReadBack(
+                            written,
+                            "issue { id } subIssue { " + READ_BACK_ISSUE + " }",
+                            "subIssue",
+                            projectId);
+            case ItemChange.Assignees assignees ->
+                    issueReadBack(
+                            written,
+                            "assignable { ... on Issue { " + READ_BACK_ISSUE + " } }",
+                            "assignable",
+                            projectId);
+            case ItemChange.Position position -> nothingBack(written);
+            case ItemChange.Comment comment -> nothingBack(written);
+            default ->
+                    issueReadBack(written, "issue { " + READ_BACK_ISSUE + " }", "issue", projectId);
+        };
+    }
+
+    /** Whether a change's part reads an item back, and so weighs more. */
+    static boolean readsBack(ItemChange change) {
+        return !(change instanceof ItemChange.Position || change instanceof ItemChange.Comment);
+    }
+
+    private static ReadBackPart nothingBack(Part written) {
+        return new ReadBackPart(
+                written,
+                answer -> {
+                    written.saved().apply(answer);
+                    return new ReadBack(true, null, null);
+                });
+    }
+
+    private static ReadBackPart itemReadBack(Part written, String selection, String payload) {
+        Part part = withSelection(written, selection);
+        return new ReadBackPart(
+                part,
+                answer -> {
+                    JsonNode item = answer.path(payload);
+                    if (!item.isObject()) return new ReadBack(false, null, null);
+                    part.saved().apply(answer);
+                    return new ReadBack(
+                            true, projectItem(item), instant(item.path("project"), "updatedAt"));
+                });
+    }
+
+    private static ReadBackPart issueReadBack(
+            Part written, String selection, String payload, String projectId) {
+        Part part = withSelection(written, selection);
+        return new ReadBackPart(
+                part,
+                answer -> {
+                    JsonNode issue = answer.path(payload);
+                    if (!issue.isObject()) return new ReadBack(false, null, null);
+                    part.saved().apply(answer);
+                    for (JsonNode item : nodes(issue.path("projectItems"), "projectItems")) {
+                        JsonNode project = item.path("project");
+                        if (projectId.equals(text(project, "id")))
+                            return new ReadBack(
+                                    true, projectItem(item), instant(project, "updatedAt"));
+                    }
+                    return new ReadBack(true, null, null);
+                });
+    }
+
+    private static Part withSelection(Part written, String selection) {
+        return new Part(
+                written.inputType(), written.field(), selection, written.input(), written.saved());
     }
 
     // Clearing takes another mutation and input type than setting.
@@ -866,20 +999,22 @@ final class ProjectBoard {
         JsonNode items = data.path("organization").path("projectV2").path("items");
         if (!items.isObject()) throw new UnreadableAnswer("organization.projectV2.items");
         List<ProjectItem> read = new ArrayList<>();
-        for (JsonNode node : nodes(items, "items")) {
-            JsonNode content = node.path("content");
-            BoardIssue issue =
-                    content.path("__typename").asText().equals("Issue") ? issue(content) : null;
-            read.add(
-                    new ProjectItem(
-                            text(node, "id"),
-                            flag(node, "isArchived"),
-                            issue,
-                            values(node),
-                            pageInfo(node.path("fieldValues")),
-                            count(node.path("fieldValues"))));
-        }
+        for (JsonNode node : nodes(items, "items")) read.add(projectItem(node));
         return new ProjectItems(read, pageInfo(items), cost(data), count(items));
+    }
+
+    /** An item as {@link #ITEM} selects it. */
+    static ProjectItem projectItem(JsonNode node) {
+        JsonNode content = node.path("content");
+        BoardIssue issue =
+                content.path("__typename").asText().equals("Issue") ? issue(content) : null;
+        return new ProjectItem(
+                text(node, "id"),
+                flag(node, "isArchived"),
+                issue,
+                values(node),
+                pageInfo(node.path("fieldValues")),
+                count(node.path("fieldValues")));
     }
 
     /** Each id's issue in its place; an id of no issue, or one GitHub does not know, reads null. */

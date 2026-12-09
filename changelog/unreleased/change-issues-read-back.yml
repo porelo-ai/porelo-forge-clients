@@ -1,0 +1,2 @@
+title: GitHubGraphQl.changeIssuesReadBack makes the same changes as changeIssues and answers each saved part with its project item as a page of items reads it, and the project's last change, so a caller lays a write on its copy without reading it back; a part without its read-back reads as unknown.
+type: added

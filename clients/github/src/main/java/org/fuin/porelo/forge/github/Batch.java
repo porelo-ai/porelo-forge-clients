@@ -75,15 +75,16 @@ public record Batch<T>(
      * One part of a batch: what GitHub saved, or a message, scrubbed of credentials, saying why it
      * was not saved, GitHub's own where it gave one.
      *
-     * @param value what GitHub answered for the part, null unless it saved it
+     * @param value what GitHub answered for the part, null unless it saved it, and null for a saved
+     *     part whose call says it reads nothing back for it
      * @param error why the part was not saved, null when it was
      * @param kind what became of the part
      */
     public record Outcome<T>(@Nullable T value, @Nullable String error, Kind kind) {
-        /** Holds a value when saved, and an error otherwise. */
+        /** Holds an error unless saved, and a value only when saved. */
         public Outcome {
             Objects.requireNonNull(kind, "kind");
-            if ((kind == Kind.SAVED) != (value != null) || (value == null) == (error == null)) {
+            if ((kind == Kind.SAVED) == (error != null) || (value != null && error != null)) {
                 throw new IllegalArgumentException("An outcome is a value or an error");
             }
         }
@@ -111,6 +112,14 @@ public record Batch<T>(
         /** Makes the outcome of a saved part. */
         public static <T> Outcome<T> of(T value) {
             return new Outcome<>(Objects.requireNonNull(value, "value"), null, Kind.SAVED);
+        }
+
+        /**
+         * Makes the outcome of a saved part whose call reads nothing back for it, or found nothing
+         * to read back.
+         */
+        public static <T> Outcome<T> savedWithout() {
+            return new Outcome<>(null, null, Kind.SAVED);
         }
 
         /** Makes the outcome of a refused part. */
