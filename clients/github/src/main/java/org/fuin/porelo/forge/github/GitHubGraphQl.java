@@ -1989,8 +1989,9 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
         }
 
         /**
-         * Puts an issue or pull request on the project, by its node id; its saved part is the new
-         * item's id, so a value for the item takes a later call.
+         * Puts an issue or pull request on the project, by its node id; its saved part is the
+         * item's id, the one the project already had for it if any, as measured, so a value for the
+         * item takes a later call.
          */
         record AddToBoard(String contentId) implements ItemChange {
             /** Requires the content. */

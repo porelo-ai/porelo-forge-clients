@@ -1,0 +1,13 @@
+{
+  "request_uri": "/graphql",
+  "status": 200,
+  "headers": {
+    "content-type": [
+      "application/json; charset=utf-8"
+    ],
+    "x-ratelimit-remaining": [
+      "4867"
+    ]
+  },
+  "body": "{\"data\":{\"a0\":null,\"a1\":null,\"a2\":null,\"a3\":null,\"a4\":{\"issue\":{\"id\":\"I_kwDOVc0D888AAAABmwDgXQ\"}},\"a5\":{\"issue\":{\"id\":\"I_kwDOVc0D888AAAABmwDbeA\"}},\"a6\":{\"clientMutationId\":null}},\"errors\":[{\"type\":\"NOT_FOUND\",\"path\":[\"a0\"],\"locations\":[{\"line\":1,\"column\":256}],\"message\":\"Could not resolve to a user or bot with the login 'no-such-account-fc89'.\"},{\"type\":\"NOT_FOUND\",\"path\":[\"a1\"],\"locations\":[{\"line\":1,\"column\":338}],\"message\":\"Could not resolve to a node with the global id of 'LA_kwDOAAAAAM8AAAAA'\"},{\"type\":\"VALIDATION\",\"path\":[\"a2\"],\"locations\":[{\"line\":1,\"column\":383}],\"message\":\"Provided positional argument is not a sub-issue of the provided parent.\"},{\"type\":\"NOT_FOUND\",\"path\":[\"a3\"],\"locations\":[{\"line\":1,\"column\":437}],\"message\":\"Could not resolve to a node with the global id of 'PVTI_kwDOAAAAAM4AAAAA'.\"}]}"
+}

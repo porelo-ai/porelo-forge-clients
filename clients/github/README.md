@@ -281,7 +281,11 @@ variables; the document holds only fixed text and, in a batch, each part's index
   `issueId` for every other; two changes of one target are refused before sending, a comment having none. A set of
   labels or assignees replaces the issue's whole set, so a caller reads all of them first. A request's changes weigh
   at most 50: a close, a reopen or an item added 10, a comment 8 and every other change 6, from the times measured,
-  so a request holds 8 values or 5 closes. As measured, a refused part stops none after it; a blocker or sub-issue already in place is refused with
+  so a request holds 8 values or 5 closes. As measured, an issue already on the board added again answers its
+  existing item's id; an empty label list and a null type clear them; an unknown login, label or item is refused
+  `NOT_FOUND` and a neighbour that is no sub-issue of the parent `VALIDATION`, the parts beside them saved. Six parts of
+  the issue kinds took 3.2 to 4.8 s, 5 closes or reopens 2.8 to 3.5 s, 6 sets of assignees or of labels 3.3 to 4.1 s
+  and 5 comments about 2 s. As measured, a refused part stops none after it; a blocker or sub-issue already in place is refused with
   `VALIDATION`, with `replaceParent` too, and a sub-issue under another parent unless `replaceParent` moves it; removing
   a link that is not there is saved; a text with a blank title is refused whole, its body included. A value or a text
   takes about 0.6 s, a text of 60000 characters about 1 s, and a new link up to 0.5 s: 8 values took 4.6 s, 12 took

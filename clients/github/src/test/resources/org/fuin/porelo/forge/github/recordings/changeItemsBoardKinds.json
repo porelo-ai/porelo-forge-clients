@@ -1,0 +1,13 @@
+{
+  "request_uri": "/graphql",
+  "status": 200,
+  "headers": {
+    "content-type": [
+      "application/json; charset=utf-8"
+    ],
+    "x-ratelimit-remaining": [
+      "4869"
+    ]
+  },
+  "body": "{\"data\":{\"a0\":{\"issue\":{\"id\":\"I_kwDOVc0D888AAAABmwDfRw\"}},\"a1\":{\"item\":{\"id\":\"PVTI_lADOFN-d0c4BsoKHzhP2mM8\"}},\"a2\":{\"item\":{\"id\":\"PVTI_lADOFN-d0c4BsoKHzhP2mF8\"}},\"a3\":{\"commentEdge\":{\"node\":{\"id\":\"IC_kwDOVc0D888AAAABwhdMgA\"}}},\"a4\":{\"issue\":{\"id\":\"I_kwDOVc0D888AAAABmwDbeA\"}}}}"
+}

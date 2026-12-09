@@ -1,0 +1,13 @@
+{
+  "request_uri": "/graphql",
+  "status": 200,
+  "headers": {
+    "content-type": [
+      "application/json; charset=utf-8"
+    ],
+    "x-ratelimit-remaining": [
+      "4871"
+    ]
+  },
+  "body": "{\"data\":{\"a0\":{\"assignable\":{\"id\":\"I_kwDOVc0D888AAAABmwDbeA\"}},\"a1\":{\"issue\":{\"id\":\"I_kwDOVc0D888AAAABmwDbeA\"}},\"a2\":{\"issue\":{\"id\":\"I_kwDOVc0D888AAAABmwDbeA\"}},\"a3\":{\"issue\":{\"id\":\"I_kwDOVc0D888AAAABmwDbeA\"}},\"a4\":{\"clientMutationId\":null},\"a5\":{\"issue\":{\"id\":\"I_kwDOVc0D888AAAABmwDfRw\"}}}}"
+}

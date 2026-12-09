@@ -325,6 +325,100 @@ class GitHubItemChangesTest {
                 .isLessThanOrEqualTo(GitHubGraphQl.MAX_REQUEST_WEIGHT);
     }
 
+    // Prevents GitHub's recorded answers to the issue kinds from reading as refused or as another
+    // issue's: assignees, labels, type, a sub-issue's place, an item's place and a close.
+    @Test
+    void recordedIssueKindsReadAsSaved() throws Exception {
+        var http = new ReplayHttpClient().recording("changeItemsIssueKinds");
+        String parent = "I_kwDOVc0D888AAAABmwDbeA";
+        String other = "I_kwDOVc0D888AAAABmwDfRw";
+        var batch =
+                graphQl(http)
+                        .changeItems(
+                                TOKEN,
+                                "P_1",
+                                List.of(
+                                        new ItemChange.Assignees(parent, List.of("someone")),
+                                        new ItemChange.Labels(parent, List.of("LA_1", "LA_2")),
+                                        new ItemChange.IssueType(parent, "IT_1"),
+                                        new ItemChange.SubOrder(parent, "I_2", null, "I_1"),
+                                        new ItemChange.Position("PVTI_1", "PVTI_0"),
+                                        new ItemChange.Close(
+                                                other, GitHubGraphQl.StateReason.NOT_PLANNED)));
+        assertThat(batch.outcomes())
+                .extracting(Batch.Outcome::value)
+                .containsExactly(parent, parent, parent, parent, "PVTI_1", other);
+    }
+
+    // Prevents an item added again from reading as a new one, a new comment's id from being lost,
+    // and cleared labels from reading as refused.
+    @Test
+    void recordedBoardKindsReadAsSaved() throws Exception {
+        var http = new ReplayHttpClient().recording("changeItemsBoardKinds");
+        String parent = "I_kwDOVc0D888AAAABmwDbeA";
+        String other = "I_kwDOVc0D888AAAABmwDfRw";
+        var batch =
+                graphQl(http)
+                        .changeItems(
+                                TOKEN,
+                                "P_1",
+                                List.of(
+                                        new ItemChange.Reopen(other),
+                                        new ItemChange.AddToBoard(other),
+                                        new ItemChange.AddToBoard(parent),
+                                        new ItemChange.Comment(parent, "a note"),
+                                        new ItemChange.Labels(parent, List.of())));
+        assertThat(batch.outcomes())
+                .extracting(Batch.Outcome::value)
+                .as("the item GitHub already had for the parent, as recorded")
+                .containsExactly(
+                        other,
+                        "PVTI_lADOFN-d0c4BsoKHzhP2mM8",
+                        "PVTI_lADOFN-d0c4BsoKHzhP2mF8",
+                        "IC_kwDOVc0D888AAAABwhdMgA",
+                        parent);
+    }
+
+    // Prevents an unknown login, label or item, or a neighbour that is no sub-issue, from taking
+    // the saved parts beside them with it, or reading as saved, and a cleared type or an item put
+    // first from reading as refused.
+    @Test
+    void recordedRefusalsOfTheNewKindsLeaveTheOthersSaved() throws Exception {
+        var http = new ReplayHttpClient().recording("changeItemsKindsRefused");
+        String parent = "I_kwDOVc0D888AAAABmwDbeA";
+        var batch =
+                graphQl(http)
+                        .changeItems(
+                                TOKEN,
+                                "P_1",
+                                List.of(
+                                        new ItemChange.Assignees(parent, List.of("nobody")),
+                                        new ItemChange.Labels(parent, List.of("LA_0")),
+                                        new ItemChange.SubOrder(parent, "I_1", "I_9", null),
+                                        new ItemChange.Position("PVTI_0", null),
+                                        new ItemChange.Close(
+                                                "I_kwDOVc0D888AAAABmwDgXQ",
+                                                GitHubGraphQl.StateReason.COMPLETED),
+                                        new ItemChange.IssueType(parent, null),
+                                        new ItemChange.Position("PVTI_1", null)));
+        assertThat(batch.outcomes())
+                .extracting(Batch.Outcome::kind)
+                .containsExactly(
+                        Batch.Kind.REFUSED,
+                        Batch.Kind.REFUSED,
+                        Batch.Kind.REFUSED,
+                        Batch.Kind.REFUSED,
+                        Batch.Kind.SAVED,
+                        Batch.Kind.SAVED,
+                        Batch.Kind.SAVED);
+        assertThat(batch.outcomes().get(0).error())
+                .as("GitHub's words for an unknown login")
+                .contains("Could not resolve to a user or bot");
+        assertThat(batch.outcomes().get(2).error())
+                .as("GitHub's words for a neighbour that is no sub-issue")
+                .contains("not a sub-issue");
+    }
+
     // Prevents refused links from hiding those GitHub made beside them.
     @Test
     void refusedBlockersLeaveTheOthersSaved() throws Exception {
