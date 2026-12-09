@@ -1545,6 +1545,29 @@ final class GitHubIssueScenario implements AutoCloseable {
                                 "each parent named is an issue on the board, by id, number and repository")
                         .containsAll(named);
             }
+            case projectItemsByRepo -> {
+                var page = (GitHubGraphQl.ProjectItems) result;
+                assertThat(page.items()).as("the repository's items").isNotEmpty();
+                assertThat(page.items())
+                        .extracting(item -> item.issue().repository())
+                        .as("all of one repository")
+                        .containsOnly(page.items().getFirst().issue().repository());
+                assertThat(page.totalCount())
+                        .as("counted under the filter")
+                        .isEqualTo(page.items().size());
+            }
+            case projectItemsUpdatedSince -> {
+                var page = (GitHubGraphQl.ProjectItems) result;
+                assertThat(page.items()).as("the items changed on the run's day").isNotEmpty();
+                assertThat(page.totalCount())
+                        .as("counted under the filter")
+                        .isEqualTo(page.items().size());
+            }
+            case projectItemsUnknownFilter -> {
+                var page = (GitHubGraphQl.ProjectItems) result;
+                assertThat(page.items()).as("no item for a filter GitHub does not know").isEmpty();
+                assertThat(page.totalCount()).as("and none counted").isZero();
+            }
             case issueBoardByNumber -> {
                 var board = ((IssueBoard) result).issues();
                 assertThat(board).as("one place per reference").hasSize(6);

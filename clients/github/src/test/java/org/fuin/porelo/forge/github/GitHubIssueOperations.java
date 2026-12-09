@@ -51,6 +51,12 @@ enum GitHubIssueOperations {
     setFieldValues("POST", "/graphql"),
     setFieldValuesPartly("POST", "/graphql"),
     projectItems("POST", "/graphql"),
+    // The same board filtered by its issues' repository; GitHub counts only the selected items.
+    projectItemsByRepo("POST", "/graphql"),
+    // The same board filtered by the day of each item's last change, the run's own day.
+    projectItemsUpdatedSince("POST", "/graphql"),
+    // A filter GitHub does not understand, which it answers with no items and no error.
+    projectItemsUnknownFilter("POST", "/graphql"),
     projectItemsIfChanged("GET", "/orgs/{owner}/projectsV2/{projectNumber}/items"),
     projectItemsNotModified("GET", "/orgs/{owner}/projectsV2/{projectNumber}/items"),
     issueBoard("POST", "/graphql"),
@@ -108,6 +114,9 @@ enum GitHubIssueOperations {
                     new NewOption("Story", "BLUE", "A story"),
                     new NewOption("Bug", "RED", "A bug"),
                     new NewOption("Task", "GRAY", ""));
+
+    /** An item filter GitHub does not understand. */
+    static final String UNKNOWN_FILTER = "nosuchfield:x";
 
     /** An item id GitHub does not know, for the part of a batch it refuses. */
     static final String UNKNOWN_ITEM = "PVTI_lADOAAAAAM4AAAAAzgAAAAA";
@@ -209,6 +218,25 @@ enum GitHubIssueOperations {
                                     FieldValue.text(UNKNOWN_ITEM, c.textFieldId(), "refused"),
                                     FieldValue.number(c.itemIds().get(1), c.numberFieldId(), 7)));
             case projectItems -> graphql.projectItems(token, c.owner(), c.projectNumber(), null);
+            case projectItemsByRepo ->
+                    graphql.projectItems(
+                            token,
+                            c.owner(),
+                            c.projectNumber(),
+                            null,
+                            100,
+                            "repo:" + c.owner() + "/" + c.repo());
+            case projectItemsUpdatedSince ->
+                    graphql.projectItems(
+                            token,
+                            c.owner(),
+                            c.projectNumber(),
+                            null,
+                            100,
+                            "updated:>=" + since.atZone(java.time.ZoneOffset.UTC).toLocalDate());
+            case projectItemsUnknownFilter ->
+                    graphql.projectItems(
+                            token, c.owner(), c.projectNumber(), null, 100, UNKNOWN_FILTER);
             case projectItemsIfChanged ->
                     client.projectItemsIfChanged(
                             token,

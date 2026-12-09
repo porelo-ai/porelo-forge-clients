@@ -1,0 +1,2 @@
+title: Read only the project items GitHub's filter selects, such as repo:<owner>/<name> or updated:>=<date>, with projectItems taking the filter, each with its own cursors and count.
+type: added

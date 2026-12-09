@@ -535,6 +535,51 @@ class GitHubProjectsTest {
                 .isEqualTo(205);
     }
 
+    private static final String NO_ITEMS =
+            "{\"data\":{\"organization\":{\"projectV2\":{\"items\":{\"totalCount\":3,"
+                    + "\"nodes\":[],"
+                    + PAGE
+                    + "}}},"
+                    + COST
+                    + "}}";
+
+    // Prevents a filter from reaching GitHub as part of the document, or an unfiltered read from
+    // sending an empty one: the filter travels unchanged as a variable, and null leaves it out.
+    @Test
+    void anItemFilterTravelsAsAVariable() throws Exception {
+        String filter = "repo:o/r\" } }";
+        var filtered = answering(NO_ITEMS);
+        var page = graphQl(filtered).projectItems(TOKEN, "o", 1, null, 100, filter);
+        assertThat(request(filtered).path("variables").path("query").asText())
+                .as("the filter as given")
+                .isEqualTo(filter);
+        assertThat(request(filtered).path("query").asText())
+                .as("the document names the variable, not the filter")
+                .contains("items(first: $first, after: $after, query: $query)")
+                .doesNotContain("repo:");
+        assertThat(page.totalCount()).as("the count under the filter").isEqualTo(3);
+
+        var limited = answering(NO_ITEMS);
+        graphQl(limited)
+                .projectItems(
+                        TOKEN,
+                        "o",
+                        1,
+                        null,
+                        100,
+                        new GitHubGraphQl.ItemLimits(1, 1, 1, 1),
+                        "updated:>=2026-12-01");
+        assertThat(request(limited).path("variables").path("query").asText())
+                .as("with nested limits too")
+                .isEqualTo("updated:>=2026-12-01");
+
+        var whole = answering(NO_ITEMS);
+        graphQl(whole).projectItems(TOKEN, "o", 1, null, 100, (String) null);
+        assertThat(request(whole).path("variables").has("query"))
+                .as("no filter sent for every item")
+                .isFalse();
+    }
+
     // Prevents a story from being known only by its label: a project's items read each issue's
     // type name, or null when the issue has none.
     @Test

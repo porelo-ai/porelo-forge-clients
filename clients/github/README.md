@@ -197,7 +197,12 @@ variables; the document holds only fixed text and, in a batch, each part's index
   `projectItems` reads 100 items a page, or as many as its caller gives up to 100, with whether GitHub archived each,
   their issues and their single-select, text and number values, an item that is a draft or a pull request without an
   issue, and on every page the project's whole item count, `totalCount`. A page GitHub ends for the resources it used
-  fails with `resourceLimited()` set on its `GitHubException`, so a caller can read the board on in smaller pages. Each
+  fails with `resourceLimited()` set on its `GitHubException`, so a caller can read the board on in smaller pages. Given
+  a filter, `projectItems` reads only the items GitHub's `items(query:)` selects, such as `repo:<owner>/<name>` or
+  `updated:>=<YYYY-MM-DD>`, each filter with its own cursors and `totalCount` counting only what it selects. The
+  repository filter ignores case, and the time filter works by day. GitHub refuses no filter: one it does not understand,
+  or one naming an unknown repository, answers no items and no error, so a caller that cannot tell an empty part from a
+  mistyped one checks its filter itself. Each
   value `projectItems`, `issueBoard` and `itemValues` read carries when it was last set, `updatedAt`, or null where
   GitHub gives none; as recorded, GitHub gives it on every value. Each
   issue `projectItems` and `issueBoard` read carries its issue type's name, `issueType`, or null when it has none; as

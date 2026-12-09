@@ -93,6 +93,47 @@ public interface GitHubProjects {
             ItemLimits limits);
 
     /**
+     * Reads a page of those of an organization project's items that GitHub's filter selects, as
+     * {@link #projectItems(String, String, int, String, int)} does; the total counts only the
+     * selected items, and each filter has its own cursors.
+     *
+     * @param after the cursor of the page to read, null for the first
+     * @param first how many items the page holds, 1 to {@value GitHubGraphQl#MAX_ITEMS}
+     * @param query GitHub's item filter, passed unchanged, such as {@code repo:<owner>/<name>} or
+     *     {@code updated:>=<YYYY-MM-DD>}; null for every item. GitHub refuses no filter: one it
+     *     does not understand, or one naming an unknown repository, answers no items and no error
+     */
+    ProjectItems projectItems(
+            String token,
+            String org,
+            int projectNumber,
+            @Nullable String after,
+            int first,
+            @Nullable String query);
+
+    /**
+     * Reads a page of those of an organization project's items that GitHub's filter selects, with
+     * each issue's and item's nested lists at the sizes given, as {@link #projectItems(String,
+     * String, int, String, int, ItemLimits)} and {@link #projectItems(String, String, int, String,
+     * int, String)} do.
+     *
+     * @param after the cursor of the page to read, null for the first
+     * @param first how many items the page holds, 1 to {@value GitHubGraphQl#MAX_ITEMS}
+     * @param limits how many of each nested list the page takes
+     * @param query GitHub's item filter, passed unchanged, such as {@code repo:<owner>/<name>} or
+     *     {@code updated:>=<YYYY-MM-DD>}; null for every item. GitHub refuses no filter: one it
+     *     does not understand, or one naming an unknown repository, answers no items and no error
+     */
+    ProjectItems projectItems(
+            String token,
+            String org,
+            int projectNumber,
+            @Nullable String after,
+            int first,
+            ItemLimits limits,
+            @Nullable String query);
+
+    /**
      * Reads issues by their node ids, each with its item and field values in the given project. An
      * id GitHub does not know, or one of no issue, reads as null in its place.
      *
