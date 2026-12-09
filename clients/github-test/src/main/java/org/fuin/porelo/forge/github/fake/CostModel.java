@@ -19,12 +19,19 @@ public record CostModel(
         Duration otherLatency,
         long bytesPerSecond,
         double waitFactor) {
-    /** Requires a bandwidth and a factor of 0 or more. */
+    /**
+     * Requires a bandwidth, latencies of 0 or more, so no answer ends before it starts, and a
+     * finite factor of 0 or more, so the fake never waits forever; NaN is refused, since every
+     * comparison lets it pass.
+     */
     public CostModel {
         latencies = Map.copyOf(latencies);
         Objects.requireNonNull(otherLatency, "otherLatency");
         if (bytesPerSecond <= 0) throw new IllegalArgumentException("Expected a bandwidth");
-        if (waitFactor < 0) throw new IllegalArgumentException("Expected a factor of 0 or more");
+        if (!Double.isFinite(waitFactor) || waitFactor < 0)
+            throw new IllegalArgumentException("Expected a finite factor of 0 or more");
+        if (otherLatency.isNegative() || latencies.values().stream().anyMatch(Duration::isNegative))
+            throw new IllegalArgumentException("Expected latencies of 0 or more");
     }
 
     /**

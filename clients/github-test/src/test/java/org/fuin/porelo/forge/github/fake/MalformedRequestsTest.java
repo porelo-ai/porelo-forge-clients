@@ -121,19 +121,69 @@ class MalformedRequestsTest {
     @Test
     void anEntityTagIsStrongStableAndTakenInEveryForm() throws Exception {
         String path = "/repos/fake-org/one/issues?state=all";
-        var first = Raw.get(github, path, "127.0.0.1", Map.of());
-        var other = Raw.get(github, path, "localhost:1234", Map.of());
+        String host = "127.0.0.1:" + github.base().getPort();
+        var first = Raw.get(github, path, host, Map.of());
+        var other = Raw.get(github, path, "localhost:" + github.base().getPort(), Map.of());
         String tag = first.headers().get("etag");
 
         assertThat(tag).as("a strong tag, as GitHub's").matches("\"[0-9a-f]{64}\"");
         assertThat(other.headers().get("etag")).as("the same under another host").isEqualTo(tag);
         for (String sent : List.of(tag, "W/" + tag, "\"other\", " + tag, "*"))
-            assertThat(Raw.get(github, path, "127.0.0.1", Map.of("If-None-Match", sent)).status())
+            assertThat(Raw.get(github, path, host, Map.of("If-None-Match", sent)).status())
                     .as(sent)
                     .isEqualTo(304);
-        assertThat(
-                        Raw.get(github, path, "127.0.0.1", Map.of("If-None-Match", "\"other\""))
-                                .status())
+        assertThat(Raw.get(github, path, host, Map.of("If-None-Match", "\"other\"")).status())
                 .isEqualTo(200);
+    }
+
+    // Prevents a document of deeply nested lists, in a variable's type or an argument's literal,
+    // from overflowing the fake's stack and closing the connection unanswered.
+    @Test
+    void deeplyNestedListsAreRefusedAsADocumentGitHubCannotRead() throws Exception {
+        int depth = 100_000;
+        String type =
+                "query IssueBoardByNumber($deep: "
+                        + "[".repeat(depth)
+                        + "Int"
+                        + "]".repeat(depth)
+                        + ") { rateLimit { cost } }";
+        String literal =
+                "query IssueBoardByNumber { r0: repository(owner: "
+                        + "[".repeat(depth)
+                        + "]".repeat(depth)
+                        + ", name: \"one\") { i0: issue(number: 1) { id } } }";
+
+        for (String document : List.of(type, literal)) {
+            var answer = Raw.graphQl(github, document, Raw.JSON.createObjectNode());
+            assertThat(answer.path("errors").path(0).path("message").asText())
+                    .as("the error of a document GraphQL cannot read")
+                    .contains("too deep");
+            assertThat(answer.has("data")).isFalse();
+        }
+        assertThat(github.served()).extracting(Served::status).containsExactly(200, 200);
+    }
+
+    // Prevents a route failing with an error rather than an exception, such as a stack overflow,
+    // from closing the connection unanswered and missing in the record.
+    @Test
+    void aRouteFailingWithAnErrorIsAnswered500AndRecorded() throws Exception {
+        Route failing =
+                new Route() {
+                    @Override
+                    public @Nullable String kind(Request request) {
+                        return "GET failing";
+                    }
+
+                    @Override
+                    public Reply answer(Request request, Board board) {
+                        throw new StackOverflowError("echo marker");
+                    }
+                };
+        try (var own = FakeGitHub.start(board, CostModel.measured(), List.of(failing))) {
+            var answer = Raw.send(own, "GET", "anything", "");
+
+            assertThat(answer.statusCode()).isEqualTo(500);
+            assertThat(own.served()).extracting(Served::status).containsExactly(500);
+        }
     }
 }

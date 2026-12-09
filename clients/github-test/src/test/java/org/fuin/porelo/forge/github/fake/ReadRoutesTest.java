@@ -322,9 +322,10 @@ class ReadRoutesTest {
         assertThat(fields.cost().cost()).isEqualTo(1);
     }
 
-    // Prevents a cost that does not grow with the answer, which would hide what a big read costs.
+    // Prevents a cost that does not grow with the page and nested lists asked, which would hide
+    // what a big read costs.
     @Test
-    void theCostGrowsWithTheNodesAnswered() {
+    void theCostGrowsWithWhatIsAsked() {
         var small =
                 graphQl.projectItems(
                         TOKEN, ORG, PROJECT, null, 1, new ItemLimits(1, 1, 1, 1), null);

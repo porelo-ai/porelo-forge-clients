@@ -101,6 +101,8 @@ final class RestShapes {
         ObjectNode summary = node.putObject("sub_issues_summary");
         summary.put("total", subs.size());
         summary.put("completed", completed);
+        // Every recording answers 0 here; none shows how GitHub rounds a share in between, so the
+        // whole percent is cut, as integer division does.
         summary.put("percent_completed", subs.isEmpty() ? 0 : completed * 100 / subs.size());
         Board.Issue parent = view.issue(issue.parentId);
         if (parent != null) node.put("parent_issue_url", issueUrl(api, parent));

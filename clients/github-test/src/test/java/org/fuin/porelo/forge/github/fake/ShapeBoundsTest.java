@@ -18,7 +18,10 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 /** The upper bounds of a shape, so a shape file cannot exhaust memory or overflow a count. */
 class ShapeBoundsTest {
-    /** The largest shape the bounds allow. */
+    /**
+     * The largest counts the bounds allow, with bodies and comments small enough that the board's
+     * estimated size stays within its bound.
+     */
     private static BoardShape largest() {
         return new BoardShape(
                 1_000,
@@ -31,8 +34,8 @@ class ShapeBoundsTest {
                 0.5,
                 200,
                 100,
-                100,
-                Map.of(50, 1_000, 90, 10_000, 99, BoardShape.MOST_BODY_BYTES),
+                0,
+                Map.of(50, 100, 90, 200, 99, 300),
                 BoardShape.MOST_TITLE_BYTES,
                 100,
                 100);
@@ -106,7 +109,11 @@ class ShapeBoundsTest {
                 past("an infinite mean of comments", 10, Double.POSITIVE_INFINITY),
                 past("a title's size", 12, BoardShape.MOST_TITLE_BYTES + 1),
                 past("a body's size", 11, Map.of(50, 1, 90, 2, 99, BoardShape.MOST_BODY_BYTES + 1)),
-                past("a negative body size", 11, Map.of(50, -1)));
+                past("a negative body size", 11, Map.of(50, -1)),
+                past("a body percentile not read", 11, Map.of(50, 100, 75, 200)),
+                past("stories", 5, BoardShape.MOST_STORIES + 1),
+                past("bodies of more than 2 GB", 11, Map.of(50, 10_000, 90, 10_000, 99, 10_000)),
+                past("comments of more than 2 GB", 10, 20.0));
     }
 
     // Prevents a shape from asking for more than memory holds, or for counts whose sums
@@ -117,10 +124,30 @@ class ShapeBoundsTest {
         assertThatIllegalArgumentException().isThrownBy(() -> with(change));
     }
 
-    // Prevents the bounds from refusing the largest shape they name.
+    // Prevents the bounds from refusing the largest shape they name, or the shapes tests use.
     @Test
     void theLargestShapeIsTaken() {
         assertThatNoException().isThrownBy(ShapeBoundsTest::largest);
+        assertThatNoException().isThrownBy(BoardShape::real);
+        assertThatNoException().isThrownBy(BoardShape::large);
+        assertThatNoException()
+                .as("the largest body at every percentile, on a board of real size")
+                .isThrownBy(
+                        () ->
+                                with(
+                                        parts -> {
+                                            parts[1] = 3_500;
+                                            parts[3] = 0;
+                                            parts[11] =
+                                                    Map.of(
+                                                            50,
+                                                            BoardShape.MOST_BODY_BYTES,
+                                                            90,
+                                                            BoardShape.MOST_BODY_BYTES,
+                                                            99,
+                                                            BoardShape.MOST_BODY_BYTES);
+                                            return parts;
+                                        }));
     }
 
     // Prevents a shape file of any size from being read whole into memory before it is judged.

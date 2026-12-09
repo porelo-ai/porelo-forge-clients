@@ -8,11 +8,14 @@ import java.net.http.HttpClient;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
 import org.fuin.porelo.forge.github.GitHubClient;
 import org.fuin.porelo.forge.github.GitHubException;
 import org.fuin.porelo.forge.github.GitHubGraphQl;
 import org.fuin.porelo.forge.github.Strictness;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /** The fake's primary rate limit: one budget per resource, spent, run out and reset. */
 class RateBudgetTest {
@@ -118,6 +121,122 @@ class RateBudgetTest {
             assertThat(header(second, "x-ratelimit-used")).isEqualTo("2");
             assertThat(Instant.parse(limit.path("resetAt").asText()).getEpochSecond())
                     .isEqualTo(Long.parseLong(header(second, "x-ratelimit-reset")));
+        }
+    }
+
+    // Prevents a planned fault from spending the budget: GitHub refuses such a request, or fails
+    // on it, without counting it, so a program retrying it would run out early.
+    @ParameterizedTest
+    @EnumSource(
+            value = Fault.class,
+            names = {
+                "RATE_LIMIT",
+                "SECONDARY_RATE_LIMIT",
+                "GRAPHQL_RATE_LIMIT",
+                "BAD_GATEWAY",
+                "RESOURCE_LIMITS"
+            })
+    void aFaultSpendsNothing(Fault fault) throws Exception {
+        try (var github = FakeGitHub.start(HandBuiltBoard.make(), CostModel.measured())) {
+            github.rateLimit(100);
+            boolean graphQl = fault == Fault.GRAPHQL_RATE_LIMIT || fault == Fault.RESOURCE_LIMITS;
+            github.faults().next(1, "", fault);
+
+            send(github, graphQl);
+            HttpResponse<String> after = send(github, graphQl);
+
+            assertThat(header(after, "x-ratelimit-remaining"))
+                    .as("only the request after the fault spent")
+                    .isEqualTo("99");
+        }
+    }
+
+    private static HttpResponse<String> send(FakeGitHub github, boolean graphQl) throws Exception {
+        return graphQl
+                ? Raw.send(github, "POST", "graphql", fieldsQuery())
+                : Raw.send(github, "GET", "/repos/fake-org/one/labels", "");
+    }
+
+    // Prevents a request the fake cannot read from slipping past a spent budget: GitHub answers
+    // the rate limit before it reads the body.
+    @Test
+    void aMalformedOrTooLargeRequestAnswersTheRateLimitOnceSpent() throws Exception {
+        try (var github = FakeGitHub.start(HandBuiltBoard.make(), CostModel.measured())) {
+            github.rateLimit(1);
+            Raw.send(github, "POST", "graphql", fieldsQuery());
+            Raw.send(github, "GET", "/repos/fake-org/one/labels", "");
+            byte[] large = new byte[FakeGitHub.MOST_BODY + 1];
+            java.util.Arrays.fill(large, (byte) ' ');
+
+            HttpResponse<String> malformed = Raw.send(github, "POST", "graphql", "{\"query\": ");
+            HttpResponse<String> tooLarge =
+                    Raw.send(github, "PATCH", "/repos/fake-org/one/issues/1", large);
+
+            assertThat(malformed.statusCode()).isEqualTo(200);
+            assertThat(
+                            Raw.JSON
+                                    .readTree(malformed.body())
+                                    .path("errors")
+                                    .path(0)
+                                    .path("type")
+                                    .asText())
+                    .isEqualTo("RATE_LIMITED");
+            assertThat(tooLarge.statusCode()).isEqualTo(403);
+            assertThat(header(tooLarge, "x-ratelimit-remaining")).isEqualTo("0");
+        }
+    }
+
+    // Prevents the primary rate limit's words from differing from GitHub's, which
+    // primary-rate-limited.json records with a closing period, or its reset from going missing.
+    @Test
+    void thePrimaryRateLimitSaysWhatGitHubSays() throws Exception {
+        try (var github = FakeGitHub.start(HandBuiltBoard.make(), CostModel.measured())) {
+            github.rateLimit(1);
+            Raw.send(github, "GET", "/repos/fake-org/one/labels", "");
+
+            HttpResponse<String> limited =
+                    Raw.send(github, "GET", "/repos/fake-org/one/labels", "");
+
+            assertThat(limited.statusCode()).isEqualTo(403);
+            assertThat(Raw.JSON.readTree(limited.body()).path("message").asText())
+                    .isEqualTo("API rate limit exceeded.");
+            assertThat(header(limited, "x-ratelimit-reset")).isNotBlank();
+            assertThat(header(limited, "x-ratelimit-used")).isEqualTo("1");
+        }
+    }
+
+    // Prevents a request's headers from showing what requests answered while it waited spent:
+    // the headers must say what the body's rateLimit says, as GitHub's do.
+    @Test
+    void theHeadersSayWhatTheRequestsOwnSpendingLeft() throws Exception {
+        CostModel slow =
+                new CostModel(
+                                Map.of("GraphQL ProjectFields", Duration.ofMillis(1500)),
+                                Duration.ZERO,
+                                1_000_000_000L,
+                                0)
+                        .waiting(1);
+        try (var github = FakeGitHub.start(HandBuiltBoard.make(), slow)) {
+            github.rateLimit(100);
+            HttpClient http = http();
+            var waiting =
+                    http.sendAsync(
+                            java.net.http.HttpRequest.newBuilder(github.base().resolve("graphql"))
+                                    .POST(
+                                            java.net.http.HttpRequest.BodyPublishers.ofString(
+                                                    fieldsQuery()))
+                                    .build(),
+                            HttpResponse.BodyHandlers.ofString());
+            while (github.served().isEmpty()) Thread.onSpinWait();
+            Raw.send(github, "POST", "graphql", fieldsQuery().replace("ProjectFields", "Other"));
+
+            HttpResponse<String> first = waiting.get();
+            JsonNode limit = Raw.JSON.readTree(first.body()).path("data").path("rateLimit");
+
+            assertThat(limit.path("remaining").asInt()).isEqualTo(99);
+            assertThat(header(first, "x-ratelimit-remaining"))
+                    .as("the request's own spending, not the one answered while it waited")
+                    .isEqualTo("99");
         }
     }
 

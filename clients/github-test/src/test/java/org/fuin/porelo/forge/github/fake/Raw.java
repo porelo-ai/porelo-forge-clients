@@ -15,6 +15,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Requests the client never sends, for the tests of what the fake answers to them: malformed
@@ -66,26 +67,43 @@ final class Raw {
      */
     static Answer get(FakeGitHub github, String path, String host, Map<String, String> extra)
             throws IOException {
+        return exchange(github, "GET", path, host, extra, "");
+    }
+
+    /**
+     * A request over a plain socket with the {@code Host} given, or none when null, the extra
+     * headers after it and the body, as no client of the JDK sends it.
+     */
+    static Answer exchange(
+            FakeGitHub github,
+            String method,
+            String path,
+            @Nullable String host,
+            Map<String, String> extra,
+            String body)
+            throws IOException {
         URI base = github.base();
+        byte[] content = body.getBytes(StandardCharsets.UTF_8);
         try (Socket socket = new Socket(base.getHost(), base.getPort())) {
             StringBuilder request =
-                    new StringBuilder("GET ")
-                            .append(path)
-                            .append(" HTTP/1.1\r\nHost: ")
-                            .append(host)
-                            .append("\r\nAuthorization: Bearer synthetic-access-token\r\n");
+                    new StringBuilder(method).append(' ').append(path).append(" HTTP/1.1\r\n");
+            if (host != null) request.append("Host: ").append(host).append("\r\n");
+            request.append("Authorization: Bearer synthetic-access-token\r\n");
             extra.forEach(
                     (name, value) ->
                             request.append(name).append(": ").append(value).append("\r\n"));
+            request.append("Content-Length: ").append(content.length).append("\r\n");
             request.append("Connection: close\r\n\r\n");
             OutputStream out = socket.getOutputStream();
             out.write(request.toString().getBytes(StandardCharsets.UTF_8));
+            out.write(content);
             out.flush();
             InputStream in = socket.getInputStream();
             ByteArrayOutputStream all = new ByteArrayOutputStream();
             in.transferTo(all);
             String text = all.toString(StandardCharsets.UTF_8);
             int end = text.indexOf("\r\n\r\n");
+            if (end < 0) throw new IOException("The fake closed the connection unanswered");
             String[] lines = text.substring(0, end).split("\r\n");
             int status = Integer.parseInt(lines[0].split(" ")[1]);
             Map<String, String> headers = new LinkedHashMap<>();

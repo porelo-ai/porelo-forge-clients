@@ -17,7 +17,8 @@ try (var github = FakeGitHub.start(board, CostModel.measured())) {
 - `base()` is `http://127.0.0.1:<port>/`, a free port on the loopback address. The client accepts an `http` base.
 - **The record:** `served()` holds every answered request in order: its method, path, kind (such as
   `GraphQL ProjectItems` or `GET /repos/{owner}/{repo}/issues`), status, body bytes, the time charged and the fault
-  applied. `clearServed()` empties it between cases, and `charged()` sums the time.
+  applied. `clearServed()` empties it between cases, and `charged()` sums the time; a request still in flight
+  across a clear enters neither the new record nor its time.
 - **Time:** `CostModel` charges each answer a latency by its kind, plus its bytes at a bandwidth. `measured()` holds
   the times measured against github.com. The fake does not wait unless `waiting(factor)` asks it to, so a run over a
   board of real size takes seconds while its charged time says what GitHub would have taken.
@@ -26,8 +27,10 @@ try (var github = FakeGitHub.start(board, CostModel.measured())) {
   of the shape's generated ones. One must be a single-select field named `Status`, which places the items; every other
   field holds a value on about half the items, a single-select one of its own options.
 - **Shape bounds:** a `BoardShape` holds at most 1,000 repositories, 200,000 items, 1,000,000 issues off the board,
-  200 labels of a repository, 100 status options, 100 extra fields, means of at most 100, a mean title of 1,024 bytes
-  and bodies of 262,144; NaN and infinite shares and means are refused. `Shapes.read` refuses a file above 1 MB.
+  1,200,000 stories, 200 labels of a repository, 100 status options, 100 extra fields, means of at most 100, a mean
+  title of 1,024 bytes and bodies of 262,144 at the percentiles 50, 90 and 99 alone; the issues' estimated text, mean
+  body, title and comments, is at most 2,000,000,000 bytes; NaN and infinite shares and means are refused.
+  `Shapes.read` refuses a file above 1 MB.
 - **Elapsed time:** `charged()` sums every request; `elapsed()` is what a program would have waited, the longest
   chain. Each request starts, as charged, where the latest answer already sent when it arrived ended, and ends its
   charge later; `Served.start()` and `end()` hold both. Requests sent at once share a start and overlap, a request sent
@@ -36,25 +39,35 @@ try (var github = FakeGitHub.start(board, CostModel.measured())) {
   a later one of them may count as following, so `elapsed()` errs on the long side, never the short.
 - **Faults:** `faults().next(count, kindPrefix, fault)` answers the next requests of a kind with a primary or
   secondary rate limit, GraphQL's `RATE_LIMITED`, GraphQL's end of a query for its resources (`RESOURCE_LIMITS`), a
-  502 that has applied a write's first part, or a cut connection. The JDK's client sends a cut GET once more on its
+  502 that has applied a write's first part, or a cut connection; none of them spends the budget. The JDK's client sends a cut GET once more on its
   own, so its caller gets the answer to the second.
 - **The look:** the one-request look of a quiet poll is answered as `GraphQL Look`, charged its measured 550 ms.
+- **Documents:** a GraphQL document is read by its structure: its operation's name past comments and white space,
+  its variables' defaults where a variable is not sent, the look's fields and `rateLimit` under their aliases. A
+  read whose selection, list or object value or list type is nested deeper than 64 levels, or that gives one name to
+  two different fields, is refused with an error and no data.
 - **Gaps:** a request no route answers gets 501 naming it, and is recorded as `unknown`. A mutation's selection
   asking for a field the fake does not model is refused with a GraphQL error naming the field.
 - **Malformed requests:** a body above 10 MB gets 413 and one that is no JSON 400 `Problems parsing JSON`, both
   recorded as `malformed`. A mutation whose variable is missing or malformed is refused whole, with errors and no
-  data, before any part is applied, as GitHub checks a request first. A failure of the fake itself answers 500 and is
-  recorded.
+  data, before any part is applied, as GitHub checks a request first. A failure of the fake itself, an error such as a
+  stack overflow included, answers 500 and is recorded.
 - **Changes:** the board is changed under its lock through `board().change(...)`, as the fake's own writes change it.
 - **Rate limits:** one budget per resource, `core` for REST and `graphql` for GraphQL, GitHub's 5,000 an hour
-  unless `rateLimit(perHour)` sets another. A REST request spends 1, a 304 nothing; a GraphQL query spends its cost,
-  1 per 100 nodes and at least 1, which its `rateLimit { cost remaining resetAt }` answers; a mutation spends 1. Every
-  answer carries the `x-ratelimit-*` headers of its budget. A spent budget answers GitHub's primary rate limit, REST
-  403 with `x-ratelimit-remaining` 0 and GraphQL 200 with `RATE_LIMITED`, until the board's clock passes its reset,
-  one hour after the first request that spent from it.
+  unless `rateLimit(perHour)` sets another. A REST request spends 1, a 304 nothing; a GraphQL query spends its cost
+  as GitHub documents it, which its `rateLimit { cost remaining resetAt }` answers: the requests each connection
+  needs at its `first` or `last`, as if every page were full, nested connections multiplied and a `nodes(ids:)` list
+  by its ids, divided by 100, rounded, at least 1, matching every recorded cost; a mutation spends 1. Every answer
+  carries the `x-ratelimit-*` headers of its budget as its own spending left it. A spent budget answers GitHub's
+  primary rate limit, REST 403 `API rate limit exceeded.` with `x-ratelimit-remaining` 0 and its reset, and GraphQL
+  200 with `RATE_LIMITED`, a request the fake cannot read included, until the board's clock passes its reset, one
+  hour after the first request that spent from it.
 - **REST shapes:** an issue, user, label, type and comment are rendered once, for reads and writes alike, with every API
   URL under the base the request was sent to, `Location` included.
-- **Entity tags:** a REST read's 200 carries a strong `ETag`, as GitHub's do, the same under any `Host`; an
+- **Callers:** every request, to a GitHub route or the control endpoint, whose `Host` is not the loopback address or
+  `localhost` with the fake's port, or that carries an `Origin`, as a page in a browser does, is refused 403 and not
+  recorded.
+- **Entity tags:** a REST read's 200 carries a strong `ETag`, as GitHub's do, the same under either `Host`; an
   `If-None-Match` holding it, its weak form, a list naming it or `*` gets 304.
 - **Times:** every time the fake writes, in reads, writes and the control endpoint, is to the second, as GitHub
   writes it.
@@ -76,9 +89,9 @@ process or language. It generates a board with `BoardGenerator` and the system's
 ### The control endpoint
 
 Under `/_fake/`, which is never a GitHub path, the fake answers its caller. These requests are not recorded,
-charged or faulted. A malformed one answers 400 with a `message`, an unknown one 404. One whose `Host` is not the
-loopback address or `localhost` with the fake's port, or that carries an `Origin`, as a page in a browser does, is
-refused 403.
+charged or faulted. A malformed one answers 400 with a `message`, an unknown one 404, one whose body is above 64 KB
+413. One whose `Host` is not the loopback address or `localhost` with the fake's port, or that carries an `Origin`,
+as a page in a browser does, is refused 403.
 
 | Request | Does |
 |---|---|

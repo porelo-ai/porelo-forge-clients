@@ -2,6 +2,8 @@ package org.fuin.porelo.forge.github.fake;
 
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * The shape of a board as counts and size distributions only, never its content: what a generated
@@ -49,6 +51,9 @@ public record BoardShape(
     /** The most issues off the board a shape names. */
     static final int MOST_ISSUES_OFF_BOARD = 1_000_000;
 
+    /** The most stories a shape names: as many as issues it can name. */
+    static final int MOST_STORIES = MOST_ITEMS + MOST_ISSUES_OFF_BOARD;
+
     /** The most labels of a repository a shape names. */
     static final int MOST_LABELS_PER_REPOSITORY = 200;
 
@@ -67,15 +72,26 @@ public record BoardShape(
     /** The largest body in bytes at a percentile: GitHub's 65,536 characters, 4 bytes each. */
     static final int MOST_BODY_BYTES = 262_144;
 
+    /** The percentiles of the body's size a shape names, as the generator reads them. */
+    static final Set<Integer> BODY_PERCENTILES = Set.of(50, 90, 99);
+
+    /** The largest estimated text of a board in bytes: its issues' bodies, titles and comments. */
+    static final long MOST_TEXT_BYTES = 2_000_000_000L;
+
+    /** A generated comment's mean size in bytes: 20 to 420, as the generator draws it. */
+    static final int COMMENT_BYTES = 220;
+
     /**
      * Requires counts of 0 or more and shares between 0 and 1, and bounds every count and mean, so
      * a shape file cannot ask for a board beyond memory, nor for counts whose sums overflow: at
      * most {@value #MOST_REPOSITORIES} repositories, {@value #MOST_ITEMS} items, {@value
-     * #MOST_ISSUES_OFF_BOARD} issues off the board, {@value #MOST_LABELS_PER_REPOSITORY} labels of
-     * a repository, {@value #MOST_STATUS_OPTIONS} status options, {@value #MOST_EXTRA_FIELDS} extra
-     * fields, means of at most {@value #MOST_MEAN}, a title of {@value #MOST_TITLE_BYTES} bytes and
-     * bodies of {@value #MOST_BODY_BYTES}. NaN and infinite shares and means are refused, since
-     * every comparison lets NaN pass.
+     * #MOST_ISSUES_OFF_BOARD} issues off the board, {@value #MOST_STORIES} stories, {@value
+     * #MOST_LABELS_PER_REPOSITORY} labels of a repository, {@value #MOST_STATUS_OPTIONS} status
+     * options, {@value #MOST_EXTRA_FIELDS} extra fields, means of at most {@value #MOST_MEAN}, a
+     * title of {@value #MOST_TITLE_BYTES} bytes and bodies of {@value #MOST_BODY_BYTES} at the
+     * percentiles 50, 90 and 99 alone. Each bound alone still lets a product past memory, so the
+     * issues' estimated text is bounded at {@value #MOST_TEXT_BYTES} bytes too. NaN and infinite
+     * shares and means are refused, since every comparison lets NaN pass.
      */
     public BoardShape {
         bodyBytes = Map.copyOf(Objects.requireNonNull(bodyBytes, "bodyBytes"));
@@ -97,6 +113,7 @@ public record BoardShape(
         if (repositories > MOST_REPOSITORIES
                 || items > MOST_ITEMS
                 || issuesOffBoard > MOST_ISSUES_OFF_BOARD
+                || stories > MOST_STORIES
                 || labelsPerRepository > MOST_LABELS_PER_REPOSITORY
                 || statusOptions > MOST_STATUS_OPTIONS
                 || extraFields > MOST_EXTRA_FIELDS
@@ -109,6 +126,8 @@ public record BoardShape(
                             + " items, "
                             + MOST_ISSUES_OFF_BOARD
                             + " issues off the board, "
+                            + MOST_STORIES
+                            + " stories, "
                             + MOST_LABELS_PER_REPOSITORY
                             + " labels of a repository, "
                             + MOST_STATUS_OPTIONS
@@ -117,10 +136,49 @@ public record BoardShape(
                             + " extra fields and a title of "
                             + MOST_TITLE_BYTES
                             + " bytes");
-        for (Map.Entry<Integer, Integer> size : bodyBytes.entrySet())
+        for (Map.Entry<Integer, Integer> size : bodyBytes.entrySet()) {
+            if (!BODY_PERCENTILES.contains(size.getKey()))
+                throw new IllegalArgumentException(
+                        "Expected body sizes at the percentiles "
+                                + new TreeSet<>(BODY_PERCENTILES)
+                                + " alone");
             if (size.getValue() < 0 || size.getValue() > MOST_BODY_BYTES)
                 throw new IllegalArgumentException(
                         "Expected body sizes between 0 and " + MOST_BODY_BYTES + " bytes");
+        }
+        long text =
+                text(
+                        items - drafts + (long) issuesOffBoard,
+                        bodyBytes,
+                        titleBytes,
+                        commentsPerIssue);
+        if (text > MOST_TEXT_BYTES)
+            throw new IllegalArgumentException(
+                    "Expected a board of at most "
+                            + MOST_TEXT_BYTES
+                            + " bytes of text, not about "
+                            + text);
+    }
+
+    /**
+     * The estimated bytes of the issues' text: each issue's mean body, as the generator draws it
+     * from the percentiles, its title and its comments.
+     */
+    private static long text(
+            long issues, Map<Integer, Integer> bodyBytes, int titleBytes, double commentsPerIssue) {
+        double perIssue = meanBody(bodyBytes) + titleBytes + commentsPerIssue * COMMENT_BYTES;
+        return (long) Math.ceil(issues * perIssue);
+    }
+
+    /**
+     * The mean body of the generator's draw: linear between 0 and the 50th percentile, between it
+     * and the 90th, the 90th and the 99th, and from the 99th to twice it.
+     */
+    private static double meanBody(Map<Integer, Integer> bodyBytes) {
+        double p50 = bodyBytes.getOrDefault(50, 1000);
+        double p90 = Math.max(p50, bodyBytes.getOrDefault(90, (int) p50));
+        double p99 = Math.max(p90, bodyBytes.getOrDefault(99, (int) p90));
+        return 0.5 * p50 / 2 + 0.4 * (p50 + p90) / 2 + 0.09 * (p90 + p99) / 2 + 0.01 * 1.5 * p99;
     }
 
     private static boolean share(double share) {

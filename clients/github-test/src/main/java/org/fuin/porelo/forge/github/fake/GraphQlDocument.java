@@ -14,14 +14,17 @@ import org.jspecify.annotations.Nullable;
 /**
  * A GraphQL query document read by its structure, so a read answered from it does not depend on the
  * document's whitespace, commas, comments, argument order or alias names: the first operation's
- * selection, each field with its alias, name, arguments by name and own selection. Fragments are
- * read past; a fragment spread is kept by its name.
+ * name, its variables' defaults and its selection, each field with its alias, name, arguments by
+ * name and own selection; and the fragments by name. A fragment spread is kept by its name.
  */
 final class GraphQlDocument {
     private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
 
-    /** The deepest selection read; a deeper one is refused rather than followed. */
-    private static final int MOST_DEPTH = 64;
+    /**
+     * The deepest selection, list or object literal and list type read; a deeper one is refused
+     * rather than followed, so no document overflows the reader's stack.
+     */
+    static final int MOST_DEPTH = 64;
 
     /** A document GraphQL could not read. */
     static final class Unreadable extends RuntimeException {
@@ -46,11 +49,37 @@ final class GraphQlDocument {
      */
     record Field(String alias, String name, Map<String, Value> arguments, List<Field> selection) {}
 
+    /**
+     * A document read: its first operation's name, null when it has none, the defaults of its
+     * variables, its selection, and the selection of each fragment by the fragment's name.
+     */
+    record Parsed(
+            @Nullable String name,
+            Map<String, JsonNode> defaults,
+            List<Field> selection,
+            Map<String, List<Field>> fragments) {
+        /** The variables sent, with each variable not sent taking its default. */
+        JsonNode variables(@Nullable JsonNode sent) {
+            if (defaults.isEmpty()) return sent == null ? MissingNode.getInstance() : sent;
+            if (sent != null && !sent.isObject() && !sent.isMissingNode() && !sent.isNull())
+                return sent;
+            ObjectNode all = JSON.objectNode();
+            defaults.forEach(all::set);
+            if (sent != null && sent.isObject()) all.setAll((ObjectNode) sent);
+            return all;
+        }
+    }
+
     private GraphQlDocument() {}
 
     /** The selection of the document's first operation. */
     static List<Field> operation(String document) {
-        return new Reader(document).operation();
+        return read(document).selection();
+    }
+
+    /** The document read whole. */
+    static Parsed read(String document) {
+        return new Reader(document).document();
     }
 
     /** Reads the little of GraphQL's grammar a query holds. */
@@ -62,8 +91,11 @@ final class GraphQlDocument {
             this.text = text;
         }
 
-        List<Field> operation() {
+        Parsed document() {
             List<Field> first = null;
+            String firstName = null;
+            Map<String, JsonNode> firstDefaults = Map.of();
+            Map<String, List<Field>> fragments = new LinkedHashMap<>();
             skip();
             while (at < text.length()) {
                 if (peek() == '{') {
@@ -73,18 +105,24 @@ final class GraphQlDocument {
                     String keyword = name();
                     switch (keyword) {
                         case "query", "mutation", "subscription" -> {
-                            if (Character.isLetter(peek()) || peek() == '_') name();
-                            if (peek() == '(') definitions();
+                            String name = null;
+                            if (Character.isLetter(peek()) || peek() == '_') name = name();
+                            Map<String, JsonNode> defaults =
+                                    peek() == '(' ? definitions() : Map.of();
                             directives();
                             List<Field> selection = selection(1);
-                            if (first == null) first = selection;
+                            if (first == null) {
+                                first = selection;
+                                firstName = name;
+                                firstDefaults = defaults;
+                            }
                         }
                         case "fragment" -> {
-                            name();
+                            String name = name();
                             if (!name().equals("on")) throw unreadable("Expected on");
                             name();
                             directives();
-                            selection(1);
+                            fragments.put(name, selection(1));
                         }
                         default -> throw unreadable("Unexpected " + keyword);
                     }
@@ -92,30 +130,36 @@ final class GraphQlDocument {
                 skip();
             }
             if (first == null) throw unreadable("The document holds no operation");
-            return first;
+            return new Parsed(firstName, firstDefaults, first, fragments);
         }
 
-        private void definitions() {
+        private Map<String, JsonNode> definitions() {
             expect('(');
+            Map<String, JsonNode> defaults = new LinkedHashMap<>();
             while (peek() != ')') {
                 expect('$');
-                name();
+                String name = name();
                 expect(':');
-                type();
+                type(1);
                 if (peek() == '=') {
                     at++;
                     skip();
-                    value();
+                    Value value = value();
+                    if (value.variable() != null)
+                        throw unreadable("A default names the variable $" + value.variable());
+                    defaults.put(name, value.literal());
                 }
                 directives();
             }
             expect(')');
+            return defaults;
         }
 
-        private void type() {
+        private void type(int depth) {
             if (peek() == '[') {
+                if (depth > MOST_DEPTH) throw unreadable("A list type is nested too deep");
                 expect('[');
-                type();
+                type(depth + 1);
                 expect(']');
             } else {
                 name();
@@ -188,16 +232,18 @@ final class GraphQlDocument {
                 expect('$');
                 return new Value(name(), MissingNode.getInstance());
             }
-            return new Value(null, literal());
+            return new Value(null, literal(1));
         }
 
-        private JsonNode literal() {
+        private JsonNode literal(int depth) {
             char c = peek();
             if (c == '"') return JSON.textNode(string());
+            if ((c == '[' || c == '{') && depth > MOST_DEPTH)
+                throw unreadable("A list or object value is nested too deep");
             if (c == '[') {
                 expect('[');
                 ArrayNode list = JSON.arrayNode();
-                while (peek() != ']') list.add(literal());
+                while (peek() != ']') list.add(literal(depth + 1));
                 expect(']');
                 return list;
             }
@@ -207,7 +253,7 @@ final class GraphQlDocument {
                 while (peek() != '}') {
                     String name = name();
                     expect(':');
-                    object.set(name, literal());
+                    object.set(name, literal(depth + 1));
                 }
                 expect('}');
                 return object;

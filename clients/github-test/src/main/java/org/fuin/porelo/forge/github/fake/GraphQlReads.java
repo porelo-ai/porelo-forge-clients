@@ -3,7 +3,6 @@ package org.fuin.porelo.forge.github.fake;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
-import com.fasterxml.jackson.databind.node.MissingNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -12,14 +11,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.BiConsumer;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 /**
  * The GraphQL queries of the board, each by its operation name, answered in the shape GitHub's
- * recorded answer to the same document has. A route counts the nodes it answers and, where the
- * document asks for it, answers a cost of one point per hundred of them, at least one.
+ * recorded answer to the same document has. Each read spends its cost as {@link GraphQlCost}
+ * reckons it from the document and, where the document selects {@code rateLimit}, answers it.
  */
 final class GraphQlReads {
     private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
@@ -27,10 +24,6 @@ final class GraphQlReads {
     private static final int LIST_PAGE = 100;
     private static final int MOST_ASSIGNEES = 10;
     private static final int STAMP_RELATIONS = 100;
-
-    /** A repository's alias in a look, with the variables of its owner and name. */
-    private static final Pattern LOOK_REPOSITORY =
-            Pattern.compile("(r\\d+): repository\\(owner: \\$(o\\d+), name: \\$(n\\d+)\\)");
 
     List<Route> routes() {
         return List.of(
@@ -204,15 +197,15 @@ final class GraphQlReads {
      */
     private void issueBoardByNumber(Answer answer) {
         Limits limits = Limits.of(answer);
-        List<GraphQlDocument.Field> top = GraphQlDocument.operation(answer.document);
+        List<GraphQlDocument.Field> top = answer.parsed().selection();
         for (GraphQlDocument.Field field : top) {
             if (field.name().equals("rateLimit")) continue;
-            if (!field.name().equals("repository")) throw cannotRead(field);
+            if (!field.name().equals("repository")) throw cannotRead(field, "IssueBoardByNumber");
             for (GraphQlDocument.Field inner : field.selection())
                 if (!inner.name().equals("issue") || !inner.arguments().containsKey("number"))
-                    throw cannotRead(inner);
+                    throw cannotRead(inner, "IssueBoardByNumber");
             if (!field.arguments().containsKey("owner") || !field.arguments().containsKey("name"))
-                throw cannotRead(field);
+                throw cannotRead(field, "IssueBoardByNumber");
         }
         for (GraphQlDocument.Field field : top) {
             if (field.name().equals("rateLimit")) continue;
@@ -250,17 +243,19 @@ final class GraphQlReads {
     /** An argument's value, checked present before, taken from the variables where it names one. */
     private static JsonNode argument(GraphQlDocument.Field field, String name, Answer answer) {
         GraphQlDocument.Value value = field.arguments().get(name);
-        if (value == null) throw cannotRead(field);
+        if (value == null) throw cannotRead(field, "this document");
         return value.resolve(answer.variables);
     }
 
-    private static GraphQlDocument.Unreadable cannotRead(GraphQlDocument.Field field) {
+    private static GraphQlDocument.Unreadable cannotRead(
+            GraphQlDocument.Field field, String operation) {
         return new GraphQlDocument.Unreadable(
                 "The fake GitHub cannot read the alias '"
                         + field.alias()
                         + "' of the field '"
                         + field.name()
-                        + "' in IssueBoardByNumber");
+                        + "' in "
+                        + operation);
     }
 
     private <T> void issueList(
@@ -343,67 +338,93 @@ final class GraphQlReads {
     // The look
 
     /**
-     * A poll's look: the project's last change and item count, each repository's open issues, on
-     * the board or off it, with the newest by {@code updatedAt}, and each issue's change and state.
+     * A poll's look, read by the document's structure: the project's last change and item count
+     * under {@code node(id:)}, each {@code repository(owner:, name:)} under its alias with its open
+     * issues, on the board or off it, and the newest by {@code updatedAt}, and each issue of {@code
+     * nodes(ids:)} with its change and state. A field of another kind refuses the whole document,
+     * as GitHub refuses a document it cannot run.
      */
     private void look(Answer answer) {
+        List<GraphQlDocument.Field> top = answer.parsed().selection();
+        for (GraphQlDocument.Field field : top) {
+            boolean known =
+                    switch (field.name()) {
+                        case "rateLimit" -> true;
+                        case "node" -> field.arguments().containsKey("id");
+                        case "nodes" -> field.arguments().containsKey("ids");
+                        case "repository" ->
+                                field.arguments().containsKey("owner")
+                                        && field.arguments().containsKey("name");
+                        default -> false;
+                    };
+            if (!known) throw cannotRead(field, "Look");
+        }
+        for (GraphQlDocument.Field field : top) {
+            switch (field.name()) {
+                case "node" -> lookProject(answer, field);
+                case "repository" -> lookRepository(answer, field);
+                case "nodes" -> lookIssues(answer, field);
+                default -> {
+                    // rateLimit is answered with the cost.
+                }
+            }
+        }
+    }
+
+    private static void lookProject(Answer answer, GraphQlDocument.Field field) {
         Board board = answer.view.board;
-        String projectId = answer.optional("project");
+        JsonNode id = argument(field, "id", answer);
+        String projectId = id.isTextual() ? id.asText() : null;
         if (board.projectId.equals(projectId)) {
-            ObjectNode project = answer.data.putObject("node");
+            ObjectNode project = answer.data.putObject(field.alias());
             project.put("updatedAt", BoardView.time(board.projectUpdatedAt));
             // As many as a page of items counts in its total.
             project.putObject("items").put("totalCount", selection(answer.view, null).size());
-            answer.nodes++;
         } else if (answer.view.issue(projectId) != null || answer.view.item(projectId) != null) {
-            answer.data.putObject("node");
+            answer.data.putObject(field.alias());
         } else {
-            answer.data.putNull("node");
+            answer.data.putNull(field.alias());
             answer.notFound(
                     "Could not resolve to a node with the global id of '" + projectId + "'.",
-                    "node");
+                    field.alias());
         }
-        Matcher alias = LOOK_REPOSITORY.matcher(answer.document);
-        while (alias.find()) {
-            String owner = answer.variables.path(alias.group(2)).asText();
-            String name = answer.variables.path(alias.group(3)).asText();
-            Board.Repo repo = board.repo(owner, name);
-            if (repo == null) {
-                answer.data.putNull(alias.group(1));
-                answer.notFound(
-                        "Could not resolve to a Repository with the name '"
-                                + owner
-                                + "/"
-                                + name
-                                + "'.",
-                        alias.group(1));
-                continue;
-            }
-            int open = 0;
-            Board.Issue newest = null;
-            for (Board.Issue issue : board.issues.values()) {
-                if (issue.repo != repo || !issue.open) continue;
-                open++;
-                if (newest == null || issue.updatedAt.isAfter(newest.updatedAt)) newest = issue;
-            }
-            ObjectNode repository = answer.data.putObject(alias.group(1));
-            repository.putObject("issues").put("totalCount", open);
-            ArrayNode nodes = repository.putObject("newest").putArray("nodes");
-            if (newest != null)
-                nodes.addObject().put("updatedAt", BoardView.time(newest.updatedAt));
-            answer.nodes++;
+    }
+
+    private static void lookRepository(Answer answer, GraphQlDocument.Field field) {
+        Board board = answer.view.board;
+        String owner = argument(field, "owner", answer).asText();
+        String name = argument(field, "name", answer).asText();
+        Board.Repo repo = board.repo(owner, name);
+        if (repo == null) {
+            answer.data.putNull(field.alias());
+            answer.notFound(
+                    "Could not resolve to a Repository with the name '" + owner + "/" + name + "'.",
+                    field.alias());
+            return;
         }
-        if (!answer.document.contains("nodes(ids: $issues)")) return;
-        ArrayNode nodes = answer.data.putArray("nodes");
+        int open = 0;
+        Board.Issue newest = null;
+        for (Board.Issue issue : board.issues.values()) {
+            if (issue.repo != repo || !issue.open) continue;
+            open++;
+            if (newest == null || issue.updatedAt.isAfter(newest.updatedAt)) newest = issue;
+        }
+        ObjectNode repository = answer.data.putObject(field.alias());
+        repository.putObject("issues").put("totalCount", open);
+        ArrayNode nodes = repository.putObject("newest").putArray("nodes");
+        if (newest != null) nodes.addObject().put("updatedAt", BoardView.time(newest.updatedAt));
+    }
+
+    private static void lookIssues(Answer answer, GraphQlDocument.Field field) {
+        ArrayNode nodes = answer.data.putArray(field.alias());
         int index = 0;
-        for (JsonNode id : answer.variables.path("issues")) {
+        for (JsonNode id : argument(field, "ids", answer)) {
             Board.Issue issue = answer.view.issue(id.asText());
             if (issue != null) {
                 ObjectNode node = nodes.addObject();
                 node.put("id", issue.id);
                 node.put("updatedAt", BoardView.time(issue.updatedAt));
                 node.put("state", issue.open ? "OPEN" : "CLOSED");
-                answer.nodes++;
             } else if (answer.view.item(id.asText()) != null) {
                 // A fragment that does not apply answers an empty node.
                 nodes.addObject();
@@ -411,7 +432,7 @@ final class GraphQlReads {
                 nodes.addNull();
                 answer.notFound(
                         "Could not resolve to a node with the global id of '" + id.asText() + "'",
-                        "nodes",
+                        field.alias(),
                         index);
             }
             index++;
@@ -504,7 +525,6 @@ final class GraphQlReads {
         ArrayNode nodes = items.putArray("nodes");
         for (int index = start; index < end; index++) {
             write.accept(nodes.addObject(), selection.get(index));
-            answer.nodes++;
         }
         ObjectNode page = items.putObject("pageInfo");
         page.put("hasNextPage", end < selection.size());
@@ -534,7 +554,6 @@ final class GraphQlReads {
     /** An issue with its item in the board's project, as an issue read by id or number has it. */
     private static void boardIssue(
             ObjectNode node, Board.Issue issue, Limits limits, Answer answer) {
-        answer.nodes++;
         node.put("__typename", "Issue");
         issue(node, issue, limits, answer);
         ObjectNode projectItems = node.putObject("projectItems");
@@ -546,7 +565,6 @@ final class GraphQlReads {
             onBoard.put("isArchived", item.archived);
             onBoard.putObject("project").put("id", answer.view.board.projectId);
             values(onBoard.putObject("fieldValues"), item, limits.fieldValues, null, true, answer);
-            answer.nodes++;
         }
         ObjectNode page = projectItems.putObject("pageInfo");
         page.put("hasNextPage", false);
@@ -575,7 +593,6 @@ final class GraphQlReads {
         for (String login :
                 issue.assignees.subList(0, Math.min(MOST_ASSIGNEES, issue.assignees.size()))) {
             logins.addObject().put("login", login);
-            answer.nodes++;
         }
         node.putObject("repository").put("nameWithOwner", issue.repo.fullName());
         if (issue.issueType == null) node.putNull("issueType");
@@ -701,7 +718,6 @@ final class GraphQlReads {
             node.put("body", comment.body());
             node.put("createdAt", BoardView.time(comment.createdAt()));
             node.putObject("author").put("login", comment.author());
-            answer.nodes++;
         }
         ObjectNode page = connection.putObject("pageInfo");
         page.put("hasPreviousPage", start > 0);
@@ -729,7 +745,6 @@ final class GraphQlReads {
         ArrayNode nodes = connection.putArray("nodes");
         for (int index = start; index < end; index++) {
             write.accept(nodes.addObject(), all.get(index));
-            answer.nodes++;
         }
         ObjectNode page = connection.putObject("pageInfo");
         page.put("hasNextPage", end < all.size());
@@ -739,13 +754,16 @@ final class GraphQlReads {
 
     /**
      * The answer, its cost spent from the GraphQL budget whether the document asks for it or not,
-     * as GitHub spends it; a document that asks reads what is left, as the headers say it.
+     * as GitHub spends it; a document that selects {@code rateLimit} reads what is left under the
+     * field's alias, as the headers say it.
      */
     private static Reply finish(Answer answer, Board board) {
-        int cost = Math.max(1, (answer.nodes + 99) / 100);
+        GraphQlDocument.Parsed parsed = answer.parsed();
+        int cost = GraphQlCost.of(parsed, answer.variables);
         RateBudget.Snapshot left = board.budget().spend(true, cost);
-        if (answer.document.contains("rateLimit")) {
-            ObjectNode limit = answer.data.putObject("rateLimit");
+        for (GraphQlDocument.Field field : parsed.selection()) {
+            if (!field.name().equals("rateLimit")) continue;
+            ObjectNode limit = answer.data.putObject(field.alias());
             limit.put("cost", cost);
             limit.put("remaining", left.remaining());
             limit.put("resetAt", BoardView.time(left.reset()));
@@ -820,24 +838,29 @@ final class GraphQlReads {
     private static final class Answer {
         final BoardView view;
         final JsonNode variables;
-        final String document;
+        private final GraphQlDocument.@Nullable Parsed parsed;
         final ObjectNode data = JSON.objectNode();
         final ArrayNode errors = JSON.arrayNode();
-        int nodes;
 
+        /** A read of the request's document, which refuses a document GraphQL cannot read. */
         Answer(BoardView view, Request request) {
             this.view = view;
-            JsonNode sent = request.variables();
-            this.variables = sent == null ? MissingNode.getInstance() : sent;
             String text = request.document();
-            this.document = text == null ? "" : text;
+            this.parsed = GraphQlDocument.read(text == null ? "" : text);
+            this.variables = parsed.variables(request.variables());
         }
 
         /** What a write's payload renders, with the write's variables. */
         Answer(BoardView view, JsonNode variables) {
             this.view = view;
             this.variables = variables;
-            this.document = "";
+            this.parsed = null;
+        }
+
+        GraphQlDocument.Parsed parsed() {
+            if (parsed == null)
+                throw new IllegalStateException("A write's payload has no document");
+            return parsed;
         }
 
         @Nullable String optional(String name) {
@@ -866,6 +889,33 @@ final class GraphQlReads {
         }
     }
 
+    /**
+     * GitHub's refusal of a selection that answers two different fields, or one field with
+     * different arguments, under one name, or null when there is none. GitHub's words for it are
+     * not recorded; these follow GraphQL's rule of fields that cannot be merged.
+     */
+    static @Nullable String conflict(List<GraphQlDocument.Field> selection) {
+        java.util.Map<String, GraphQlDocument.Field> named = new java.util.HashMap<>();
+        for (GraphQlDocument.Field field : selection) {
+            String inner = conflict(field.selection());
+            if (inner != null) return inner;
+            if (field.name().equals("...")) continue;
+            GraphQlDocument.Field before = named.putIfAbsent(field.alias(), field);
+            if (before == null) continue;
+            if (!before.name().equals(field.name()))
+                return "Field '"
+                        + field.alias()
+                        + "' has a field conflict: "
+                        + before.name()
+                        + " or "
+                        + field.name()
+                        + "?";
+            if (!before.arguments().equals(field.arguments()))
+                return "Field '" + field.alias() + "' has an argument conflict";
+        }
+        return null;
+    }
+
     @FunctionalInterface
     private interface Operation {
         void answer(Answer answer);
@@ -890,8 +940,11 @@ final class GraphQlReads {
 
         @Override
         public Reply answer(Request request, Board board) {
-            Answer read = new Answer(new BoardView(board), request);
+            Answer read;
             try {
+                read = new Answer(new BoardView(board), request);
+                String conflict = conflict(read.parsed().selection());
+                if (conflict != null) throw new GraphQlDocument.Unreadable(conflict);
                 answer.answer(read);
             } catch (GraphQlDocument.Unreadable unreadable) {
                 // A document refused whole answers its error alone, with no data, and costs a

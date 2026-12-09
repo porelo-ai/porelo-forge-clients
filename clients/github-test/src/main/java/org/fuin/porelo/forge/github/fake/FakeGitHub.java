@@ -37,6 +37,8 @@ import org.jspecify.annotations.Nullable;
  */
 public final class FakeGitHub implements AutoCloseable {
     private static final ObjectMapper JSON = new ObjectMapper();
+    // The name of a document the fake cannot read, so its route still answers the reader's
+    // error rather than the request going unnamed.
     private static final Pattern OPERATION =
             Pattern.compile("^\\s*(?:query|mutation)\\s+([A-Za-z_][A-Za-z0-9_]*)");
 
@@ -52,6 +54,10 @@ public final class FakeGitHub implements AutoCloseable {
     private final ExecutorService executor;
     private final Control control;
     private Duration frontier = Duration.ZERO;
+    private long epoch;
+
+    /** Where a request started: the charged time, in the record's epoch then. */
+    private record Begun(Duration start, long epoch) {}
 
     private FakeGitHub(Board board, CostModel cost, List<Route> routes, int port)
             throws IOException {
@@ -136,10 +142,14 @@ public final class FakeGitHub implements AutoCloseable {
         return List.copyOf(served);
     }
 
-    /** Empties the record, so a test case counts only its own requests. */
+    /**
+     * Empties the record, so a test case counts only its own requests. A request still in flight
+     * belongs to the record before: its answer neither enters the new record nor moves its time.
+     */
     public synchronized void clearServed() {
         served.clear();
         frontier = Duration.ZERO;
+        epoch++;
     }
 
     /** The time charged for every request answered so far. */
@@ -167,12 +177,13 @@ public final class FakeGitHub implements AutoCloseable {
     // The charged time at which the latest answer already sent ended. A request that arrives
     // starts there: it may have waited for any answer sent before it, and for none still open,
     // so requests sent at once share a start and a chain adds up.
-    private synchronized Duration frontier() {
-        return frontier;
+    private synchronized Begun begin() {
+        return new Begun(frontier, epoch);
     }
 
-    private synchronized void answered(Duration end) {
-        if (end.compareTo(frontier) > 0) frontier = end;
+    private synchronized void answered(Begun begun, Duration charged) {
+        Duration end = begun.start().plus(charged);
+        if (begun.epoch() == epoch && end.compareTo(frontier) > 0) frontier = end;
     }
 
     @Override
@@ -182,40 +193,30 @@ public final class FakeGitHub implements AutoCloseable {
     }
 
     private void handle(HttpExchange exchange) throws IOException {
-        Duration start = frontier();
+        Begun begun = begin();
         try (exchange) {
+            String refusal = refusal(exchange);
+            if (refusal != null) {
+                exchange.getRequestBody().close();
+                sendBare(exchange, message(403, refusal));
+                return;
+            }
             // The control endpoint is the fake's own, never GitHub's: not recorded, charged or
             // faulted.
             if (exchange.getRequestURI().getPath().startsWith(Control.PREFIX)) {
                 try {
                     control.handle(exchange);
-                } catch (RuntimeException failure) {
-                    sendFailure(exchange, failure);
+                } catch (Throwable failure) {
+                    sendBare(exchange, failure(answerable(failure)));
                 }
                 return;
             }
-            Request request;
-            try {
-                request = request(exchange);
-            } catch (Unreadable unreadable) {
-                Duration charged =
-                        record(
-                                start,
-                                unreadable.request,
-                                "malformed",
-                                unreadable.reply.status(),
-                                unreadable.reply.body().length,
-                                "none");
-                board.budget().spend(unreadable.request.graphQl(), 1);
-                waitFor(charged);
-                answered(start.plus(charged));
-                send(exchange, unreadable.reply, unreadable.request);
-                return;
-            }
+            Request request = bare(exchange);
             String kind = "unknown";
             Fault fault = null;
             Reply reply;
             try {
+                request = request(exchange);
                 Route route = null;
                 for (Route candidate : routes) {
                     String named = candidate.kind(request);
@@ -227,7 +228,7 @@ public final class FakeGitHub implements AutoCloseable {
                 }
                 fault = faults.take(kind);
                 if (fault == Fault.CUT) {
-                    answered(start.plus(record(start, request, kind, 0, 0, "CUT")));
+                    answered(begun, record(begun, request, kind, 0, 0, "CUT"));
                     return;
                 }
                 board.lock().lock();
@@ -236,21 +237,62 @@ public final class FakeGitHub implements AutoCloseable {
                 } finally {
                     board.lock().unlock();
                 }
-            } catch (RuntimeException failure) {
-                reply = failure(failure);
+            } catch (Unreadable unreadable) {
+                request = unreadable.request;
+                kind = "malformed";
+                board.lock().lock();
+                try {
+                    reply = unreadable(request, unreadable.reply);
+                } finally {
+                    board.lock().unlock();
+                }
+            } catch (Throwable failure) {
+                reply = limited(failure(answerable(failure)), request.graphQl());
             }
             Duration charged =
                     record(
-                            start,
+                            begun,
                             request,
                             kind,
                             reply.status(),
                             reply.body().length,
                             fault == null ? "none" : fault.name());
             waitFor(charged);
-            answered(start.plus(charged));
-            send(exchange, reply, request);
+            answered(begun, charged);
+            send(exchange, reply);
         }
+    }
+
+    /**
+     * The failure given, to be answered 500, or the failure rethrown when it is an error of the
+     * virtual machine's own, which leaves nothing to answer with; a stack overflow is answered, as
+     * the stack is whole again once it unwound.
+     */
+    private static Throwable answerable(Throwable failure) {
+        if (failure instanceof VirtualMachineError fatal && !(fatal instanceof StackOverflowError))
+            throw fatal;
+        return failure;
+    }
+
+    /**
+     * Why a request is refused, or null when it may pass. The fake changes the board and reads the
+     * record, so it answers only a caller on this machine that names the fake as it listens: a
+     * {@code Host} of the loopback address or {@code localhost} with the fake's port, which a page
+     * of another name rebound to the loopback address cannot send, and no {@code Origin}, which a
+     * browser sends with a page's request, a text/plain post of a GraphQL document included, and a
+     * test client does not.
+     */
+    private @Nullable String refusal(HttpExchange exchange) {
+        if (exchange.getRequestHeaders().containsKey("Origin"))
+            return "The fake GitHub answers no request from a page in a browser";
+        String host = exchange.getRequestHeaders().getFirst("Host");
+        URI base = base();
+        String port = ":" + base.getPort();
+        List<String> names = new ArrayList<>(List.of("localhost" + port, base.getHost() + port));
+        if (base.getHost().startsWith("[")) names.add("[::1]" + port);
+        if (host == null || !names.contains(host.toLowerCase(Locale.ROOT)))
+            return "The fake GitHub answers only a Host of " + String.join(" or ", names);
+        return null;
     }
 
     /**
@@ -260,24 +302,56 @@ public final class FakeGitHub implements AutoCloseable {
     private Reply answer(Request request, @Nullable Route route, @Nullable Fault fault) {
         RateBudget budget = board.budget();
         boolean graphQl = request.graphQl();
-        if (fault == null && budget.spent(graphQl)) {
-            // GitHub refuses a request past the limit without counting it.
-            long reset = budget.snapshot(graphQl).reset().getEpochSecond();
-            return graphQl ? graphQlRateLimited() : rateLimited(reset);
-        }
         Reply reply;
-        if (fault != null) reply = faulted(fault, request, route);
-        else if (route == null) reply = unknown(request);
-        else reply = route.answer(request, board);
-        boolean spent = fault == null && route != null && route.spendsItself();
-        if (!spent && reply.status() != 304) budget.spend(graphQl, 1);
-        return reply;
+        if (fault != null) {
+            // GitHub refuses or fails such a request without counting it.
+            reply = faulted(fault, request, route);
+        } else if (budget.spent(graphQl)) {
+            // GitHub refuses a request past the limit without counting it.
+            reply = limitReached(graphQl);
+        } else {
+            reply = route == null ? unknown(request) : route.answer(request, board);
+            boolean spent = route != null && route.spendsItself();
+            if (!spent && reply.status() != 304) budget.spend(graphQl, 1);
+        }
+        return limited(reply, graphQl);
     }
 
-    /** GitHub's primary rate limit for REST: 403, no request left, and the reset named. */
+    /**
+     * The answer to a request the fake could not read, under the board's lock: the primary rate
+     * limit's once the budget is spent, as GitHub answers it before it reads the body, else the
+     * answer given, spending one request.
+     */
+    private Reply unreadable(Request request, Reply reply) {
+        boolean graphQl = request.graphQl();
+        if (board.budget().spent(graphQl)) return limited(limitReached(graphQl), graphQl);
+        board.budget().spend(graphQl, 1);
+        return limited(reply, graphQl);
+    }
+
+    private Reply limitReached(boolean graphQl) {
+        long reset = board.budget().snapshot(graphQl).reset().getEpochSecond();
+        return graphQl ? graphQlRateLimited() : rateLimited(reset);
+    }
+
+    /**
+     * The reply with the rate limit's headers as the budget holds them now, taken where the request
+     * spent, so they say what the body's {@code rateLimit} says whatever is answered while the
+     * request waits; the reply's own headers win.
+     */
+    private Reply limited(Reply reply, boolean graphQl) {
+        Map<String, String> headers = new LinkedHashMap<>(limitHeaders(graphQl));
+        headers.putAll(reply.headers());
+        return new Reply(reply.status(), headers, reply.body());
+    }
+
+    /**
+     * GitHub's primary rate limit for REST: 403, no request left, and the reset named. The words
+     * are those primary-rate-limited.json records.
+     */
     static Reply rateLimited(long reset) {
         ObjectNode message = JSON.createObjectNode();
-        message.put("message", "API rate limit exceeded");
+        message.put("message", "API rate limit exceeded.");
         return Reply.json(
                 403,
                 message,
@@ -293,15 +367,19 @@ public final class FakeGitHub implements AutoCloseable {
         return Reply.json(200, message);
     }
 
-    private static Reply failure(RuntimeException failure) {
-        ObjectNode message = JSON.createObjectNode();
-        message.put("message", "fake GitHub failed: " + failure);
-        return Reply.json(500, message);
+    private static Reply failure(Throwable failure) {
+        return message(500, "fake GitHub failed: " + failure);
     }
 
-    private static void sendFailure(HttpExchange exchange, RuntimeException failure)
-            throws IOException {
-        Reply reply = failure(failure);
+    private static Reply message(int status, String text) {
+        ObjectNode message = JSON.createObjectNode();
+        message.put("message", text);
+        return Reply.json(status, message);
+    }
+
+    /** Sends an answer of the fake's own, which carries no rate limit. */
+    private static void sendBare(HttpExchange exchange, Reply reply) throws IOException {
+        reply.headers().forEach((name, value) -> exchange.getResponseHeaders().set(name, value));
         exchange.sendResponseHeaders(reply.status(), reply.body().length);
         try (OutputStream out = exchange.getResponseBody()) {
             out.write(reply.body());
@@ -372,9 +450,15 @@ public final class FakeGitHub implements AutoCloseable {
         return Reply.json(501, message);
     }
 
+    /**
+     * Records an answer and returns its charged time; an answer to a request begun before the last
+     * clear is charged but not recorded.
+     */
     private synchronized Duration record(
-            Duration start, Request request, String kind, int status, long bytes, String fault) {
+            Begun begun, Request request, String kind, int status, long bytes, String fault) {
         Duration charged = cost.charge(kind, bytes);
+        Duration start = begun.start();
+        if (begun.epoch() != epoch) return charged;
         served.add(
                 new Served(
                         request.method(),
@@ -416,10 +500,8 @@ public final class FakeGitHub implements AutoCloseable {
                 "FAKE:" + Long.toHexString(System.nanoTime()));
     }
 
-    private void send(HttpExchange exchange, Reply reply, Request request) throws IOException {
-        Map<String, String> headers = new LinkedHashMap<>(limitHeaders(request.graphQl()));
-        headers.putAll(reply.headers());
-        headers.forEach((name, value) -> exchange.getResponseHeaders().set(name, value));
+    private static void send(HttpExchange exchange, Reply reply) throws IOException {
+        reply.headers().forEach((name, value) -> exchange.getResponseHeaders().set(name, value));
         boolean empty = reply.body().length == 0;
         exchange.sendResponseHeaders(reply.status(), empty ? -1 : reply.body().length);
         if (!empty) {
@@ -439,6 +521,19 @@ public final class FakeGitHub implements AutoCloseable {
             this.request = request;
             this.reply = reply;
         }
+    }
+
+    /**
+     * The request as far as it is known before its query and body are read, so a request the fake
+     * fails on still enters the record; an unread GraphQL request counts against GraphQL's limit,
+     * as an empty document.
+     */
+    private static Request bare(HttpExchange exchange) {
+        String method = exchange.getRequestMethod();
+        String path = exchange.getRequestURI().getPath();
+        boolean graphQl = method.equals("POST") && path.endsWith("/graphql");
+        return new Request(
+                method, path, Map.of(), Map.of(), new byte[0], null, graphQl ? "" : null, null);
     }
 
     private static Request request(HttpExchange exchange) throws IOException, Unreadable {
@@ -495,8 +590,14 @@ public final class FakeGitHub implements AutoCloseable {
             }
             document = envelope == null ? "" : envelope.path("query").asText();
             variables = envelope == null ? null : envelope.path("variables");
-            Matcher named = OPERATION.matcher(document);
-            if (named.find()) operation = named.group(1);
+            try {
+                GraphQlDocument.Parsed parsed = GraphQlDocument.read(document);
+                operation = parsed.name();
+                variables = parsed.variables(variables);
+            } catch (GraphQlDocument.Unreadable unreadable) {
+                Matcher named = OPERATION.matcher(document);
+                if (named.find()) operation = named.group(1);
+            }
         }
         return new Request(method, path, query, headers, body, operation, document, variables);
     }
