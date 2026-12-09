@@ -25,10 +25,11 @@ try (var github = FakeGitHub.start(board, CostModel.measured())) {
 - **Writes:** a mutation is charged its 400 ms plus each part's time by its mutation field, as GitHub applies the
   parts one after the other. `measured()` takes them from the client's measured figures: an item added, a close or a
   reopen 0.9 s (5 items added 4.9 s, 10 9.4 s), a value or a set of labels or assignees 0.55 s (8 values 4.8 s), a
-  comment or a new issue 0.7 s, a text 0.6 s, a link 0.5 s, and 0.6 s for a type, a place or an item taken off, which
-  are not measured. **The cut:** once a mutation's parts reach 10 s, `measured()` answers GitHub's 502
+  comment or a new issue 0.7 s, a text 0.6 s, a link 0.5 s, and 0.6 s for a type, a place, an item taken off or a
+  field changed, which are not measured. **The cut:** once a mutation's parts reach 10 s, `measured()` answers GitHub's 502
   `Server Error`, charged 10 s, with the parts that ended before it applied and the rest not, so 25 closes apply 10
-  and 20 values 17. A request refused whole is refused before any part, as before. A model built with
+  and 20 values 17; a planned `BAD_GATEWAY` fault is charged the cut too. A part that ends exactly at the cut is
+  not applied. A request refused whole is refused before any part, as before. A model built with
   `new CostModel(latencies, otherLatency, bytesPerSecond, waitFactor)` charges no part and cuts nothing; one built
   with `partLatencies` and a `cut` sets its own.
 - **Fields:** `BoardGenerator.generate(org, number, shape, seed, clock, fields)` makes the project's fields from a list

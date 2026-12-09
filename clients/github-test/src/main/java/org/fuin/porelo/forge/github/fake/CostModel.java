@@ -111,7 +111,8 @@ public record CostModel(
                 Map.entry("updateIssueIssueType", unmeasured),
                 Map.entry("reprioritizeSubIssue", unmeasured),
                 Map.entry("updateProjectV2ItemPosition", unmeasured),
-                Map.entry("deleteProjectV2Item", unmeasured));
+                Map.entry("deleteProjectV2Item", unmeasured),
+                Map.entry("updateProjectV2Field", unmeasured));
     }
 
     /** Returns this model, waiting the given share of every charged time. */

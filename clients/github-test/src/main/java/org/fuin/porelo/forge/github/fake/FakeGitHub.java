@@ -482,7 +482,11 @@ public final class FakeGitHub implements AutoCloseable {
             long bytes,
             String fault,
             List<String> parts) {
-        Duration charged = cost.charge(kind, parts, bytes);
+        // A planned 502 stands for a write GitHub cut, which it answers at its cut.
+        Duration charged =
+                fault.equals(Fault.BAD_GATEWAY.name()) && cost.cut() != null
+                        ? cost.cut()
+                        : cost.charge(kind, parts, bytes);
         Duration start = begun.start();
         if (begun.epoch() != epoch) return charged;
         served.add(

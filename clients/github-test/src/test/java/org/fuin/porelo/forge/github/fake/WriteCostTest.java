@@ -30,6 +30,7 @@ class WriteCostTest {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final int ON_BOARD = 8;
     private static final int OFF_BOARD = 25;
+    private static final Duration TEN = Duration.ofSeconds(10);
 
     private final Board board = new Board("fake-org", 1, Clock.fixed(T0, ZoneOffset.UTC));
     private final List<Board.Issue> onBoard = new ArrayList<>();
@@ -177,11 +178,15 @@ class WriteCostTest {
     // Prevents the measured model from passing a write GitHub always cut: 25 closes answered 502,
     // while 10 took up to 10 s.
     @Test
-    void twentyFiveClosesPassTheMeasuredCut() throws Exception {
+    void twentyFiveClosesAreCutAsGitHubCutThem() throws Exception {
         try (var github = FakeGitHub.start(board, CostModel.measured())) {
             HttpResponse<String> answer = closeInOne(github, 25);
 
             assertThat(answer.statusCode()).isEqualTo(502);
+            assertThat(github.charged()).as("a cut request takes GitHub its cut").isEqualTo(TEN);
+            assertThat(github.served())
+                    .singleElement()
+                    .satisfies(served -> assertThat(served.status()).isEqualTo(502));
             assertThat(offBoard)
                     .extracting(issue -> issue.open)
                     .as("the closes that ended before the cut")
@@ -195,6 +200,40 @@ class WriteCostTest {
             assertThat(github.charged())
                     .as("10 closes took GitHub up to 10 s, as measured")
                     .isLessThan(Duration.ofSeconds(10));
+        }
+    }
+
+    // Prevents a planned 502 from taking GitHub a fraction of the time the same 502 takes when the
+    // cost model cuts the write: GitHub answers it at its cut either way.
+    @Test
+    void aPlannedBadGatewayIsChargedTheCut() throws Exception {
+        try (var github = FakeGitHub.start(board, CostModel.measured())) {
+            github.faults().next(1, "GraphQL", Fault.BAD_GATEWAY);
+
+            assertThat(closeInOne(github, 5).statusCode()).isEqualTo(502);
+            assertThat(github.charged()).isEqualTo(TEN);
+        }
+    }
+
+    // Prevents a part that ends exactly at the cut from being applied: GitHub has ended the
+    // request by then, so only the parts that end before it stand.
+    @Test
+    void aPartEndingAtTheCutIsNotApplied() throws Exception {
+        CostModel exact =
+                new CostModel(
+                        Map.of(),
+                        Duration.ZERO,
+                        Long.MAX_VALUE / 2,
+                        0,
+                        Map.of("closeIssue", Duration.ofSeconds(2)),
+                        TEN);
+        try (var github = FakeGitHub.start(board, exact)) {
+            assertThat(closeInOne(github, 5).statusCode())
+                    .as("the fifth close ends at 10 s, the cut")
+                    .isEqualTo(502);
+            assertThat(offBoard.subList(0, 5))
+                    .extracting(issue -> issue.open)
+                    .containsExactly(false, false, false, false, true);
         }
     }
 
