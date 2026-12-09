@@ -418,6 +418,42 @@ class ReadRoutesTest {
         assertThat(again.changed()).isFalse();
     }
 
+    // Prevents a delta poll from reading every page after one change: each page of the item list
+    // carries its own tag, a change moves only the tag of the page that holds its item, and every
+    // other page sent with its tag answers 304, as measured on GitHub.
+    @Test
+    void aChangeMovesOnlyTheTagOfItsOwnPage() {
+        List<Long> fieldIds = board.fields.stream().map(field -> field.databaseId).toList();
+        List<String> cursors = new ArrayList<>();
+        List<String> tags = new ArrayList<>();
+        List<List<ProjectItemSummary>> pages = new ArrayList<>();
+        String after = null;
+        do {
+            cursors.add(after);
+            Conditional<CursorPage<ProjectItemSummary>> page =
+                    rest.projectItemsIfChanged(TOKEN, ORG, PROJECT, after, 20, fieldIds, null);
+            tags.add(page.etag());
+            pages.add(page.value().items());
+            after = page.value().after();
+        } while (after != null);
+        assertThat(pages).as("the board spans three pages or more").hasSizeGreaterThan(2);
+        ProjectItemSummary changed =
+                pages.get(1).stream().filter(s -> s.issue() != null).findFirst().orElseThrow();
+        Board.Issue issue = board.issues.get(item(changed.id()).contentId);
+        Edits.title(
+                board, ORG + "/" + issue.repo.name + "#" + issue.number, "echo marker retitled");
+
+        for (int index = 0; index < pages.size(); index++) {
+            var again =
+                    rest.projectItemsIfChanged(
+                            TOKEN, ORG, PROJECT, cursors.get(index), 20, fieldIds, tags.get(index));
+            assertThat(again.changed())
+                    .as("page %d, of which only page 1 holds the changed item", index)
+                    .isEqualTo(index == 1);
+            if (index == 1) assertThat(again.etag()).isNotEqualTo(tags.get(index));
+        }
+    }
+
     // Prevents the REST reads of one issue, its relations and its repository's labels from
     // answering anything but the board's, in a shape the strict client refuses.
     @Test
