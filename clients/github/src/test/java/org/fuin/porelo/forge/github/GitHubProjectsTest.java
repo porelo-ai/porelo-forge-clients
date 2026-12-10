@@ -518,12 +518,12 @@ class GitHubProjectsTest {
         var items =
                 answering(
                         "{\"data\":{\"organization\":{\"projectV2\":{\"items\":{\"totalCount\":205,\"nodes\":["
-                                + "{\"id\":\"PVTI_1\",\"isArchived\":false,\"content\":"
+                                + "{\"id\":\"PVTI_1\",\"isArchived\":false,\"updatedAt\":\"2026-01-02T00:00:00Z\",\"content\":"
                                 + issue("I_1")
                                 + "},\"fieldValues\":{\"totalCount\":0,\"nodes\":[],"
                                 + PAGE
                                 + "}},"
-                                + "{\"id\":\"PVTI_2\",\"isArchived\":true,\"content\":{\"__typename\":\"DraftIssue\"},\"fieldValues\":{\"totalCount\":0,\"nodes\":[],"
+                                + "{\"id\":\"PVTI_2\",\"isArchived\":true,\"updatedAt\":\"2026-01-02T00:00:00Z\",\"content\":{\"__typename\":\"DraftIssue\"},\"fieldValues\":{\"totalCount\":0,\"nodes\":[],"
                                 + PAGE
                                 + "}}],"
                                 + PAGE
@@ -536,6 +536,9 @@ class GitHubProjectsTest {
         assertThat(page.items().get(1).issue()).as("a draft has no issue").isNull();
         assertThat(page.items().get(0).archived()).as("a live item").isFalse();
         assertThat(page.items().get(1).archived()).as("an archived item").isTrue();
+        assertThat(page.items().get(0).updatedAt())
+                .as("the item's own time")
+                .isEqualTo(java.time.Instant.parse("2026-01-02T00:00:00Z"));
         assertThat(page.totalCount())
                 .as("the whole project's item count, beyond this page")
                 .isEqualTo(205);
@@ -738,12 +741,12 @@ class GitHubProjectsTest {
         var items =
                 answering(
                         "{\"data\":{\"organization\":{\"projectV2\":{\"items\":{\"totalCount\":2,\"nodes\":["
-                                + "{\"id\":\"PVTI_1\",\"isArchived\":false,\"content\":"
+                                + "{\"id\":\"PVTI_1\",\"isArchived\":false,\"updatedAt\":\"2026-01-02T00:00:00Z\",\"content\":"
                                 + TYPED
                                 + "},\"fieldValues\":{\"totalCount\":0,\"nodes\":[],"
                                 + PAGE
                                 + "}},"
-                                + "{\"id\":\"PVTI_2\",\"isArchived\":false,\"content\":"
+                                + "{\"id\":\"PVTI_2\",\"isArchived\":false,\"updatedAt\":\"2026-01-02T00:00:00Z\",\"content\":"
                                 + UNTYPED
                                 + "},\"fieldValues\":{\"totalCount\":0,\"nodes\":[],"
                                 + PAGE
@@ -767,12 +770,12 @@ class GitHubProjectsTest {
         var items =
                 answering(
                         "{\"data\":{\"organization\":{\"projectV2\":{\"items\":{\"totalCount\":2,\"nodes\":["
-                                + "{\"id\":\"PVTI_1\",\"isArchived\":false,\"content\":"
+                                + "{\"id\":\"PVTI_1\",\"isArchived\":false,\"updatedAt\":\"2026-01-02T00:00:00Z\",\"content\":"
                                 + TYPED
                                 + "},\"fieldValues\":{\"totalCount\":0,\"nodes\":[],"
                                 + PAGE
                                 + "}},"
-                                + "{\"id\":\"PVTI_2\",\"isArchived\":false,\"content\":"
+                                + "{\"id\":\"PVTI_2\",\"isArchived\":false,\"updatedAt\":\"2026-01-02T00:00:00Z\",\"content\":"
                                 + UNTYPED
                                 + "},\"fieldValues\":{\"totalCount\":0,\"nodes\":[],"
                                 + PAGE
@@ -840,7 +843,7 @@ class GitHubProjectsTest {
 
     private static String itemsWith(String issue) {
         return "{\"data\":{\"organization\":{\"projectV2\":{\"items\":{\"totalCount\":1,\"nodes\":["
-                + "{\"id\":\"PVTI_1\",\"isArchived\":false,\"content\":"
+                + "{\"id\":\"PVTI_1\",\"isArchived\":false,\"updatedAt\":\"2026-01-02T00:00:00Z\",\"content\":"
                 + issue
                 + "},\"fieldValues\":{\"totalCount\":0,\"nodes\":[],"
                 + PAGE
@@ -863,7 +866,7 @@ class GitHubProjectsTest {
             var items =
                     answering(
                             "{\"data\":{\"organization\":{\"projectV2\":{\"items\":{\"totalCount\":1,\"nodes\":["
-                                    + "{\"id\":\"PVTI_1\",\"isArchived\":false,\"content\":"
+                                    + "{\"id\":\"PVTI_1\",\"isArchived\":false,\"updatedAt\":\"2026-01-02T00:00:00Z\",\"content\":"
                                     + typed
                                     + "},\"fieldValues\":{\"totalCount\":0,\"nodes\":[],"
                                     + PAGE
@@ -1008,7 +1011,7 @@ class GitHubProjectsTest {
         var items =
                 answering(
                         "{\"data\":{\"organization\":{\"projectV2\":{\"items\":{\"totalCount\":1,\"nodes\":["
-                                + "{\"id\":\"PVTI_1\",\"isArchived\":false,\"content\":"
+                                + "{\"id\":\"PVTI_1\",\"isArchived\":false,\"updatedAt\":\"2026-01-02T00:00:00Z\",\"content\":"
                                 + counted
                                 + "},\"fieldValues\":{\"totalCount\":0,\"nodes\":[],"
                                 + PAGE
@@ -1052,7 +1055,7 @@ class GitHubProjectsTest {
         var items =
                 answering(
                         "{\"data\":{\"organization\":{\"projectV2\":{\"items\":{\"totalCount\":1,\"nodes\":["
-                                + "{\"id\":\"PVTI_1\",\"isArchived\":false,\"content\":"
+                                + "{\"id\":\"PVTI_1\",\"isArchived\":false,\"updatedAt\":\"2026-01-02T00:00:00Z\",\"content\":"
                                 + labelled
                                 + "},\"fieldValues\":{\"totalCount\":7,\"nodes\":[],"
                                 + PAGE
@@ -1108,7 +1111,7 @@ class GitHubProjectsTest {
                 }) {
             String body =
                     "{\"data\":{\"organization\":{\"projectV2\":{\"items\":{\"totalCount\":1,\"nodes\":["
-                            + "{\"id\":\"PVTI_1\",\"isArchived\":false,\"content\":"
+                            + "{\"id\":\"PVTI_1\",\"isArchived\":false,\"updatedAt\":\"2026-01-02T00:00:00Z\",\"content\":"
                             + answer[0]
                             + "},\"fieldValues\":{"
                             + answer[1]
@@ -1185,7 +1188,7 @@ class GitHubProjectsTest {
         var http =
                 answering(
                         "{\"data\":{\"organization\":{\"projectV2\":{\"items\":{\"totalCount\":1,"
-                                + "\"nodes\":[{\"id\":\"PVTI_1\",\"isArchived\":false,\"content\":"
+                                + "\"nodes\":[{\"id\":\"PVTI_1\",\"isArchived\":false,\"updatedAt\":\"2026-01-02T00:00:00Z\",\"content\":"
                                 + issue
                                 + "},\"fieldValues\":{\"totalCount\":0,\"nodes\":[],"
                                 + more.formatted("V1")
@@ -1473,7 +1476,7 @@ class GitHubProjectsTest {
     void anAnswerMissingAListFailsInsteadOfReadingEmpty() {
         String uncounted =
                 "{\"data\":{\"organization\":{\"projectV2\":{\"items\":{\"totalCount\":1,\"nodes\":["
-                        + "{\"id\":\"PVTI_1\",\"isArchived\":false,\"content\":"
+                        + "{\"id\":\"PVTI_1\",\"isArchived\":false,\"updatedAt\":\"2026-01-02T00:00:00Z\",\"content\":"
                         + issue("I_1")
                                 .replace(
                                         "\"blockedBy\":" + REFS,
@@ -1524,7 +1527,7 @@ class GitHubProjectsTest {
                                         .projectItems(TOKEN, "o", 1, null));
         String valueWithoutField =
                 "{\"data\":{\"organization\":{\"projectV2\":{\"items\":{\"nodes\":["
-                        + "{\"id\":\"PVTI_1\",\"isArchived\":false,\"content\":{\"__typename\":\"DraftIssue\"},\"fieldValues\":{\"totalCount\":1,\"nodes\":["
+                        + "{\"id\":\"PVTI_1\",\"isArchived\":false,\"updatedAt\":\"2026-01-02T00:00:00Z\",\"content\":{\"__typename\":\"DraftIssue\"},\"fieldValues\":{\"totalCount\":1,\"nodes\":["
                         + "{\"__typename\":\"ProjectV2ItemFieldTextValue\",\"text\":\"x\",\"field\":null}],"
                         + PAGE
                         + "}}],"

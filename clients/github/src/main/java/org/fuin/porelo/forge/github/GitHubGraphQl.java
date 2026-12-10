@@ -2170,6 +2170,7 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
      * @param id the item's id, which a field value names
      * @param archived whether GitHub archived it, so it no longer shows on the board; GitHub's item
      *     list leaves an archived item out, so every item it lists reads false
+     * @param updatedAt when the item itself last changed, apart from its issue's time
      * @param issue its issue, or null for a draft or a pull request
      * @param values its first single-select, text and number field values, as many as the read
      *     asked for
@@ -2180,6 +2181,7 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
     public record ProjectItem(
             String id,
             boolean archived,
+            Instant updatedAt,
             @Nullable BoardIssue issue,
             List<ItemValue> values,
             PageInfo valuesPage,
@@ -2187,6 +2189,7 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
         /** Requires every part, and a count of 0 or more. */
         public ProjectItem {
             Objects.requireNonNull(id, "id");
+            Objects.requireNonNull(updatedAt, "updatedAt");
             Objects.requireNonNull(valuesPage, "valuesPage");
             values = List.copyOf(values);
             if (valueCount < 0) throw new IllegalArgumentException("Expected a count of 0 or more");

@@ -93,6 +93,7 @@ final class GraphQlReads {
     private static void item(ObjectNode node, Board.Item item, Limits limits, Answer answer) {
         node.put("id", item.id);
         node.put("isArchived", item.archived);
+        node.put("updatedAt", BoardView.time(item.updatedAt));
         content(node, item, answer, (content, issue) -> issue(content, issue, limits, answer));
         values(node.putObject("fieldValues"), item, limits.fieldValues, null, true, answer);
     }

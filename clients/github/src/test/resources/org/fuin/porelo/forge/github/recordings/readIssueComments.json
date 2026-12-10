@@ -3,52 +3,52 @@
   "status" : 200,
   "headers" : {
     "content-type" : [ "application/json; charset=utf-8" ],
-    "date" : [ "Wed, 09 Dec 2026 18:26:54 GMT" ],
-    "x-github-request-id" : [ "e967:112427:896ddc:d02aa0:6b199d6e" ],
+    "date" : [ "Thu, 10 Dec 2026 08:53:50 GMT" ],
+    "x-github-request-id" : [ "fc40:14c79a:1729273:2285349:6b1a689e" ],
     "x-ratelimit-limit" : [ "5000" ],
-    "x-ratelimit-remaining" : [ "4626" ],
-    "x-ratelimit-reset" : [ "1796843008" ]
+    "x-ratelimit-remaining" : [ "4924" ],
+    "x-ratelimit-reset" : [ "1796896374" ]
   },
-  "body" : "{\"data\":{\"nodes\":[{\"__typename\":\"Issue\",\"id\":\"I_kwDOVc0D888AAAABm3CUhQ\",\"comments\":{\"nodes\":[{\"id\":\"IC_kwDOVc0D888AAAABwrPzqQ\",\"body\":\"First of a batch\",\"createdAt\":\"2026-12-09T18:26:53Z\",\"author\":{\"login\":\"fixture-reviewer\"}}],\"pageInfo\":{\"hasPreviousPage\":false,\"startCursor\":\"Y3Vyc29yOnYyOpHPAAAAAcKz86k=\"}}},null,{\"__typename\":\"Issue\",\"id\":\"I_kwDOVc0D888AAAABm3CXHQ\",\"comments\":{\"nodes\":[{\"id\":\"IC_kwDOVc0D888AAAABwrP0TA\",\"body\":\"Second of a batch\",\"createdAt\":\"2026-12-09T18:26:53Z\",\"author\":{\"login\":\"fixture-reviewer\"}}],\"pageInfo\":{\"hasPreviousPage\":false,\"startCursor\":\"Y3Vyc29yOnYyOpHPAAAAAcKz9Ew=\"}}}],\"rateLimit\":{\"cost\":1,\"remaining\":4626,\"resetAt\":\"2026-12-09T19:03:28Z\"}},\"errors\":[{\"type\":\"NOT_FOUND\",\"path\":[\"nodes\",1],\"locations\":[{\"line\":1,\"column\":37}],\"message\":\"Could not resolve to a node with the global id of 'I_kwDOAAAAAM4AAAAB'.\"}]}",
+  "body" : "{\"data\":{\"nodes\":[{\"__typename\":\"Issue\",\"id\":\"I_kwDOVc0D888AAAABnDtxvA\",\"comments\":{\"nodes\":[{\"id\":\"IC_kwDOVc0D888AAAABw9aBcg\",\"body\":\"First of a batch\",\"createdAt\":\"2026-12-10T08:53:49Z\",\"author\":{\"login\":\"fixture-reviewer\"}}],\"pageInfo\":{\"hasPreviousPage\":false,\"startCursor\":\"Y3Vyc29yOnYyOpHPAAAAAcPWgXI=\"}}},null,{\"__typename\":\"Issue\",\"id\":\"I_kwDOVc0D888AAAABnDt0RQ\",\"comments\":{\"nodes\":[{\"id\":\"IC_kwDOVc0D888AAAABw9aB5Q\",\"body\":\"Second of a batch\",\"createdAt\":\"2026-12-10T08:53:49Z\",\"author\":{\"login\":\"fixture-reviewer\"}}],\"pageInfo\":{\"hasPreviousPage\":false,\"startCursor\":\"Y3Vyc29yOnYyOpHPAAAAAcPWgeU=\"}}}],\"rateLimit\":{\"cost\":1,\"remaining\":4924,\"resetAt\":\"2026-12-10T09:52:54Z\"}},\"errors\":[{\"type\":\"NOT_FOUND\",\"path\":[\"nodes\",1],\"locations\":[{\"line\":1,\"column\":37}],\"message\":\"Could not resolve to a node with the global id of 'I_kwDOAAAAAM4AAAAB'.\"}]}",
   "exchanges" : [ {
     "request_uri" : "/graphql",
     "status" : 200,
     "headers" : {
       "content-type" : [ "application/json; charset=utf-8" ],
-      "date" : [ "Wed, 09 Dec 2026 18:26:54 GMT" ],
-      "x-github-request-id" : [ "e967:112427:896ddc:d02aa0:6b199d6e" ],
+      "date" : [ "Thu, 10 Dec 2026 08:53:50 GMT" ],
+      "x-github-request-id" : [ "fc40:14c79a:1729273:2285349:6b1a689e" ],
       "x-ratelimit-limit" : [ "5000" ],
-      "x-ratelimit-remaining" : [ "4626" ],
-      "x-ratelimit-reset" : [ "1796843008" ]
+      "x-ratelimit-remaining" : [ "4924" ],
+      "x-ratelimit-reset" : [ "1796896374" ]
     },
-    "body" : "{\"data\":{\"nodes\":[{\"__typename\":\"Issue\",\"id\":\"I_kwDOVc0D888AAAABm3CUhQ\",\"comments\":{\"nodes\":[{\"id\":\"IC_kwDOVc0D888AAAABwrPzqQ\",\"body\":\"First of a batch\",\"createdAt\":\"2026-12-09T18:26:53Z\",\"author\":{\"login\":\"fixture-reviewer\"}}],\"pageInfo\":{\"hasPreviousPage\":false,\"startCursor\":\"Y3Vyc29yOnYyOpHPAAAAAcKz86k=\"}}},null,{\"__typename\":\"Issue\",\"id\":\"I_kwDOVc0D888AAAABm3CXHQ\",\"comments\":{\"nodes\":[{\"id\":\"IC_kwDOVc0D888AAAABwrP0TA\",\"body\":\"Second of a batch\",\"createdAt\":\"2026-12-09T18:26:53Z\",\"author\":{\"login\":\"fixture-reviewer\"}}],\"pageInfo\":{\"hasPreviousPage\":false,\"startCursor\":\"Y3Vyc29yOnYyOpHPAAAAAcKz9Ew=\"}}}],\"rateLimit\":{\"cost\":1,\"remaining\":4626,\"resetAt\":\"2026-12-09T19:03:28Z\"}},\"errors\":[{\"type\":\"NOT_FOUND\",\"path\":[\"nodes\",1],\"locations\":[{\"line\":1,\"column\":37}],\"message\":\"Could not resolve to a node with the global id of 'I_kwDOAAAAAM4AAAAB'.\"}]}"
+    "body" : "{\"data\":{\"nodes\":[{\"__typename\":\"Issue\",\"id\":\"I_kwDOVc0D888AAAABnDtxvA\",\"comments\":{\"nodes\":[{\"id\":\"IC_kwDOVc0D888AAAABw9aBcg\",\"body\":\"First of a batch\",\"createdAt\":\"2026-12-10T08:53:49Z\",\"author\":{\"login\":\"fixture-reviewer\"}}],\"pageInfo\":{\"hasPreviousPage\":false,\"startCursor\":\"Y3Vyc29yOnYyOpHPAAAAAcPWgXI=\"}}},null,{\"__typename\":\"Issue\",\"id\":\"I_kwDOVc0D888AAAABnDt0RQ\",\"comments\":{\"nodes\":[{\"id\":\"IC_kwDOVc0D888AAAABw9aB5Q\",\"body\":\"Second of a batch\",\"createdAt\":\"2026-12-10T08:53:49Z\",\"author\":{\"login\":\"fixture-reviewer\"}}],\"pageInfo\":{\"hasPreviousPage\":false,\"startCursor\":\"Y3Vyc29yOnYyOpHPAAAAAcPWgeU=\"}}}],\"rateLimit\":{\"cost\":1,\"remaining\":4924,\"resetAt\":\"2026-12-10T09:52:54Z\"}},\"errors\":[{\"type\":\"NOT_FOUND\",\"path\":[\"nodes\",1],\"locations\":[{\"line\":1,\"column\":37}],\"message\":\"Could not resolve to a node with the global id of 'I_kwDOAAAAAM4AAAAB'.\"}]}"
   } ],
   "context" : {
     "owner" : "fixture-org",
     "repo" : "fixture-repo",
-    "prefix" : "forge-client-issues-718f8760",
-    "number" : 599,
-    "other" : 600,
-    "subIssueId" : 6902814493,
-    "thirdIssueId" : 6902814749,
+    "prefix" : "forge-client-issues-1db25ad3",
+    "number" : 616,
+    "other" : 617,
+    "subIssueId" : 6916109381,
+    "thirdIssueId" : 6916109607,
     "otherRepo" : "fixture-other-repo",
-    "thirdNumber" : 134,
-    "since" : "2026-12-09T18:15:52Z",
-    "etag" : "\"1920488fdf5a7e337ba60150bc6cc754bd92ce17f8e916e4a1cd8b13d0f90866\"",
-    "itemsEtag" : "\"c8e8b0c30908331b548ab5703d335a73ca855f79abafb8e4415d0ea4c84f2f73\"",
-    "projectNumber" : 314,
-    "projectId" : "PVT_kwDOFN-d0c4BvQR3",
+    "thirdNumber" : 136,
+    "since" : "2026-12-10T08:42:53Z",
+    "etag" : "\"1afc62c825f996eb93682dc2ecade31294cc8a31d3c5cf30ab9bfab753b78b5d\"",
+    "itemsEtag" : "\"4be97b0afe87051ea8b8aa9decf489caaf5c5b0120d5f47bdd4c7560f0275bda\"",
+    "projectNumber" : 329,
+    "projectId" : "PVT_kwDOFN-d0c4BvUfn",
     "repositoryId" : "R_kgDOVc0D8w",
-    "issueIds" : [ "I_kwDOVc0D888AAAABm3CUhQ", "I_kwDOVc0D888AAAABm3CXHQ" ],
+    "issueIds" : [ "I_kwDOVc0D888AAAABnDtxvA", "I_kwDOVc0D888AAAABnDt0RQ" ],
     "unknownIssueId" : "I_kwDOAAAAAM4AAAAB",
-    "itemIds" : [ "PVTI_lADOFN-d0c4BvQR3zhP9TJo", "PVTI_lADOFN-d0c4BvQR3zhP9TJ0" ],
-    "fieldId" : "PVTSSF_lADOFN-d0c4BvQR3zhtRLs4",
-    "statusFieldId" : "PVTSSF_lADOFN-d0c4BvQR3zhtRLqY",
+    "itemIds" : [ "PVTI_lADOFN-d0c4BvUfnzhQJukc", "PVTI_lADOFN-d0c4BvUfnzhQJuks" ],
+    "fieldId" : "PVTSSF_lADOFN-d0c4BvUfnzhtVJfc",
+    "statusFieldId" : "PVTSSF_lADOFN-d0c4BvUfnzhtVJes",
     "statusOptionId" : "f75ad846",
-    "textFieldId" : "PVTF_lADOFN-d0c4BvQR3zhtRLus",
-    "numberFieldId" : "PVTF_lADOFN-d0c4BvQR3zhtRLu4",
-    "fieldDatabaseIds" : [ 458305190, 458305230, 458305259, 458305262 ],
-    "label" : "forge-client-issues-718f8760/topic a.b",
+    "textFieldId" : "PVTF_lADOFN-d0c4BvUfnzhtVJgY",
+    "numberFieldId" : "PVTF_lADOFN-d0c4BvUfnzhtVJgc",
+    "fieldDatabaseIds" : [ 458565099, 458565111, 458565126, 458565127 ],
+    "label" : "forge-client-issues-1db25ad3/topic a.b",
     "account" : "pending",
     "deployKey" : 0,
     "pull" : 0,
@@ -56,7 +56,7 @@
   },
   "request_body" : {
     "variables" : {
-      "ids" : [ "I_kwDOVc0D888AAAABm3CUhQ", "I_kwDOAAAAAM4AAAAB", "I_kwDOVc0D888AAAABm3CXHQ" ]
+      "ids" : [ "I_kwDOVc0D888AAAABnDtxvA", "I_kwDOAAAAAM4AAAAB", "I_kwDOVc0D888AAAABnDt0RQ" ]
     },
     "query" : "query IssueComments($ids: [ID!]!) { nodes(ids: $ids) { __typename ... on Issue { id comments(last: 100) { nodes { id body createdAt author { login } } pageInfo { hasPreviousPage startCursor } } } } rateLimit { cost remaining resetAt } }"
   }

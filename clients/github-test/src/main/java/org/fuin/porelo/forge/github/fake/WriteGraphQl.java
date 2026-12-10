@@ -78,7 +78,7 @@ final class WriteGraphQl implements Route {
     }
 
     private static ObjectNode item() {
-        ObjectNode item = leaves("id", "isArchived");
+        ObjectNode item = leaves("id", "isArchived", "updatedAt");
         item.set("content", ISSUE_READ);
         // One node holds every kind's fields, since the fragments of a union read as one.
         ObjectNode value = leaves("__typename", "optionId", "name", "text", "number", "updatedAt");

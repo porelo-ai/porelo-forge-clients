@@ -216,13 +216,7 @@ class RecordingStructureTest {
                             "the state, not the shape: GitHub's issue was closed before, so it keeps the time, the board's never was"),
                     Map.entry(
                             "issueBoardByNumber $.data.r1.i1.projectItems.nodes: empty in the fake only",
-                            "the state, not the shape: the other repository's issue was put on GitHub's board by its parent's automation, the board's is not on it"),
-                    Map.entry(
-                            "issues $[0].type: recorded object, fake null",
-                            "the state, not the shape: GitHub's issue was typed before it was listed, the board's first issue is not"),
-                    Map.entry(
-                            "issuesIfChanged $[0].type: recorded object, fake null",
-                            "the state, not the shape: as issues"));
+                            "the state, not the shape: the other repository's issue was put on GitHub's board by its parent's automation, the board's is not on it"));
 
     /**
      * Lists empty on one side only, by the field's last name and the side that is empty, with the

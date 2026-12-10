@@ -121,7 +121,10 @@ final class ProjectBoard {
 
     /** An item as the page of a project's items selects it, and as a write reads it back. */
     static final String ITEM =
-            "id isArchived content { __typename ... on Issue { " + ISSUE + " } } " + VALUES;
+            "id isArchived updatedAt content { __typename ... on Issue { "
+                    + ISSUE
+                    + " } } "
+                    + VALUES;
 
     static final String PROJECT_ITEMS =
             "query ProjectItems($org: String!, $number: Int!, $first: Int!, $after: String,"
@@ -1044,6 +1047,7 @@ final class ProjectBoard {
         return new ProjectItem(
                 text(node, "id"),
                 flag(node, "isArchived"),
+                instant(node, "updatedAt"),
                 issue,
                 values(node),
                 pageInfo(node.path("fieldValues")),

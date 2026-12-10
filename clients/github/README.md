@@ -196,7 +196,8 @@ variables; the document holds only fixed text and, in a batch, each part's index
 
 - `projectFields` reads the project's id, title, last change and its fields, a single-select field with its options;
   `projectItems` reads 100 items a page, or as many as its caller gives up to 100, with their archived flag, false on
-  every item GitHub lists since it leaves an archived item out, their issues and their single-select, text and number values, an item that is a draft or a pull request without an
+  every item GitHub lists since it leaves an archived item out, each item's own time, `updatedAt`, apart
+  from its issue's, their issues and their single-select, text and number values, an item that is a draft or a pull request without an
   issue, and on every page the project's whole item count, `totalCount`. A page GitHub ends for the resources it used
   fails with `resourceLimited()` set on its `GitHubException`, so a caller can read the board on in smaller pages. Given
   a filter, `projectItems` reads only the items GitHub's `items(query:)` selects, such as `repo:<owner>/<name>` or
