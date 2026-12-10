@@ -153,7 +153,7 @@ final class BoardWrites {
             @Nullable Double number) {
         Board.Item item = item(board, itemId);
         Board.Field field = field(board, fieldId);
-        // GitHub's words for a value of the wrong kind or option are not recorded.
+        // GitHub's words for a value of the wrong kind are not recorded.
         if (optionId != null) {
             if (!field.dataType.equals("SINGLE_SELECT"))
                 throw new Refused("VALIDATION", "The field " + field.name + " takes no option");
@@ -161,10 +161,7 @@ final class BoardWrites {
             for (Board.Option option : field.options) known |= option.id().equals(optionId);
             if (!known)
                 throw new Refused(
-                        "VALIDATION",
-                        "The single select option Id "
-                                + optionId
-                                + " does not belong to the field");
+                        "VALIDATION", "The single select option Id does not belong to the field");
         } else if (text != null) {
             if (!field.dataType.equals("TEXT"))
                 throw new Refused("VALIDATION", "The field " + field.name + " takes no text");
@@ -445,8 +442,8 @@ final class BoardWrites {
     }
 
     /**
-     * Replaces a single-select field's options, each with a new id; an item's value keeps the
-     * option of its name, and loses one whose name is gone.
+     * Replaces a single-select field's options, each with a new id, and empties every item's value
+     * of that field, its option's name kept or not, as GitHub does.
      */
     static Board.Field setOptions(Board board, String fieldId, List<Board.Option> wanted) {
         Board.Field field = field(board, fieldId);
@@ -462,20 +459,10 @@ final class BoardWrites {
                             option.name(),
                             option.color(),
                             option.description()));
-        for (Board.Item item : board.items) {
-            Board.Value value = item.values.get(field.id);
-            if (value == null || value.optionId() == null) continue;
-            String name = null;
-            for (Board.Option old : field.options)
-                if (old.id().equals(value.optionId())) name = old.name();
-            String newId = null;
-            for (Board.Option option : options) if (option.name().equals(name)) newId = option.id();
-            if (newId == null) item.values.remove(field.id);
-            else item.values.put(field.id, new Board.Value(newId, null, null, value.updatedAt()));
-        }
+        for (Board.Item item : board.items) item.values.remove(field.id);
         field.options.clear();
         field.options.addAll(options);
-        board.touch();
+        // No change of a field's definition moves the project's time on GitHub.
         return field;
     }
 }

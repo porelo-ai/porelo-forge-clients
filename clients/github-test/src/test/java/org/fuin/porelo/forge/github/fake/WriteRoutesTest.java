@@ -370,12 +370,15 @@ class WriteRoutesTest {
         assertThat(issue(0).subIssues).containsExactly(child.id());
     }
 
-    // Prevents new options from keeping old ids, or an item's value from losing an option whose
-    // name stays.
+    // Prevents a client tested against the fake from keeping a value GitHub empties, or from
+    // seeing the project's time move where GitHub's stays: setting a field's options anew gives
+    // every option a new id, empties every item's value of that field, and moves no time.
     @Test
-    void fieldOptionsAreReplaced() {
+    void fieldOptionsAreReplacedAndEveryValueOfTheFieldIsEmptied() {
         item(0).values.put(status.id, new Board.Value("0000bbbb", null, null, T0));
         item(1).values.put(status.id, new Board.Value("0000aaaa", null, null, T0));
+        Instant project = board.projectUpdatedAt;
+        at(T1);
 
         var options =
                 graphQl.setFieldOptions(
@@ -392,11 +395,36 @@ class WriteRoutesTest {
         assertThat(status.options)
                 .extracting(Board.Option::id)
                 .containsExactlyElementsOf(options.options().stream().map(o -> o.id()).toList());
-        assertThat(item(0).values.get(status.id).optionId())
-                .isEqualTo(options.options().getFirst().id());
+        assertThat(item(0).values)
+                .as("a value loses its option even where the name stays")
+                .doesNotContainKey(status.id);
         assertThat(item(1).values)
                 .as("an option gone takes its values")
                 .doesNotContainKey(status.id);
+        assertThat(board.projectUpdatedAt)
+                .as("no change of a field's definition moves the project's time")
+                .isEqualTo(project);
+    }
+
+    // Prevents a client from reading an option id in GitHub's refusal of a stale option, which
+    // names none.
+    @Test
+    void aValueWithAnOptionOfNoLongerTheFieldIsRefusedInGitHubsWords() {
+        Batch<String> batch =
+                graphQl.changeItems(
+                        TOKEN,
+                        projectId(),
+                        List.of(
+                                new ItemChange.Value(
+                                        FieldValue.option(item(0).id, status.id, "0000ffff"))));
+
+        assertThat(batch.outcomes())
+                .extracting(Batch.Outcome::kind)
+                .containsExactly(Batch.Kind.REFUSED);
+        assertThat(batch.outcomes())
+                .extracting(Batch.Outcome::error)
+                .as("GitHub's words, which name no id")
+                .containsExactly("The single select option Id does not belong to the field");
     }
 
     // Refusals, order and time
