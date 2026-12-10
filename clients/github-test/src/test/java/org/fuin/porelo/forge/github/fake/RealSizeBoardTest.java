@@ -86,7 +86,8 @@ class RealSizeBoardTest {
                             1,
                             null,
                             100,
-                            "updated:>=" + LocalDate.ofInstant(moveAt, ZoneOffset.UTC));
+                            "updated:>=" + LocalDate.ofInstant(moveAt, ZoneOffset.UTC),
+                            true);
             assertThat(stamps.items())
                     .extracting(ItemStamp::id)
                     .as("the moved item is found by the day filter, the others are older")

@@ -950,9 +950,30 @@ final class GitHubIssueScenario implements AutoCloseable {
 
     /**
      * Records one look at the project, both repositories of the recording and one it does not hold,
-     * the first issue and an id of no issue.
+     * the first issue and an id of no issue. The first issue is closed before the look, so it is
+     * the issue that changed last, and reopened after: the look's newest for its repository must be
+     * that closed issue's change, as GitHub answers the newest issue of any state.
      */
     private GitHubScenario.Capture lookStep() throws Exception {
+        // Through the setup client, so the close is no exchange of the look's recording.
+        checkedStep(
+                "close the first issue before the look",
+                () ->
+                        setupGraphql.closeIssues(
+                                token,
+                                List.of(
+                                        new GitHubGraphQl.IssueClose(
+                                                issueA, GitHubGraphQl.StateReason.COMPLETED))));
+        try {
+            return lookAfterClose();
+        } finally {
+            checkedStep(
+                    "reopen the first issue after the look",
+                    () -> setupGraphql.reopenIssues(token, List.of(issueA)));
+        }
+    }
+
+    private GitHubScenario.Capture lookAfterClose() throws Exception {
         var context =
                 new GitHubBoardSteps.LookContext(
                         projectId,
@@ -977,6 +998,22 @@ final class GitHubIssueScenario implements AutoCloseable {
                         + " issues");
         if (look.repositories().size() != 2 || look.issues().size() != 1)
             throw new IllegalStateException("The look read an unknown repository or issue");
+        var closed = Objects.requireNonNull(look.issues().get(issueA));
+        var mark =
+                Objects.requireNonNull(
+                        look.repositories().get(GitHubFixture.OWNER + "/" + GitHubFixture.REPO));
+        report(
+                "look's newest="
+                        + mark.newestUpdated()
+                        + ", closed issue's updatedAt="
+                        + closed.updatedAt()
+                        + ", fields="
+                        + look.fields().size()
+                        + " more="
+                        + look.moreFields());
+        if (closed.open() || !closed.updatedAt().equals(mark.newestUpdated()))
+            throw new IllegalStateException(
+                    "The look's newest is not the closed issue that changed last");
         return capture("look", context, true);
     }
 
@@ -2059,6 +2096,29 @@ final class GitHubIssueScenario implements AutoCloseable {
                         .as("an issue names its sub-issue")
                         .anySatisfy(
                                 stamp -> assertThat(stamp.subIssues().totalCount()).isPositive());
+            }
+            case projectItemStampsLean -> {
+                var page = (GitHubGraphQl.ItemStamps) result;
+                assertThat(page.items()).as("the board's stamps").isNotEmpty();
+                assertThat(page.items())
+                        .as("each with its issue's id and time and no relations")
+                        .allSatisfy(
+                                stamp -> {
+                                    assertThat(stamp.issueId()).isNotNull();
+                                    assertThat(stamp.issueUpdatedAt()).isNotNull();
+                                    assertThat(stamp.subIssues()).isNull();
+                                    assertThat(stamp.blockedBy()).isNull();
+                                });
+            }
+            case openIssueIds -> {
+                var page = (GitHubGraphQl.OpenIssueIds) result;
+                assertThat(page.ids())
+                        .as("a full page of open issue ids")
+                        .hasSize(GitHubIssueOperations.OPEN_IDS_PAGE);
+                assertThat(page.pageInfo().hasNextPage()).as("a next page follows").isTrue();
+                assertThat(page.totalCount())
+                        .as("more open issues than a page")
+                        .isGreaterThan(GitHubIssueOperations.OPEN_IDS_PAGE);
             }
             case projectItemsUnknownFilter -> {
                 var page = (GitHubGraphQl.ProjectItems) result;

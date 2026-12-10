@@ -86,6 +86,7 @@ class ReadRoutesTest {
         for (ProjectItem item : read) {
             Board.Item onBoard = item(item.id());
             assertThat(item.valueCount()).isEqualTo(onBoard.values.size());
+            assertThat(item.updatedAt()).as("the item's own time").isEqualTo(onBoard.updatedAt);
             if (onBoard.contentId == null) {
                 assertThat(item.issue()).as("a draft has no issue").isNull();
                 continue;
@@ -172,6 +173,29 @@ class ReadRoutesTest {
                 .containsExactly(item.id);
     }
 
+    // Prevents the times-only read from costing what the full one costs: without relations asked,
+    // no stamp carries them and the page costs less, while each keeps its item's and issue's times.
+    @Test
+    void leanStampsCarryTheTimesAlone() {
+        var full = graphQl.projectItemStamps(TOKEN, ORG, PROJECT, null, 100, null, true);
+        var lean = graphQl.projectItemStamps(TOKEN, ORG, PROJECT, null, 100, null, false);
+
+        assertThat(lean.items()).extracting(ItemStamp::id).containsExactlyElementsOf(itemIds());
+        for (ItemStamp stamp : lean.items()) {
+            Board.Item item = item(stamp.id());
+            assertThat(stamp.updatedAt()).isEqualTo(item.updatedAt);
+            assertThat(stamp.issueId()).isEqualTo(item.contentId);
+            assertThat(stamp.subIssues()).as("no sub-issues asked").isNull();
+            assertThat(stamp.blockedBy()).as("no blockers asked").isNull();
+        }
+        assertThat(full.items())
+                .as("the full read still names them")
+                .anySatisfy(stamp -> assertThat(stamp.subIssues()).isNotNull());
+        assertThat(lean.cost().cost())
+                .as("the lean page costs less than the full one")
+                .isLessThan(full.cost().cost());
+    }
+
     // Prevents a change check from missing a change: every stamp must carry its item's and issue's
     // times and the issue's counted relations.
     @Test
@@ -179,7 +203,7 @@ class ReadRoutesTest {
         List<ItemStamp> stamps = new ArrayList<>();
         String after = null;
         do {
-            var page = graphQl.projectItemStamps(TOKEN, ORG, PROJECT, after, 20, null);
+            var page = graphQl.projectItemStamps(TOKEN, ORG, PROJECT, after, 20, null, true);
             stamps.addAll(page.items());
             after = page.pageInfo().hasNextPage() ? page.pageInfo().endCursor() : null;
         } while (after != null);

@@ -36,6 +36,8 @@ final class GraphQlCost {
         if (depth > GraphQlDocument.MOST_DEPTH) return 0;
         double total = 0;
         for (GraphQlDocument.Field field : selection) {
+            // A field its @include or @skip leaves out costs nothing, as GitHub never reads it.
+            if (!field.included(variables)) continue;
             if (field.name().equals("...")) {
                 List<GraphQlDocument.Field> spread =
                         field.selection().isEmpty()

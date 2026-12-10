@@ -206,8 +206,9 @@ variables; the document holds only fixed text and, in a batch, each part's index
   or one naming an unknown repository, answers no items and no error, so a caller that cannot tell an empty part from a
   mistyped one checks its filter itself. `projectItemStamps` reads the same pages, filter included, with only what tells
   whether an item changed: its id, whether GitHub archived it and when it changed, and for an issue its id, when it
-  changed and its first 100 sub-issues and blockers with their counts, for a third of the points and a quarter of the
-  bytes of a full page. GitHub's item list leaves an archived item out, filtered or not and `is:archived` included: a
+  changed and, when its caller asks for them, its first 100 sub-issues and blockers with their counts, for a third of
+  the points and a quarter of the bytes of a full page; without them, its times alone, both lists null on every stamp,
+  through the same query, whose lists stand under `@include(if: $withRelations)`. GitHub's item list leaves an archived item out, filtered or not and `is:archived` included: a
   walk finds it only as missing, as a removed one, and `issueBoard` tells the two apart. Each
   value `projectItems`, `issueBoard` and `itemValues` read carries when it was last set, `updatedAt`, or null where
   GitHub gives none; as recorded, GitHub gives it on every value. Each
@@ -241,17 +242,20 @@ variables; the document holds only fixed text and, in a batch, each part's index
   own `Status` field; a change of any other single-select field appears in no timeline. A variant of a union the board
   does not model, such as an iteration field or a date value, is left out. Each query's answer carries its
   `GraphQlCost`.
-- `look` reads in one query what a poll watches for change: the project's `updatedAt` and item count (`items {
-  totalCount }`, read by the project's node id), for each of up to 50 repositories (`owner/name`) its count of open
-  issues and when the newest open one changed, null while none is open, and for up to 100 issue node ids each one's
+- `look` reads in one query what a poll watches for change: the project's `updatedAt`, item count (`items {
+  totalCount }`) and first 100 fields with their options, selected as `projectFields` selects them, with whether more
+  follow, never paged (all read by the project's node id), for each of up to 50 repositories (`owner/name`) its count
+  of open issues and when its newest issue of any state changed, a closed one included, null while it has none, and
+  for up to 100 issue node ids each one's
   `updatedAt` and whether it is open. Each repository is two aliased connections in the document, which is why their
-  number is bounded. As measured, a look of two repositories and one id costs 1 point and takes 0.55 s; an unknown
+  number is bounded. As measured, a look of two repositories and one id, with the project's 16 fields, costs 1 point and took 1.3 s once; an unknown
   repository answers null with a `NOT_FOUND` at its alias and an unknown id a null entry with a `NOT_FOUND` at its
   place, and each is left out of the answer, while any other error fails the read. An id of another kind is left out
   too. The look carries GitHub's time of the answer (`answeredAt`, from its `Date` header, to the second; null when
-  missing or unreadable), which a poll compares a mark with, since its own clock may run ahead of GitHub's. The
-  project's part is not recorded: the token that measured the look sees no project. An empty list of
+  missing or unreadable), which a poll compares a mark with, since its own clock may run ahead of GitHub's. An empty list of
   repositories or ids leaves its part out of the document.
+- `openIssueIds` reads only the node ids of a repository's (`owner/name`) open issues, up to 100 a page, in GitHub's
+  order of their creation, with their count and the next page's cursor; an unknown repository fails the read.
 - `setFieldOptions` replaces a single-select field's options; GitHub gives every option a new id, one whose name stays
   included, so a caller takes the ids from the answer. As measured, an item's value in that field is gone afterwards,
   even for an option whose name stayed, so the options are set before any value.

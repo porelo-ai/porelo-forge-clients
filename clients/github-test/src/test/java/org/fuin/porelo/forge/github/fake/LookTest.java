@@ -92,12 +92,12 @@ class LookTest {
     }
 
     // Prevents a closed or a new issue from leaving the repository's mark where it was, so a poll
-    // would miss it.
+    // would miss it: the newest is of any state, so a closed issue that changed last is the newest.
     @Test
     void aCloseOrANewIssueMovesTheRepositorysMark() {
         RepositoryMark before = look().repositories().get(REPOSITORY);
 
-        later(60);
+        Instant closedAt = later(60);
         Edits.close(board, REPOSITORY + "#1");
         RepositoryMark closed = look().repositories().get(REPOSITORY);
         Instant opened = later(60);
@@ -106,8 +106,8 @@ class LookTest {
 
         assertThat(before).isEqualTo(new RepositoryMark(HandBuiltBoard.START, 3));
         assertThat(closed)
-                .as("a closed issue no longer counts as open")
-                .isEqualTo(new RepositoryMark(HandBuiltBoard.START, 2));
+                .as("a closed issue no longer counts as open, and is the newest")
+                .isEqualTo(new RepositoryMark(closedAt, 2));
         assertThat(added)
                 .as("a new issue counts and is the newest")
                 .isEqualTo(new RepositoryMark(opened, 3));
@@ -128,6 +128,32 @@ class LookTest {
         assertThat(after.repositories().get(REPOSITORY))
                 .as("a value leaves the repository's mark")
                 .isEqualTo(before);
+    }
+
+    // Prevents a change to a closed issue from going unseen: the newest is the issue that changed
+    // last, closed or open.
+    @Test
+    void aClosedIssueThatChangedLastIsTheNewest() {
+        later(60);
+        Edits.close(board, REPOSITORY + "#1");
+        Instant changed = later(60);
+        board.change(b -> HandBuiltBoard.issue(b, 1).updatedAt = changed);
+
+        assertThat(look().repositories().get(REPOSITORY))
+                .as("the closed issue's change, with two open")
+                .isEqualTo(new RepositoryMark(changed, 2));
+    }
+
+    // Prevents the look's fields from drifting from what the read of the project's fields gives,
+    // so a poll would see a change of fields where there is none, or miss one.
+    @Test
+    void theFieldsAreThoseTheReadOfFieldsGives() {
+        var read = graphQl.projectFields(TOKEN, board.org(), board.projectNumber(), null);
+
+        Look look = look();
+
+        assertThat(look.fields()).isNotEmpty().isEqualTo(read.fields());
+        assertThat(look.moreFields()).as("one page holds them").isFalse();
     }
 
     // Prevents one repository the token cannot see from failing the whole look.

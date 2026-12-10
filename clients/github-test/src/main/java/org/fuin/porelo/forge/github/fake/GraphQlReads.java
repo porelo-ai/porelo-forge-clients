@@ -60,7 +60,8 @@ final class GraphQlReads {
                 new GraphQlRoute("IssueComments", this::issueComments),
                 new GraphQlRoute("OlderIssueComments", this::olderIssueComments),
                 new GraphQlRoute("StatusChanges", this::statusChanges),
-                new GraphQlRoute("Look", this::look));
+                new GraphQlRoute("Look", this::look),
+                new GraphQlRoute("OpenIssueIds", this::openIssueIds));
     }
 
     // Operations
@@ -72,11 +73,16 @@ final class GraphQlReads {
         project.put("id", board.projectId);
         project.put("title", board.projectTitle);
         project.put("updatedAt", BoardView.time(board.projectUpdatedAt));
+        fields(project, answer.optional("after"), answer);
+    }
+
+    /** A page of the project's fields, as the read of its fields and the look answer it. */
+    private static void fields(ObjectNode project, @Nullable String after, Answer answer) {
         listPage(
                 project.putObject("fields"),
-                board.fields,
+                answer.view.board.fields,
                 LIST_PAGE,
-                answer.optional("after"),
+                after,
                 false,
                 answer,
                 GraphQlReads::field);
@@ -148,6 +154,9 @@ final class GraphQlReads {
         ObjectNode project = project(answer);
         if (project == null) return;
         int relations = answer.number("relations", STAMP_RELATIONS);
+        // GitHub answers an issue's lists only where the document selects them.
+        boolean subIssues = answer.selects("subIssues");
+        boolean blockedBy = answer.selects("blockedBy");
         itemPage(
                 project,
                 answer,
@@ -162,8 +171,10 @@ final class GraphQlReads {
                             (content, issue) -> {
                                 content.put("id", issue.id);
                                 content.put("updatedAt", BoardView.time(issue.updatedAt));
-                                refs(content, "subIssues", issue.subIssues, relations, answer);
-                                refs(content, "blockedBy", issue.blockedBy, relations, answer);
+                                if (subIssues)
+                                    refs(content, "subIssues", issue.subIssues, relations, answer);
+                                if (blockedBy)
+                                    refs(content, "blockedBy", issue.blockedBy, relations, answer);
                             });
                 });
     }
@@ -339,11 +350,12 @@ final class GraphQlReads {
     // The look
 
     /**
-     * A poll's look, read by the document's structure: the project's last change and item count
-     * under {@code node(id:)}, each {@code repository(owner:, name:)} under its alias with its open
-     * issues, on the board or off it, and the newest by {@code updatedAt}, and each issue of {@code
-     * nodes(ids:)} with its change and state. A field of another kind refuses the whole document,
-     * as GitHub refuses a document it cannot run.
+     * A poll's look, read by the document's structure: the project's last change and item count and
+     * its first page of fields under {@code node(id:)}, each {@code repository(owner:, name:)}
+     * under its alias with its count of open issues, on the board or off it, and the newest of its
+     * issues of any state by {@code updatedAt}, and each issue of {@code nodes(ids:)} with its
+     * change and state. A field of another kind refuses the whole document, as GitHub refuses a
+     * document it cannot run.
      */
     private void look(Answer answer) {
         List<GraphQlDocument.Field> top = answer.parsed().selection();
@@ -381,6 +393,8 @@ final class GraphQlReads {
             project.put("updatedAt", BoardView.time(board.projectUpdatedAt));
             // As many as a page of items counts in its total.
             project.putObject("items").put("totalCount", selection(answer.view, null).size());
+            // The look never pages its fields.
+            fields(project, null, answer);
         } else if (answer.view.issue(projectId) != null || answer.view.item(projectId) != null) {
             answer.data.putObject(field.alias());
         } else {
@@ -406,8 +420,8 @@ final class GraphQlReads {
         int open = 0;
         Board.Issue newest = null;
         for (Board.Issue issue : board.issues.values()) {
-            if (issue.repo != repo || !issue.open) continue;
-            open++;
+            if (issue.repo != repo) continue;
+            if (issue.open) open++;
             if (newest == null || issue.updatedAt.isAfter(newest.updatedAt)) newest = issue;
         }
         ObjectNode repository = answer.data.putObject(field.alias());
@@ -438,6 +452,39 @@ final class GraphQlReads {
             }
             index++;
         }
+    }
+
+    // A repository's open issue ids
+
+    /**
+     * A page of a repository's open issues' ids, on the board or off it, in the order they were
+     * created, as GitHub's issues connection orders them by default; an unknown repository answers
+     * null with GitHub's error.
+     */
+    private void openIssueIds(Answer answer) {
+        Board board = answer.view.board;
+        String owner = answer.optional("owner");
+        String name = answer.optional("name");
+        Board.Repo repo = owner == null || name == null ? null : board.repo(owner, name);
+        if (repo == null) {
+            answer.data.putNull("repository");
+            answer.notFound(
+                    "Could not resolve to a Repository with the name '" + owner + "/" + name + "'.",
+                    "repository");
+            return;
+        }
+        List<Board.Issue> open = new ArrayList<>();
+        for (Board.Issue issue : board.issues.values())
+            if (issue.repo == repo && issue.open) open.add(issue);
+        open.sort(java.util.Comparator.comparing(issue -> issue.createdAt));
+        listPage(
+                answer.data.putObject("repository").putObject("issues"),
+                open,
+                answer.number("first", LIST_PAGE),
+                answer.optional("after"),
+                true,
+                answer,
+                (node, issue) -> node.put("id", issue.id));
     }
 
     // Parts
@@ -872,6 +919,26 @@ final class GraphQlReads {
         @Nullable String optional(String name) {
             JsonNode value = variables.path(name);
             return value.isTextual() ? value.asText() : null;
+        }
+
+        /**
+         * Whether the document selects a field of this name anywhere, under conditions that hold
+         * with the variables sent.
+         */
+        boolean selects(String name) {
+            GraphQlDocument.Parsed read = parsed();
+            if (selects(read.selection(), name)) return true;
+            for (List<GraphQlDocument.Field> fragment : read.fragments().values())
+                if (selects(fragment, name)) return true;
+            return false;
+        }
+
+        private boolean selects(List<GraphQlDocument.Field> fields, String name) {
+            for (GraphQlDocument.Field field : fields) {
+                if (!field.included(variables)) continue;
+                if (field.name().equals(name) || selects(field.selection(), name)) return true;
+            }
+            return false;
         }
 
         int number(String name, int fallback) {

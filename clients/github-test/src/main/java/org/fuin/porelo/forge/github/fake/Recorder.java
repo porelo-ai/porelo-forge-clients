@@ -276,7 +276,7 @@ public final class Recorder {
         kind = "GraphQL ProjectItemStamps";
         after = null;
         do {
-            var page = graphQl.projectItemStamps(token, org, project, after, PAGE, null);
+            var page = graphQl.projectItemStamps(token, org, project, after, PAGE, null, true);
             after = page.pageInfo().hasNextPage() ? page.pageInfo().endCursor() : null;
         } while (after != null);
 

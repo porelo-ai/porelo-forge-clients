@@ -1,0 +1,2 @@
+title: The GitHub client's look reads the newest issue of any state and the project's fields, a repository's open issue ids can be read alone with `openIssueIds`, and `projectItemStamps` reads sub-issues and blockers only when asked; the fake GitHub answers all three.
+type: changed

@@ -11,8 +11,10 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import org.fuin.porelo.forge.github.GitHubGraphQl.FieldOption;
 import org.fuin.porelo.forge.github.GitHubGraphQl.IssueMark;
 import org.fuin.porelo.forge.github.GitHubGraphQl.Look;
+import org.fuin.porelo.forge.github.GitHubGraphQl.ProjectField;
 import org.fuin.porelo.forge.github.GitHubGraphQl.RepositoryMark;
 import org.fuin.porelo.forge.github.replay.ReplayHttpClient;
 import org.junit.jupiter.api.Test;
@@ -29,12 +31,16 @@ class GitHubLookTest {
     private static final String DOCUMENT =
             "query Look($project: ID!, $o0: String!, $n0: String!, $o1: String!, $n1: String!,"
                     + " $issues: [ID!]!) {"
-                    + " node(id: $project) { ... on ProjectV2 { updatedAt items { totalCount } } }"
+                    + " node(id: $project) { ... on ProjectV2 { updatedAt items { totalCount }"
+                    + " fields(first: 100) { nodes { __typename"
+                    + " ... on ProjectV2FieldCommon { id databaseId name dataType }"
+                    + " ... on ProjectV2SingleSelectField { options { id name color description } } }"
+                    + " pageInfo { hasNextPage endCursor } } } }"
                     + " r0: repository(owner: $o0, name: $n0) { issues(states: OPEN) { totalCount }"
-                    + " newest: issues(states: OPEN, orderBy: {field: UPDATED_AT, direction: DESC},"
+                    + " newest: issues(orderBy: {field: UPDATED_AT, direction: DESC},"
                     + " first: 1) { nodes { updatedAt } } }"
                     + " r1: repository(owner: $o1, name: $n1) { issues(states: OPEN) { totalCount }"
-                    + " newest: issues(states: OPEN, orderBy: {field: UPDATED_AT, direction: DESC},"
+                    + " newest: issues(orderBy: {field: UPDATED_AT, direction: DESC},"
                     + " first: 1) { nodes { updatedAt } } }"
                     + " nodes(ids: $issues) { ... on Issue { id updatedAt state } }"
                     + " rateLimit { cost remaining resetAt } }";
@@ -44,8 +50,21 @@ class GitHubLookTest {
      * recorded, with the names replaced by fixture names. The token that recorded it saw no
      * project, so the project's {@code node} is made by hand in the shape the document asks for.
      */
+    private static final String FIELDS =
+            "\"fields\":{\"nodes\":["
+                    + "{\"__typename\":\"ProjectV2Field\",\"id\":\"PVTF_title\",\"databaseId\":11,"
+                    + "\"name\":\"Title\",\"dataType\":\"TITLE\"},"
+                    + "{\"__typename\":\"ProjectV2SingleSelectField\",\"id\":\"PVTSSF_status\","
+                    + "\"databaseId\":12,\"name\":\"Status\",\"dataType\":\"SINGLE_SELECT\","
+                    + "\"options\":[{\"id\":\"o1\",\"name\":\"Todo\",\"color\":\"GRAY\","
+                    + "\"description\":\"\"}]},"
+                    + "{\"__typename\":\"ProjectV2IterationField\"}],"
+                    + "\"pageInfo\":{\"hasNextPage\":%s,\"endCursor\":\"Mw\"}}";
+
     private static final String PROJECT =
-            "\"node\":{\"updatedAt\":\"2026-12-01T10:00:00Z\",\"items\":{\"totalCount\":3500}},";
+            "\"node\":{\"updatedAt\":\"2026-12-01T10:00:00Z\",\"items\":{\"totalCount\":3500},"
+                    + FIELDS.formatted("false")
+                    + "},";
 
     private static String recorded(String project, String errors) {
         return "{\"data\":{"
@@ -120,6 +139,56 @@ class GitHubLookTest {
                                 new RepositoryMark(Instant.parse("2026-11-20T11:33:12Z"), 2)));
         assertThat(look.issues()).as("the unknown id is absent").isEmpty();
         assertThat(look.cost().cost()).isEqualTo(1);
+    }
+
+    // Prevents the look's fields from being read otherwise than the read of the project's fields
+    // reads them, or a project with more fields than the look holds from reading as complete.
+    @Test
+    void theFieldsAreReadAsTheReadOfFieldsReadsThem() {
+        Look look =
+                graphQl(answering(recorded(PROJECT, RECORDED_ERRORS)))
+                        .look(TOKEN, "PVT_1", REPOSITORIES, UNKNOWN_ID);
+        String more =
+                "\"node\":{\"updatedAt\":\"2026-12-01T10:00:00Z\",\"items\":{\"totalCount\":3500},"
+                        + FIELDS.formatted("true")
+                        + "},";
+        Look cut =
+                graphQl(answering(recorded(more, RECORDED_ERRORS)))
+                        .look(TOKEN, "PVT_1", REPOSITORIES, UNKNOWN_ID);
+
+        assertThat(look.fields())
+                .as("a field of no common kind is left out")
+                .containsExactly(
+                        new ProjectField("PVTF_title", "Title", "TITLE", List.of(), 11),
+                        new ProjectField(
+                                "PVTSSF_status",
+                                "Status",
+                                "SINGLE_SELECT",
+                                List.of(new FieldOption("o1", "Todo", "GRAY", "")),
+                                12));
+        assertThat(look.moreFields()).isFalse();
+        assertThat(cut.moreFields()).as("more fields than one page").isTrue();
+        assertThat(cut.fields()).isEqualTo(look.fields());
+    }
+
+    // Prevents a look whose answer lost the project's fields from reading as a project without
+    // fields, which a poll would take for a change.
+    @Test
+    void aLookWithoutFieldsFails() {
+        String noFields =
+                "\"node\":{\"updatedAt\":\"2026-12-01T10:00:00Z\",\"items\":{\"totalCount\":3500}},";
+        String noPage =
+                "\"node\":{\"updatedAt\":\"2026-12-01T10:00:00Z\",\"items\":{\"totalCount\":3500},"
+                        + "\"fields\":{\"nodes\":[]}},";
+        for (var broken : Map.of(noFields, "fields", noPage, "pageInfo").entrySet()) {
+            assertThatExceptionOfType(GitHubException.class)
+                    .as(broken.getKey())
+                    .isThrownBy(
+                            () ->
+                                    graphQl(answering(recorded(broken.getKey(), RECORDED_ERRORS)))
+                                            .look(TOKEN, "PVT_1", REPOSITORIES, UNKNOWN_ID))
+                    .withMessageContaining("could not be read: " + broken.getValue());
+        }
     }
 
     // Prevents a poll from settling a mark by its own clock, which may run ahead of GitHub's: the

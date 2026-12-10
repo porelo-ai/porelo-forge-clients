@@ -57,8 +57,11 @@ enum GitHubIssueOperations {
     projectItemsUpdatedSince("POST", "/graphql"),
     // A filter GitHub does not understand, which it answers with no items and no error.
     projectItemsUnknownFilter("POST", "/graphql"),
-    // The same board with only what tells whether an item changed.
+    // The same board with only what tells whether an item changed, sub-issues and blockers
+    // included.
     projectItemStamps("POST", "/graphql"),
+    // The same stamps without sub-issues and blockers, the times alone.
+    projectItemStampsLean("POST", "/graphql"),
     projectItemsIfChanged("GET", "/orgs/{owner}/projectsV2/{projectNumber}/items"),
     projectItemsNotModified("GET", "/orgs/{owner}/projectsV2/{projectNumber}/items"),
     issueBoard("POST", "/graphql"),
@@ -70,6 +73,9 @@ enum GitHubIssueOperations {
     createIssues("POST", "/graphql"),
     closeIssues("POST", "/graphql"),
     reopenIssues("POST", "/graphql"),
+    // The first repository's open issue ids, two a page, so the batch's issues, open again, leave
+    // a next page; one operation is one exchange, so only the first page is recorded.
+    openIssueIds("POST", "/graphql"),
     addComments("POST", "/graphql"),
     readIssueComments("POST", "/graphql"),
     // A known item and an unknown one, so the refused part is recorded beside the deleted one.
@@ -103,6 +109,9 @@ enum GitHubIssueOperations {
     // Issues by number in both repositories, one off the board, with an unknown number, an
     // unknown repository and the closed pull request's number, each to read null in its place.
     issueBoardByNumber("POST", "/graphql");
+
+    /** Small enough that the first repository's open issues read as more than one page. */
+    static final int OPEN_IDS_PAGE = 2;
 
     /** A repository the test organization does not hold. */
     static final String ABSENT_REPO = "forge-clients-absent";
@@ -237,7 +246,11 @@ enum GitHubIssueOperations {
                             100,
                             "updated:>=" + since.atZone(java.time.ZoneOffset.UTC).toLocalDate());
             case projectItemStamps ->
-                    graphql.projectItemStamps(token, c.owner(), c.projectNumber(), null, 100, null);
+                    graphql.projectItemStamps(
+                            token, c.owner(), c.projectNumber(), null, 100, null, true);
+            case projectItemStampsLean ->
+                    graphql.projectItemStamps(
+                            token, c.owner(), c.projectNumber(), null, 100, null, false);
             case projectItemsUnknownFilter ->
                     graphql.projectItems(
                             token, c.owner(), c.projectNumber(), null, 100, UNKNOWN_FILTER);
@@ -304,6 +317,8 @@ enum GitHubIssueOperations {
                                     new IssueClose(c.issueIds().get(0), StateReason.COMPLETED),
                                     new IssueClose(c.issueIds().get(1), StateReason.NOT_PLANNED)));
             case reopenIssues -> graphql.reopenIssues(token, c.issueIds());
+            case openIssueIds ->
+                    graphql.openIssueIds(token, c.owner() + "/" + c.repo(), null, OPEN_IDS_PAGE);
             case addComments ->
                     graphql.addComments(
                             token,

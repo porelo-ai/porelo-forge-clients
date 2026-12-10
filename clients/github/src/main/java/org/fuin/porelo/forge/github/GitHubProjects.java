@@ -20,6 +20,7 @@ import org.fuin.porelo.forge.github.GitHubGraphQl.Look;
 import org.fuin.porelo.forge.github.GitHubGraphQl.NewComment;
 import org.fuin.porelo.forge.github.GitHubGraphQl.NewIssue;
 import org.fuin.porelo.forge.github.GitHubGraphQl.NewOption;
+import org.fuin.porelo.forge.github.GitHubGraphQl.OpenIssueIds;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ProjectFields;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ProjectItems;
 import org.fuin.porelo.forge.github.GitHubGraphQl.StatusChanges;
@@ -138,14 +139,16 @@ public interface GitHubProjects {
     /**
      * Reads a page of an organization project's items with only what tells whether one changed:
      * each item's id, whether GitHub archived it and when it changed, and for an issue its id, when
-     * it changed and its first 100 sub-issues and blockers, whose counts say whether a list was
-     * cut. A page GitHub ends for the resources it used fails with {@link
+     * it changed and, when asked, its first 100 sub-issues and blockers, whose counts say whether a
+     * list was cut. A page GitHub ends for the resources it used fails with {@link
      * GitHubException#resourceLimited()}, and a smaller one may pass.
      *
      * @param after the cursor of the page to read, null for the first
      * @param first how many items the page holds, 1 to {@value GitHubGraphQl#MAX_ITEMS}
      * @param query GitHub's item filter, passed unchanged, as {@link #projectItems(String, String,
      *     int, String, int, String)} takes it; null for every item
+     * @param relations whether to read each issue's sub-issues and blockers; without them both are
+     *     null on every stamp
      */
     ItemStamps projectItemStamps(
             String token,
@@ -153,7 +156,19 @@ public interface GitHubProjects {
             int projectNumber,
             @Nullable String after,
             int first,
-            @Nullable String query);
+            @Nullable String query,
+            boolean relations);
+
+    /**
+     * Reads a page of a repository's open issue node ids alone, in GitHub's order of the issues'
+     * creation, with how many issues are open. A repository GitHub does not know or the token
+     * cannot see fails the read.
+     *
+     * @param repository the repository, {@code owner/name}
+     * @param after the cursor of the page to read, null for the first
+     * @param first how many ids the page holds, 1 to {@value GitHubGraphQl#MAX_OPEN_ISSUE_IDS}
+     */
+    OpenIssueIds openIssueIds(String token, String repository, @Nullable String after, int first);
 
     /**
      * Reads issues by their node ids, each with its item and field values in the given project. An
@@ -174,10 +189,11 @@ public interface GitHubProjects {
     IssueBoard issueBoardByNumber(String token, List<IssueNumber> issues, String projectId);
 
     /**
-     * Reads in one query whether anything a poll watches has changed: the project's last change and
-     * item count, each repository's count of open issues and when its newest open one changed, and
-     * each issue's last change and state. A repository GitHub does not know or the token cannot see
-     * is absent from the answer, and so is an id of no issue or one GitHub does not know.
+     * Reads in one query whether anything a poll watches has changed: the project's last change,
+     * item count and first page of fields with their options, each repository's count of open
+     * issues and when its newest issue of any state changed, and each issue's last change and
+     * state. A repository GitHub does not know or the token cannot see is absent from the answer,
+     * and so is an id of no issue or one GitHub does not know.
      *
      * @param projectId the project's node id
      * @param repositories 0 to {@value GitHubGraphQl#MAX_LOOK_REPOSITORIES} distinct repositories,

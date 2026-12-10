@@ -524,14 +524,17 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
     /**
      * Reads a page of an organization project's items with only what tells whether one changed:
      * each item's id, whether GitHub archived it and when it changed, and for an issue its id, when
-     * it changed and its first {@value ProjectBoard#STAMP_RELATIONS} sub-issues and blockers, whose
-     * counts say whether a list was cut. A page GitHub ends for the resources it used fails with
-     * {@link GitHubException#resourceLimited()}, and a smaller one may pass.
+     * it changed and, when asked, its first {@value ProjectBoard#STAMP_RELATIONS} sub-issues and
+     * blockers, whose counts say whether a list was cut. Without them the read costs a point a page
+     * less and answers far less. A page GitHub ends for the resources it used fails with {@link
+     * GitHubException#resourceLimited()}, and a smaller one may pass.
      *
      * @param after the cursor of the page to read, null for the first
      * @param first how many items the page holds, 1 to {@value GitHubGraphQl#MAX_ITEMS}
      * @param query GitHub's item filter, passed unchanged, as {@link #projectItems(String, String,
      *     int, String, int, String)} takes it; null for every item
+     * @param relations whether to read each issue's sub-issues and blockers; without them both are
+     *     null on every stamp
      */
     @Override
     public ItemStamps projectItemStamps(
@@ -540,7 +543,8 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
             int projectNumber,
             @Nullable String after,
             int first,
-            @Nullable String query) {
+            @Nullable String query,
+            boolean relations) {
         ProjectBoard.requireId(org, "an organization");
         positive(projectNumber);
         if (first < 1 || first > MAX_ITEMS)
@@ -561,8 +565,34 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
                                 "query",
                                 query,
                                 "relations",
-                                ProjectBoard.STAMP_RELATIONS)),
-                ProjectBoard::itemStamps);
+                                ProjectBoard.STAMP_RELATIONS,
+                                "withRelations",
+                                relations)),
+                data -> ProjectBoard.itemStamps(data, relations));
+    }
+
+    /** At most this many of a repository's open issue ids are read in one page. */
+    public static final int MAX_OPEN_ISSUE_IDS = 100;
+
+    /**
+     * Reads a page of a repository's open issue node ids alone, in GitHub's order of the issues'
+     * creation, with how many issues are open. A repository GitHub does not know or the token
+     * cannot see fails the read.
+     *
+     * @param repository the repository, {@code owner/name}
+     * @param after the cursor of the page to read, null for the first
+     * @param first how many ids the page holds, 1 to {@value #MAX_OPEN_ISSUE_IDS}
+     */
+    @Override
+    public OpenIssueIds openIssueIds(
+            String token, String repository, @Nullable String after, int first) {
+        if (first < 1 || first > MAX_OPEN_ISSUE_IDS)
+            throw new IllegalArgumentException(
+                    "Expected a page of 1 to " + MAX_OPEN_ISSUE_IDS + " ids");
+        return query(
+                token,
+                ProjectBoard.openIssueIds(repository, after, first),
+                ProjectBoard::openIssueIds);
     }
 
     /**
@@ -731,11 +761,12 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
     public static final int MAX_LOOK_REPOSITORIES = 50;
 
     /**
-     * Reads in one query whether anything a poll watches has changed: the project's last change and
-     * item count, each repository's count of open issues and when its newest open one changed, and
-     * each issue's last change and state. A repository GitHub does not know or the token cannot see
-     * is absent from the answer, and so is an id of no issue or one GitHub does not know; any other
-     * error fails the read.
+     * Reads in one query whether anything a poll watches has changed: the project's last change,
+     * item count and first {@value ProjectBoard#LOOK_FIELDS} fields with their options, each
+     * repository's count of open issues and when its newest issue of any state changed, and each
+     * issue's last change and state; a look never pages the fields. A repository GitHub does not
+     * know or the token cannot see is absent from the answer, and so is an id of no issue or one
+     * GitHub does not know; any other error fails the read.
      *
      * @param projectId the project's node id
      * @param repositories 0 to {@value #MAX_LOOK_REPOSITORIES} distinct repositories, each {@code
@@ -780,6 +811,10 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
      *
      * @param projectUpdatedAt when the project last changed
      * @param itemCount GitHub's count of the project's items
+     * @param fields the project's first {@value ProjectBoard#LOOK_FIELDS} fields, each
+     *     single-select field with its options, as {@link #projectFields(String, String, int,
+     *     String)} reads them
+     * @param moreFields whether the project has more fields than the look read
      * @param repositories each repository GitHub knows, keyed {@code owner/name} as asked
      * @param issues each issue GitHub knows, keyed by its node id
      * @param cost what the query cost
@@ -790,6 +825,8 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
     public record Look(
             Instant projectUpdatedAt,
             int itemCount,
+            List<ProjectField> fields,
+            boolean moreFields,
             Map<String, RepositoryMark> repositories,
             Map<String, IssueMark> issues,
             GraphQlCost cost,
@@ -798,6 +835,7 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
         public Look {
             Objects.requireNonNull(projectUpdatedAt, "projectUpdatedAt");
             if (itemCount < 0) throw new IllegalArgumentException("Expected a count of 0 or more");
+            fields = List.copyOf(fields);
             repositories =
                     java.util.Collections.unmodifiableMap(
                             new java.util.LinkedHashMap<>(repositories));
@@ -807,9 +845,10 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
     }
 
     /**
-     * A repository's open issues, as a look reads them.
+     * A repository's issues, as a look reads them.
      *
-     * @param newestUpdated when the open issue that changed last changed, null when none is open
+     * @param newestUpdated when the issue of any state, open or closed, that changed last changed,
+     *     null when the repository has no issue
      * @param openCount how many issues are open
      */
     public record RepositoryMark(@Nullable Instant newestUpdated, int openCount) {
@@ -2206,8 +2245,10 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
      * @param updatedAt when the item last changed
      * @param issueId its issue's node id, or null for a draft or a pull request
      * @param issueUpdatedAt when its issue last changed, or null without an issue
-     * @param subIssues its issue's first sub-issues, or null without an issue
-     * @param blockedBy the first issues its issue is blocked by, or null without an issue
+     * @param subIssues its issue's first sub-issues, or null without an issue or when the read did
+     *     not ask for them
+     * @param blockedBy the first issues its issue is blocked by, or null without an issue or when
+     *     the read did not ask for them
      */
     public record ItemStamp(
             String id,
@@ -2217,14 +2258,18 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
             @Nullable Instant issueUpdatedAt,
             @Nullable IssueRefs subIssues,
             @Nullable IssueRefs blockedBy) {
-        /** Requires the item's parts, and its issue's all present or all absent. */
+        /**
+         * Requires the item's parts, its issue's id and time both present or both absent, and its
+         * sub-issues and blockers both absent or both present, and present only with an issue.
+         */
         public ItemStamp {
             Objects.requireNonNull(id, "id");
             Objects.requireNonNull(updatedAt, "updatedAt");
             boolean issue = issueId != null;
+            boolean relations = subIssues != null;
             if ((issueUpdatedAt != null) != issue
-                    || (subIssues != null) != issue
-                    || (blockedBy != null) != issue)
+                    || (blockedBy != null) != relations
+                    || relations && !issue)
                 throw new IllegalArgumentException("Expected an issue's parts together");
         }
     }
@@ -2246,6 +2291,26 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
             Objects.requireNonNull(pageInfo, "pageInfo");
             Objects.requireNonNull(cost, "cost");
             if (totalCount < 0) throw new IllegalArgumentException("Expected a count of 0 or more");
+        }
+    }
+
+    /**
+     * A page of a repository's open issue ids.
+     *
+     * @param ids the open issues' node ids, in GitHub's order of their creation
+     * @param totalCount how many issues of the repository are open, on every page
+     * @param pageInfo the cursor of the next page
+     * @param cost what the query cost
+     */
+    public record OpenIssueIds(
+            List<String> ids, int totalCount, PageInfo pageInfo, GraphQlCost cost) {
+        /** Requires every part, and a count at least as large as the page. */
+        public OpenIssueIds {
+            ids = List.copyOf(ids);
+            if (totalCount < ids.size())
+                throw new IllegalArgumentException("Expected a count of at least the page's ids");
+            Objects.requireNonNull(pageInfo, "pageInfo");
+            Objects.requireNonNull(cost, "cost");
         }
     }
 

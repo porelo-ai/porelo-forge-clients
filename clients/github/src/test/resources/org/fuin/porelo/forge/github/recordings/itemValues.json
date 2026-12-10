@@ -3,52 +3,52 @@
   "status" : 200,
   "headers" : {
     "content-type" : [ "application/json; charset=utf-8" ],
-    "date" : [ "Thu, 10 Dec 2026 08:53:43 GMT" ],
-    "x-github-request-id" : [ "fc40:14c79a:1723754:227c91f:6b1a6896" ],
+    "date" : [ "Thu, 10 Dec 2026 09:10:42 GMT" ],
+    "x-github-request-id" : [ "f1a6:2ec5bc:10cdac:1bc85a:6b1a6c91" ],
     "x-ratelimit-limit" : [ "5000" ],
-    "x-ratelimit-remaining" : [ "4925" ],
-    "x-ratelimit-reset" : [ "1796896374" ]
+    "x-ratelimit-remaining" : [ "4883" ],
+    "x-ratelimit-reset" : [ "1796896375" ]
   },
-  "body" : "{\"data\":{\"node\":{\"fieldValues\":{\"nodes\":[{\"__typename\":\"ProjectV2ItemFieldRepositoryValue\"},{\"__typename\":\"ProjectV2ItemFieldTextValue\",\"text\":\"forge-client-issues-1db25ad3-a\",\"updatedAt\":\"2026-12-10T08:53:18Z\",\"field\":{\"id\":\"PVTF_lADOFN-d0c4BvUfnzhtVJek\"}},{\"__typename\":\"ProjectV2ItemFieldSingleSelectValue\",\"optionId\":\"98236657\",\"name\":\"Done\",\"updatedAt\":\"2026-12-10T08:53:36Z\",\"field\":{\"id\":\"PVTSSF_lADOFN-d0c4BvUfnzhtVJes\"}},{\"__typename\":\"ProjectV2ItemFieldTextValue\",\"text\":\"partly\",\"updatedAt\":\"2026-12-10T08:53:19Z\",\"field\":{\"id\":\"PVTF_lADOFN-d0c4BvUfnzhtVJgY\"}},{\"__typename\":\"ProjectV2ItemFieldNumberValue\",\"number\":11.0,\"updatedAt\":\"2026-12-10T08:53:31Z\",\"field\":{\"id\":\"PVTF_lADOFN-d0c4BvUfnzhtVJgc\"}}],\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":\"NQ\"}}},\"rateLimit\":{\"cost\":1,\"remaining\":4925,\"resetAt\":\"2026-12-10T09:52:54Z\"}}}",
+  "body" : "{\"data\":{\"node\":{\"fieldValues\":{\"nodes\":[{\"__typename\":\"ProjectV2ItemFieldRepositoryValue\"},{\"__typename\":\"ProjectV2ItemFieldTextValue\",\"text\":\"forge-client-issues-7ff58311-a\",\"updatedAt\":\"2026-12-10T09:10:18Z\",\"field\":{\"id\":\"PVTF_lADOFN-d0c4BvUm2zhtVQR8\"}},{\"__typename\":\"ProjectV2ItemFieldSingleSelectValue\",\"optionId\":\"98236657\",\"name\":\"Done\",\"updatedAt\":\"2026-12-10T09:10:34Z\",\"field\":{\"id\":\"PVTSSF_lADOFN-d0c4BvUm2zhtVQSE\"}},{\"__typename\":\"ProjectV2ItemFieldTextValue\",\"text\":\"partly\",\"updatedAt\":\"2026-12-10T09:10:20Z\",\"field\":{\"id\":\"PVTF_lADOFN-d0c4BvUm2zhtVQT0\"}},{\"__typename\":\"ProjectV2ItemFieldNumberValue\",\"number\":11.0,\"updatedAt\":\"2026-12-10T09:10:29Z\",\"field\":{\"id\":\"PVTF_lADOFN-d0c4BvUm2zhtVQT4\"}}],\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":\"NQ\"}}},\"rateLimit\":{\"cost\":1,\"remaining\":4883,\"resetAt\":\"2026-12-10T09:52:55Z\"}}}",
   "exchanges" : [ {
     "request_uri" : "/graphql",
     "status" : 200,
     "headers" : {
       "content-type" : [ "application/json; charset=utf-8" ],
-      "date" : [ "Thu, 10 Dec 2026 08:53:43 GMT" ],
-      "x-github-request-id" : [ "fc40:14c79a:1723754:227c91f:6b1a6896" ],
+      "date" : [ "Thu, 10 Dec 2026 09:10:42 GMT" ],
+      "x-github-request-id" : [ "f1a6:2ec5bc:10cdac:1bc85a:6b1a6c91" ],
       "x-ratelimit-limit" : [ "5000" ],
-      "x-ratelimit-remaining" : [ "4925" ],
-      "x-ratelimit-reset" : [ "1796896374" ]
+      "x-ratelimit-remaining" : [ "4883" ],
+      "x-ratelimit-reset" : [ "1796896375" ]
     },
-    "body" : "{\"data\":{\"node\":{\"fieldValues\":{\"nodes\":[{\"__typename\":\"ProjectV2ItemFieldRepositoryValue\"},{\"__typename\":\"ProjectV2ItemFieldTextValue\",\"text\":\"forge-client-issues-1db25ad3-a\",\"updatedAt\":\"2026-12-10T08:53:18Z\",\"field\":{\"id\":\"PVTF_lADOFN-d0c4BvUfnzhtVJek\"}},{\"__typename\":\"ProjectV2ItemFieldSingleSelectValue\",\"optionId\":\"98236657\",\"name\":\"Done\",\"updatedAt\":\"2026-12-10T08:53:36Z\",\"field\":{\"id\":\"PVTSSF_lADOFN-d0c4BvUfnzhtVJes\"}},{\"__typename\":\"ProjectV2ItemFieldTextValue\",\"text\":\"partly\",\"updatedAt\":\"2026-12-10T08:53:19Z\",\"field\":{\"id\":\"PVTF_lADOFN-d0c4BvUfnzhtVJgY\"}},{\"__typename\":\"ProjectV2ItemFieldNumberValue\",\"number\":11.0,\"updatedAt\":\"2026-12-10T08:53:31Z\",\"field\":{\"id\":\"PVTF_lADOFN-d0c4BvUfnzhtVJgc\"}}],\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":\"NQ\"}}},\"rateLimit\":{\"cost\":1,\"remaining\":4925,\"resetAt\":\"2026-12-10T09:52:54Z\"}}}"
+    "body" : "{\"data\":{\"node\":{\"fieldValues\":{\"nodes\":[{\"__typename\":\"ProjectV2ItemFieldRepositoryValue\"},{\"__typename\":\"ProjectV2ItemFieldTextValue\",\"text\":\"forge-client-issues-7ff58311-a\",\"updatedAt\":\"2026-12-10T09:10:18Z\",\"field\":{\"id\":\"PVTF_lADOFN-d0c4BvUm2zhtVQR8\"}},{\"__typename\":\"ProjectV2ItemFieldSingleSelectValue\",\"optionId\":\"98236657\",\"name\":\"Done\",\"updatedAt\":\"2026-12-10T09:10:34Z\",\"field\":{\"id\":\"PVTSSF_lADOFN-d0c4BvUm2zhtVQSE\"}},{\"__typename\":\"ProjectV2ItemFieldTextValue\",\"text\":\"partly\",\"updatedAt\":\"2026-12-10T09:10:20Z\",\"field\":{\"id\":\"PVTF_lADOFN-d0c4BvUm2zhtVQT0\"}},{\"__typename\":\"ProjectV2ItemFieldNumberValue\",\"number\":11.0,\"updatedAt\":\"2026-12-10T09:10:29Z\",\"field\":{\"id\":\"PVTF_lADOFN-d0c4BvUm2zhtVQT4\"}}],\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":\"NQ\"}}},\"rateLimit\":{\"cost\":1,\"remaining\":4883,\"resetAt\":\"2026-12-10T09:52:55Z\"}}}"
   } ],
   "context" : {
     "owner" : "fixture-org",
     "repo" : "fixture-repo",
-    "prefix" : "forge-client-issues-1db25ad3",
-    "number" : 616,
-    "other" : 617,
-    "subIssueId" : 6916109381,
-    "thirdIssueId" : 6916109607,
+    "prefix" : "forge-client-issues-7ff58311",
+    "number" : 625,
+    "other" : 626,
+    "subIssueId" : 6916412324,
+    "thirdIssueId" : 6916412549,
     "otherRepo" : "fixture-other-repo",
-    "thirdNumber" : 136,
-    "since" : "2026-12-10T08:42:53Z",
-    "etag" : "\"1afc62c825f996eb93682dc2ecade31294cc8a31d3c5cf30ab9bfab753b78b5d\"",
-    "itemsEtag" : "\"4be97b0afe87051ea8b8aa9decf489caaf5c5b0120d5f47bdd4c7560f0275bda\"",
-    "projectNumber" : 329,
-    "projectId" : "PVT_kwDOFN-d0c4BvUfn",
+    "thirdNumber" : 138,
+    "since" : "2026-12-10T08:59:47Z",
+    "etag" : "\"6a0f0bf407a8cb7ab7b131108b779df71a31f39605e7e90558c66a1ba7e246eb\"",
+    "itemsEtag" : "\"77c21ab91d36bed847099265d96bf51a6e3c0b2f6676081b9286a4faeb9e1ae3\"",
+    "projectNumber" : 331,
+    "projectId" : "PVT_kwDOFN-d0c4BvUm2",
     "repositoryId" : "R_kgDOVc0D8w",
-    "issueIds" : [ "I_kwDOVc0D888AAAABnDtxvA", "I_kwDOVc0D888AAAABnDt0RQ" ],
+    "issueIds" : [ "I_kwDOVc0D888AAAABnEAQ4w", "I_kwDOVc0D888AAAABnEATpA" ],
     "unknownIssueId" : "I_kwDOAAAAAM4AAAAB",
-    "itemIds" : [ "PVTI_lADOFN-d0c4BvUfnzhQJukc", "PVTI_lADOFN-d0c4BvUfnzhQJuks" ],
-    "fieldId" : "PVTSSF_lADOFN-d0c4BvUfnzhtVJfc",
-    "statusFieldId" : "PVTSSF_lADOFN-d0c4BvUfnzhtVJes",
+    "itemIds" : [ "PVTI_lADOFN-d0c4BvUm2zhQKB88", "PVTI_lADOFN-d0c4BvUm2zhQKB9I" ],
+    "fieldId" : "PVTSSF_lADOFN-d0c4BvUm2zhtVQS4",
+    "statusFieldId" : "PVTSSF_lADOFN-d0c4BvUm2zhtVQSE",
     "statusOptionId" : "f75ad846",
-    "textFieldId" : "PVTF_lADOFN-d0c4BvUfnzhtVJgY",
-    "numberFieldId" : "PVTF_lADOFN-d0c4BvUfnzhtVJgc",
-    "fieldDatabaseIds" : [ 458565099, 458565111, 458565126, 458565127 ],
-    "label" : "forge-client-issues-1db25ad3/topic a.b",
+    "textFieldId" : "PVTF_lADOFN-d0c4BvUm2zhtVQT0",
+    "numberFieldId" : "PVTF_lADOFN-d0c4BvUm2zhtVQT4",
+    "fieldDatabaseIds" : [ 458572065, 458572078, 458572093, 458572094 ],
+    "label" : "forge-client-issues-7ff58311/topic a.b",
     "account" : "pending",
     "deployKey" : 0,
     "pull" : 0,
@@ -56,7 +56,7 @@
   },
   "request_body" : {
     "variables" : {
-      "id" : "PVTI_lADOFN-d0c4BvUfnzhQJukc"
+      "id" : "PVTI_lADOFN-d0c4BvUm2zhQKB88"
     },
     "query" : "query ItemValues($id: ID!, $after: String) { node(id: $id) { ... on ProjectV2Item { fieldValues(first: 100, after: $after) { nodes { __typename ... on ProjectV2ItemFieldSingleSelectValue { optionId name updatedAt field { ... on ProjectV2FieldCommon { id } } } ... on ProjectV2ItemFieldTextValue { text updatedAt field { ... on ProjectV2FieldCommon { id } } } ... on ProjectV2ItemFieldNumberValue { number updatedAt field { ... on ProjectV2FieldCommon { id } } } } pageInfo { hasNextPage endCursor } } } } rateLimit { cost remaining resetAt } }"
   }

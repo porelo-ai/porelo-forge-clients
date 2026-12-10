@@ -33,6 +33,7 @@ import org.fuin.porelo.forge.github.GitHubGraphQl.ListPage;
 import org.fuin.porelo.forge.github.GitHubGraphQl.Look;
 import org.fuin.porelo.forge.github.GitHubGraphQl.NewIssue;
 import org.fuin.porelo.forge.github.GitHubGraphQl.NewOption;
+import org.fuin.porelo.forge.github.GitHubGraphQl.OpenIssueIds;
 import org.fuin.porelo.forge.github.GitHubGraphQl.PageInfo;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ProjectField;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ProjectFields;
@@ -108,13 +109,18 @@ final class ProjectBoard {
     private static final String LIMITS =
             "$labels: Int!, $subIssues: Int!, $blockedBy: Int!, $fieldValues: Int!";
 
+    /** A page of a project's fields, as the read of its fields and the look both select it. */
+    private static final String FIELD_NODES =
+            "nodes { __typename"
+                    + " ... on ProjectV2FieldCommon { id databaseId name dataType }"
+                    + " ... on ProjectV2SingleSelectField { options { id name color description } } } "
+                    + PAGE;
+
     static final String PROJECT_FIELDS =
             "query ProjectFields($org: String!, $number: Int!, $after: String) {"
                     + " organization(login: $org) { projectV2(number: $number) { id title updatedAt"
-                    + " fields(first: 100, after: $after) { nodes { __typename"
-                    + " ... on ProjectV2FieldCommon { id databaseId name dataType }"
-                    + " ... on ProjectV2SingleSelectField { options { id name color description } } } "
-                    + PAGE
+                    + " fields(first: 100, after: $after) { "
+                    + FIELD_NODES
                     + " } } } "
                     + COST
                     + " }";
@@ -145,18 +151,27 @@ final class ProjectBoard {
 
     static final String PROJECT_ITEM_STAMPS =
             "query ProjectItemStamps($org: String!, $number: Int!, $first: Int!, $after: String,"
-                    + " $query: String, $relations: Int!) {"
+                    + " $query: String, $relations: Int!, $withRelations: Boolean!) {"
                     + " organization(login: $org) { projectV2(number: $number) {"
                     + " items(first: $first, after: $after, query: $query) { totalCount nodes {"
                     + " id isArchived updatedAt content { __typename ... on Issue { id updatedAt"
-                    + " subIssues(first: $relations) { totalCount "
+                    + " subIssues(first: $relations) @include(if: $withRelations) { totalCount "
                     + REF
                     + " }"
-                    + " blockedBy(first: $relations) { totalCount "
+                    + " blockedBy(first: $relations) @include(if: $withRelations) { totalCount "
                     + REF
                     + " } } } } "
                     + PAGE
                     + " } } } "
+                    + COST
+                    + " }";
+
+    static final String OPEN_ISSUE_IDS =
+            "query OpenIssueIds($owner: String!, $name: String!, $first: Int!, $after: String) {"
+                    + " repository(owner: $owner, name: $name) {"
+                    + " issues(states: OPEN, first: $first, after: $after) { totalCount nodes { id } "
+                    + PAGE
+                    + " } } "
                     + COST
                     + " }";
 
@@ -345,11 +360,17 @@ final class ProjectBoard {
 
     // The look
 
-    /** An open issue's count and the newest one's change, the selection under each repository. */
+    /**
+     * The count of open issues and the change of the newest issue of any state, the selection under
+     * each repository.
+     */
     private static final String OPEN_ISSUES =
             " { issues(states: OPEN) { totalCount }"
-                    + " newest: issues(states: OPEN, orderBy: {field: UPDATED_AT, direction: DESC},"
+                    + " newest: issues(orderBy: {field: UPDATED_AT, direction: DESC},"
                     + " first: 1) { nodes { updatedAt } } }";
+
+    /** The most of a project's fields a look reads; it never pages them. */
+    static final int LOOK_FIELDS = 100;
 
     private static final java.util.regex.Pattern LOOK_ALIAS =
             java.util.regex.Pattern.compile("r(0|[1-9]\\d{0,8})");
@@ -378,6 +399,14 @@ final class ProjectBoard {
         return parts;
     }
 
+    /** A page of a repository's open issue ids; the owner and name travel in variables. */
+    static Map<String, Object> openIssueIds(String repository, @Nullable String after, int first) {
+        String[] key = ownerAndName(repository);
+        return request(
+                OPEN_ISSUE_IDS,
+                variables("owner", key[0], "name", key[1], "first", first, "after", after));
+    }
+
     /** Whether a step of an error's path is the alias of one of the repositories asked. */
     static boolean lookAlias(JsonNode step, int asked) {
         if (!step.isTextual()) return false;
@@ -386,16 +415,22 @@ final class ProjectBoard {
     }
 
     /**
-     * The look in one query: the project by its id, each repository aliased {@code r<i>} with its
-     * owner in {@code $o<i>} and name in {@code $n<i>}, and the issues by their ids; only the
-     * indexes enter the document, and a part with nothing to ask is left out.
+     * The look in one query: the project by its id with its first page of fields, each repository
+     * aliased {@code r<i>} with its owner in {@code $o<i>} and name in {@code $n<i>}, and the
+     * issues by their ids; only the indexes enter the document, and a part with nothing to ask is
+     * left out.
      */
     static Map<String, Object> look(
             String projectId, List<String> repositories, List<String> issueIds) {
         StringBuilder header = new StringBuilder("query Look($project: ID!");
         StringBuilder body =
                 new StringBuilder(
-                        " node(id: $project) { ... on ProjectV2 { updatedAt items { totalCount } } }");
+                        " node(id: $project) { ... on ProjectV2 { updatedAt items { totalCount }"
+                                + " fields(first: "
+                                + LOOK_FIELDS
+                                + ") { "
+                                + FIELD_NODES
+                                + " } } }");
         Map<String, Object> variables = new LinkedHashMap<>();
         variables.put("project", projectId);
         for (int index = 0; index < repositories.size(); index++) {
@@ -469,9 +504,12 @@ final class ProjectBoard {
                                 instant(node, "updatedAt"), state.equals("OPEN")));
             }
         }
+        JsonNode fields = project.path("fields");
         return new Look(
                 instant(project, "updatedAt"),
                 count(project.path("items")),
+                fields(fields),
+                pageInfo(fields).hasNextPage(),
                 marks,
                 issues,
                 cost(data),
@@ -987,6 +1025,19 @@ final class ProjectBoard {
         JsonNode project = data.path("organization").path("projectV2");
         if (!project.isObject()) throw new UnreadableAnswer("organization.projectV2");
         JsonNode fields = project.path("fields");
+        return new ProjectFields(
+                text(project, "id"),
+                text(project, "title"),
+                instant(project, "updatedAt"),
+                fields(fields),
+                pageInfo(fields),
+                cost(data));
+    }
+
+    /**
+     * A page of fields as {@link #FIELD_NODES} selects it; a field of no common kind is left out.
+     */
+    private static List<ProjectField> fields(JsonNode fields) {
         List<ProjectField> read = new ArrayList<>();
         for (JsonNode node : nodes(fields, "fields")) {
             if (!node.has("id")) continue;
@@ -1002,16 +1053,23 @@ final class ProjectBoard {
                             options,
                             number(node, "databaseId")));
         }
-        return new ProjectFields(
-                text(project, "id"),
-                text(project, "title"),
-                instant(project, "updatedAt"),
-                read,
-                pageInfo(fields),
-                cost(data));
+        return read;
     }
 
-    static ItemStamps itemStamps(JsonNode data) {
+    /** A page of a repository's open issue ids; a repository answered null fails. */
+    static OpenIssueIds openIssueIds(JsonNode data) {
+        JsonNode issues = data.path("repository").path("issues");
+        if (!issues.isObject()) throw new UnreadableAnswer("repository.issues");
+        List<String> ids = new ArrayList<>();
+        for (JsonNode node : nodes(issues, "issues")) ids.add(text(node, "id"));
+        return new OpenIssueIds(ids, count(issues), pageInfo(issues), cost(data));
+    }
+
+    /**
+     * A page of stamps; an issue's sub-issues and blockers read when they were asked, and are null
+     * when not.
+     */
+    static ItemStamps itemStamps(JsonNode data, boolean relations) {
         JsonNode items = data.path("organization").path("projectV2").path("items");
         if (!items.isObject()) throw new UnreadableAnswer("organization.projectV2.items");
         List<ItemStamp> read = new ArrayList<>();
@@ -1025,8 +1083,8 @@ final class ProjectBoard {
                             instant(node, "updatedAt"),
                             issue ? text(content, "id") : null,
                             issue ? instant(content, "updatedAt") : null,
-                            issue ? counted(content.path("subIssues")) : null,
-                            issue ? counted(content.path("blockedBy")) : null));
+                            issue && relations ? counted(content.path("subIssues")) : null,
+                            issue && relations ? counted(content.path("blockedBy")) : null));
         }
         return new ItemStamps(read, pageInfo(items), cost(data), count(items));
     }

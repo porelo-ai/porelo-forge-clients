@@ -623,7 +623,7 @@ class GitHubProjectsTest {
                                 + "}}},"
                                 + COST
                                 + "}}");
-        var page = graphQl(stamps).projectItemStamps(TOKEN, "o", 1, "C1", 100, "repo:o/r");
+        var page = graphQl(stamps).projectItemStamps(TOKEN, "o", 1, "C1", 100, "repo:o/r", true);
         JsonNode sent = request(stamps);
         assertThat(sent.path("variables").path("query").asText())
                 .as("the filter as a variable")
@@ -664,6 +664,128 @@ class GitHubProjectsTest {
         assertThat(page.items().subList(2, 4))
                 .as("a pull request, and an item whose content the token cannot see, have no issue")
                 .allSatisfy(stamp -> assertThat(stamp.issueId()).isNull());
+    }
+
+    // Prevents the times-only read from costing what the full one costs: it asks GitHub to leave
+    // sub-issues and blockers out, and reads none, while each issue keeps its id and time.
+    @Test
+    void leanItemStampsAskNoRelations() throws Exception {
+        var stamps =
+                answering(
+                        "{\"data\":{\"organization\":{\"projectV2\":{\"items\":{\"totalCount\":1,"
+                                + "\"nodes\":["
+                                + "{\"id\":\"PVTI_1\",\"isArchived\":false,"
+                                + "\"updatedAt\":\"2026-01-02T00:00:00Z\",\"content\":"
+                                + "{\"__typename\":\"Issue\",\"id\":\"I_1\","
+                                + "\"updatedAt\":\"2026-01-03T00:00:00Z\"}}],"
+                                + PAGE
+                                + "}}},"
+                                + COST
+                                + "}}");
+        var page = graphQl(stamps).projectItemStamps(TOKEN, "o", 1, null, 100, null, false);
+        JsonNode sent = request(stamps);
+        assertThat(sent.path("variables").path("withRelations").isBoolean())
+                .as("the switch sent as a Boolean")
+                .isTrue();
+        assertThat(sent.path("variables").path("withRelations").asBoolean())
+                .as("relations not asked")
+                .isFalse();
+        assertThat(sent.path("query").asText())
+                .as("each list under the switch")
+                .contains(
+                        "subIssues(first: $relations) @include(if: $withRelations)",
+                        "blockedBy(first: $relations) @include(if: $withRelations)");
+        var stamp = page.items().getFirst();
+        assertThat(stamp.issueId()).isEqualTo("I_1");
+        assertThat(stamp.issueUpdatedAt()).isEqualTo(Instant.parse("2026-01-03T00:00:00Z"));
+        assertThat(stamp.subIssues()).as("no sub-issues read").isNull();
+        assertThat(stamp.blockedBy()).as("no blockers read").isNull();
+    }
+
+    // Prevents a full read that GitHub answered without relations from passing as a lean one.
+    @Test
+    void aFullStampWithoutItsRelationsFails() {
+        var stamps =
+                answering(
+                        "{\"data\":{\"organization\":{\"projectV2\":{\"items\":{\"totalCount\":1,"
+                                + "\"nodes\":["
+                                + "{\"id\":\"PVTI_1\",\"isArchived\":false,"
+                                + "\"updatedAt\":\"2026-01-02T00:00:00Z\",\"content\":"
+                                + "{\"__typename\":\"Issue\",\"id\":\"I_1\","
+                                + "\"updatedAt\":\"2026-01-03T00:00:00Z\"}}],"
+                                + PAGE
+                                + "}}},"
+                                + COST
+                                + "}}");
+        assertThatExceptionOfType(GitHubException.class)
+                .isThrownBy(
+                        () ->
+                                graphQl(stamps)
+                                        .projectItemStamps(TOKEN, "o", 1, null, 100, null, true));
+    }
+
+    // Prevents a repository's open issue ids from being read without their count or cursor, the
+    // repository's name from entering the document, or a page from asking more than GitHub gives.
+    @Test
+    void openIssueIdsReadTheIdsTheirCountAndCursor() throws Exception {
+        var http =
+                answering(
+                        "{\"data\":{\"repository\":{\"issues\":{\"totalCount\":3,"
+                                + "\"nodes\":[{\"id\":\"I_1\"},{\"id\":\"I_2\"}],"
+                                + "\"pageInfo\":{\"hasNextPage\":true,\"endCursor\":\"Y3Vyc29y\"}}},"
+                                + COST
+                                + "}}");
+
+        var page = graphQl(http).openIssueIds(TOKEN, "o/r", "C1", 2);
+
+        JsonNode sent = request(http);
+        assertThat(sent.path("query").asText())
+                .isEqualTo(
+                        "query OpenIssueIds($owner: String!, $name: String!, $first: Int!,"
+                                + " $after: String) { repository(owner: $owner, name: $name) {"
+                                + " issues(states: OPEN, first: $first, after: $after) { totalCount"
+                                + " nodes { id } pageInfo { hasNextPage endCursor } } }"
+                                + " rateLimit { cost remaining resetAt } }");
+        assertThat(JSON.convertValue(sent.path("variables"), Map.class))
+                .isEqualTo(Map.of("owner", "o", "name", "r", "first", 2, "after", "C1"));
+        assertThat(page.ids()).containsExactly("I_1", "I_2");
+        assertThat(page.totalCount()).isEqualTo(3);
+        assertThat(page.pageInfo()).isEqualTo(new GitHubGraphQl.PageInfo(true, "Y3Vyc29y"));
+        assertThat(page.cost().cost()).isEqualTo(1);
+    }
+
+    // Prevents an unknown repository from reading as one without open issues.
+    @Test
+    void openIssueIdsOfAnUnknownRepositoryFail() {
+        String unknown =
+                "{\"data\":{\"repository\":null,"
+                        + COST
+                        + "},\"errors\":[{\"type\":\"NOT_FOUND\",\"path\":[\"repository\"],"
+                        + "\"message\":\"Could not resolve to a Repository with the name 'o/r'.\"}]}";
+        String silent = "{\"data\":{\"repository\":null," + COST + "}}";
+        assertThatExceptionOfType(GitHubException.class)
+                .as("as GitHub answers it")
+                .isThrownBy(() -> graphQl(answering(unknown)).openIssueIds(TOKEN, "o/r", null, 2))
+                .withMessageContaining("Could not resolve to a Repository");
+        assertThatExceptionOfType(GitHubException.class)
+                .as("null without an error")
+                .isThrownBy(() -> graphQl(answering(silent)).openIssueIds(TOKEN, "o/r", null, 2))
+                .withMessageContaining("repository");
+    }
+
+    // Prevents a page GitHub would refuse, or a repository not owner/name, from being sent.
+    @Test
+    void openIssueIdsOutsideTheirBoundsAreNotSent() {
+        var http = answering("{}");
+        var graphQl = graphQl(http);
+        for (int first : new int[] {0, GitHubGraphQl.MAX_OPEN_ISSUE_IDS + 1})
+            assertThatExceptionOfType(IllegalArgumentException.class)
+                    .as("a page of %d", first)
+                    .isThrownBy(() -> graphQl.openIssueIds(TOKEN, "o/r", null, first));
+        assertThatExceptionOfType(IllegalArgumentException.class)
+                .as("a repository without its owner")
+                .isThrownBy(() -> graphQl.openIssueIds(TOKEN, "r", null, 2));
+        assertThat(http.requests()).as("nothing sent").isEmpty();
     }
 
     // Prevents a stamp from naming an issue without its time or relations, or the reverse.
@@ -730,7 +852,7 @@ class GitHubProjectsTest {
                 .isThrownBy(
                         () ->
                                 graphQl(answering(body))
-                                        .projectItemStamps(TOKEN, "o", 1, null, 100, null))
+                                        .projectItemStamps(TOKEN, "o", 1, null, 100, null, true))
                 .withMessageContaining("updatedAt");
     }
 

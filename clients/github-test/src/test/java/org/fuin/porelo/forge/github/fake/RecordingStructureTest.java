@@ -165,6 +165,21 @@ class RecordingStructureTest {
                     "user");
 
     /**
+     * Differences that come and go from one recording to the next, each by recording and JSON path,
+     * with its reason: they may occur, and need not.
+     */
+    static final Map<String, String> ACCEPTED_AT_TIMES =
+            Map.ofEntries(
+                    Map.entry(
+                            "issues $[0].type: recorded object, fake null",
+                            "the state, not the shape: the run's two new issues were changed within"
+                                    + " seconds of each other and GitHub lists either first; one is"
+                                    + " typed, the board's first issue is not"),
+                    Map.entry(
+                            "issuesIfChanged $[0].type: recorded object, fake null",
+                            "the state, not the shape: as issues"));
+
+    /**
      * Differences the fake keeps on purpose, each by recording and JSON path, with its reason.
      * Nothing else may differ.
      */
@@ -348,7 +363,10 @@ class RecordingStructureTest {
         assertThat(differences)
                 .as("every accepted difference still occurs, so none stays listed past its reason")
                 .containsAll(ACCEPTED.keySet());
-        differences.removeIf(difference -> ACCEPTED.containsKey(difference));
+        differences.removeIf(
+                difference ->
+                        ACCEPTED.containsKey(difference)
+                                || ACCEPTED_AT_TIMES.containsKey(difference));
         Set<String> emptiesSeen = new TreeSet<>();
         differences.removeIf(
                 difference -> {

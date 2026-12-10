@@ -15,7 +15,9 @@ import org.jspecify.annotations.Nullable;
  * A GraphQL query document read by its structure, so a read answered from it does not depend on the
  * document's whitespace, commas, comments, argument order or alias names: the first operation's
  * name, its variables' defaults and its selection, each field with its alias, name, arguments by
- * name and own selection; and the fragments by name. A fragment spread is kept by its name.
+ * name and own selection; and the fragments by name. A fragment spread is kept by its name. Of the
+ * directives only {@code @include(if:)} and {@code @skip(if:)} on a field or a fragment spread are
+ * kept, as its conditions; every other directive is read and dropped.
  */
 final class GraphQlDocument {
     private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
@@ -44,10 +46,42 @@ final class GraphQlDocument {
     }
 
     /**
-     * A field selected: its alias, or its name when it has none, its name, its arguments by name,
-     * and its own selection; a fragment spread has the name {@code ...} and its fragment as alias.
+     * A field's {@code @include(if:)}, when {@code include}, or {@code @skip(if:)}, and its
+     * argument.
      */
-    record Field(String alias, String name, Map<String, Value> arguments, List<Field> selection) {}
+    record Condition(boolean include, Value test) {
+        /** Whether the field stands under this condition with the variables given. */
+        boolean holds(JsonNode variables) {
+            JsonNode value = test.resolve(variables);
+            if (!value.isBoolean())
+                throw new Unreadable(
+                        "@" + (include ? "include" : "skip") + "(if:) takes a Boolean");
+            return value.asBoolean() == include;
+        }
+    }
+
+    /**
+     * A field selected: its alias, or its name when it has none, its name, its arguments by name,
+     * its own selection, and the conditions it is selected under; a fragment spread has the name
+     * {@code ...} and its fragment as alias.
+     */
+    record Field(
+            String alias,
+            String name,
+            Map<String, Value> arguments,
+            List<Field> selection,
+            List<Condition> conditions) {
+        /** A field selected under no condition. */
+        Field(String alias, String name, Map<String, Value> arguments, List<Field> selection) {
+            this(alias, name, arguments, selection, List.of());
+        }
+
+        /** Whether every condition holds with the variables given, as GraphQL selects the field. */
+        boolean included(JsonNode variables) {
+            for (Condition condition : conditions) if (!condition.holds(variables)) return false;
+            return true;
+        }
+    }
 
     /**
      * A document read: its first operation's name, null when it has none, the defaults of its
@@ -167,12 +201,21 @@ final class GraphQlDocument {
             if (peek() == '!') expect('!');
         }
 
-        private void directives() {
+        /** Reads the directives in place, keeping only {@code @include} and {@code @skip}. */
+        private List<Condition> directives() {
+            List<Condition> conditions = new ArrayList<>();
             while (peek() == '@') {
                 expect('@');
-                name();
-                if (peek() == '(') arguments();
+                String name = name();
+                Map<String, Value> arguments = peek() == '(' ? arguments() : Map.of();
+                if (name.equals("include") || name.equals("skip")) {
+                    Value test = arguments.get("if");
+                    if (test == null || arguments.size() != 1)
+                        throw unreadable("@" + name + " takes one argument, if");
+                    conditions.add(new Condition(name.equals("include"), test));
+                }
             }
+            return conditions;
         }
 
         private List<Field> selection(int depth) {
@@ -184,18 +227,19 @@ final class GraphQlDocument {
                     at += 3;
                     skip();
                     if (peek() == '{' || peek() == '@') {
-                        directives();
-                        fields.add(new Field("", "...", Map.of(), selection(depth + 1)));
+                        List<Condition> conditions = directives();
+                        fields.add(
+                                new Field("", "...", Map.of(), selection(depth + 1), conditions));
                         continue;
                     }
                     String named = name();
                     if (named.equals("on")) {
                         name();
-                        directives();
-                        fields.add(new Field("", "...", Map.of(), selection(depth + 1)));
+                        List<Condition> conditions = directives();
+                        fields.add(
+                                new Field("", "...", Map.of(), selection(depth + 1), conditions));
                     } else {
-                        directives();
-                        fields.add(new Field(named, "...", Map.of(), List.of()));
+                        fields.add(new Field(named, "...", Map.of(), List.of(), directives()));
                     }
                     continue;
                 }
@@ -206,9 +250,9 @@ final class GraphQlDocument {
                     name = name();
                 }
                 Map<String, Value> arguments = peek() == '(' ? arguments() : Map.of();
-                directives();
+                List<Condition> conditions = directives();
                 List<Field> inner = peek() == '{' ? selection(depth + 1) : List.of();
-                fields.add(new Field(alias, name, arguments, inner));
+                fields.add(new Field(alias, name, arguments, inner, conditions));
             }
             expect('}');
             return fields;
