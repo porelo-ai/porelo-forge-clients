@@ -5,10 +5,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.sun.net.httpserver.HttpExchange;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.time.Duration;
 import java.util.List;
 
@@ -34,9 +32,9 @@ final class Control {
         this.fake = fake;
     }
 
-    void handle(HttpExchange exchange) throws IOException {
+    void handle(Wire.Exchange exchange) throws IOException {
         byte[] body;
-        try (InputStream in = exchange.getRequestBody()) {
+        try (InputStream in = exchange.body()) {
             body = in.readNBytes(MOST_BODY + 1);
         }
         if (body.length > MOST_BODY) {
@@ -45,19 +43,15 @@ final class Control {
         }
         Reply reply;
         try {
-            reply = answer(exchange.getRequestMethod(), exchange.getRequestURI().getPath(), body);
+            reply = answer(exchange.method(), exchange.uri().getPath(), body);
         } catch (JsonProcessingException | IllegalArgumentException refused) {
             reply = message(400, String.valueOf(refused.getMessage()));
         }
         send(exchange, reply);
     }
 
-    private static void send(HttpExchange exchange, Reply reply) throws IOException {
-        reply.headers().forEach((name, value) -> exchange.getResponseHeaders().set(name, value));
-        exchange.sendResponseHeaders(reply.status(), reply.body().length);
-        try (OutputStream out = exchange.getResponseBody()) {
-            out.write(reply.body());
-        }
+    private static void send(Wire.Exchange exchange, Reply reply) throws IOException {
+        exchange.respond(reply.status(), reply.headers(), reply.body());
     }
 
     private Reply answer(String method, String path, byte[] body) throws IOException {

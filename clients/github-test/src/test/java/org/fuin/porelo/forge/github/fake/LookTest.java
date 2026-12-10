@@ -58,19 +58,15 @@ class LookTest {
         return board.now();
     }
 
-    // Prevents a test from taking the look's time of the answer for the board's clock: the JDK's
-    // server writes the Date header itself from the real clock, after the fake has set its headers.
+    // Prevents a client that takes GitHub's time from the Date header from reading the board's
+    // times as in the future once its clock moved on: the answer's time is the board's.
     @Test
-    void theTimeOfTheAnswerIsTheRealClocks() {
-        later(86_400);
-        Instant before = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+    void theTimeOfTheAnswerIsTheBoardsClock() {
+        Instant board = later(86_400).truncatedTo(ChronoUnit.SECONDS);
 
         Look look = look();
 
-        Instant after = Instant.now();
-        assertThat(look.answeredAt())
-                .as("the real time, not the board's, a day ahead")
-                .isBetween(before, after);
+        assertThat(look.answeredAt()).as("the board's time, not the real one").isEqualTo(board);
     }
 
     // Prevents the look from answering marks other than the board's, or from taking more than one

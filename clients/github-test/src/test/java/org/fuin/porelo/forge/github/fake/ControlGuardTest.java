@@ -102,7 +102,7 @@ class ControlGuardTest {
             String path = "/repos/fake-org/one/issues";
 
             assertThat(Raw.exchange(github, "GET", path, null, Map.of(), "").status())
-                    .as("no Host, refused by the JDK's server before the fake's guard")
+                    .as("no Host, refused")
                     .isIn(400, 403);
             assertThat(Raw.get(github, path, "attacker.example:" + port, Map.of()).status())
                     .as("another name")
