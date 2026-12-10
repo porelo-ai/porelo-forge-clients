@@ -823,7 +823,8 @@ final class GraphQlReads {
                 return issue != null && issue.repo.fullName().equalsIgnoreCase(repository);
             }
             if (day == null) return true;
-            LocalDate changed = LocalDate.ofInstant(view.changed(item), ZoneOffset.UTC);
+            // GitHub's filter goes by the item's own time, which a comment on its issue leaves.
+            LocalDate changed = LocalDate.ofInstant(item.updatedAt, ZoneOffset.UTC);
             return switch (compare) {
                 case ">=" -> !changed.isBefore(day);
                 case ">" -> changed.isAfter(day);

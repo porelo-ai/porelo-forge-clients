@@ -139,13 +139,6 @@ final class BoardView {
         return values;
     }
 
-    /** When an item last changed, its issue's change included, as GitHub's filter reads it. */
-    Instant changed(Board.Item item) {
-        Board.Issue issue = issue(item.contentId);
-        if (issue != null && issue.updatedAt.isAfter(item.updatedAt)) return issue.updatedAt;
-        return item.updatedAt;
-    }
-
     /** A time as GitHub writes it, to the second. */
     static String time(Instant at) {
         return at.truncatedTo(ChronoUnit.SECONDS).toString();

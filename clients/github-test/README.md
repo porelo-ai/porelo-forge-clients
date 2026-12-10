@@ -135,7 +135,8 @@ Each moves `updatedAt`: a value, a close or a new issue on the board moves the i
 the project's; a close, a title or a new issue off the board moves only the issue's; a title of an issue on the board
 moves the issue's, the item's and the project's; a comment moves only the issue's, with its comment count; a link
 moves none. As measured on GitHub, a comment changes the tag of its repository's open-issue list, the newest time a
-look reads, and the tag of the item-list page holding the issue, if any, but no other page.
+look reads, and the tag of the item-list page holding the issue, if any, but no other page. The item filter
+`updated:` selects by the item's own `updatedAt`, as GitHub's does, so a comment leaves its item out of it.
 
 ## Recording the real board's shape
 

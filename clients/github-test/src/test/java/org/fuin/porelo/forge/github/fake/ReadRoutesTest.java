@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.net.http.HttpClient;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -124,12 +125,11 @@ class ReadRoutesTest {
         assertThat(byRepo.totalCount()).isEqualTo(ofRepo.size());
 
         LocalDate day = LocalDate.of(2026, 3, 1);
-        BoardView view = new BoardView(board);
         List<String> since =
                 board.items.stream()
                         .filter(
                                 item ->
-                                        !LocalDate.ofInstant(view.changed(item), ZoneOffset.UTC)
+                                        !LocalDate.ofInstant(item.updatedAt, ZoneOffset.UTC)
                                                 .isBefore(day))
                         .map(item -> item.id)
                         .toList();
@@ -143,6 +143,33 @@ class ReadRoutesTest {
         assertThat(unknown.items()).isEmpty();
         assertThat(unknown.totalCount()).isZero();
         assertThat(unknown.pageInfo().hasNextPage()).isFalse();
+    }
+
+    // Prevents a client tested against the fake from relying on the day filter to see a comment,
+    // which GitHub's filter never shows: it selects by the item's own time, which a comment leaves.
+    @Test
+    void theDayFilterSelectsByTheItemsTimeNotItsIssues() {
+        Board.Item item =
+                board.items.stream()
+                        .filter(candidate -> candidate.contentId != null)
+                        .findFirst()
+                        .orElseThrow();
+        Board.Issue issue = board.issues.get(item.contentId);
+        Edits.advance(board, Duration.ofDays(400));
+        String today = "updated:>=" + LocalDate.ofInstant(board.now(), ZoneOffset.UTC);
+
+        Edits.comment(board, issue.repo.fullName() + "#" + issue.number, "echo marker");
+        ProjectItems afterComment = graphQl.projectItems(TOKEN, ORG, PROJECT, null, 100, today);
+        Edits.move(board, item.id, "Done");
+        ProjectItems afterValue = graphQl.projectItems(TOKEN, ORG, PROJECT, null, 100, today);
+
+        assertThat(afterComment.items())
+                .as("a comment moves only the issue, so the item stays out")
+                .isEmpty();
+        assertThat(afterValue.items())
+                .as("a value moves the item, so it comes in")
+                .extracting(ProjectItem::id)
+                .containsExactly(item.id);
     }
 
     // Prevents a change check from missing a change: every stamp must carry its item's and issue's
