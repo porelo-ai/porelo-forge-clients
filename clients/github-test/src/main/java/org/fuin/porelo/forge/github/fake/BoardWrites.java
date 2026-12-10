@@ -133,14 +133,11 @@ final class BoardWrites {
         }
     }
 
-    /** A field value's change: the item's, its issue's and the project's {@code updatedAt} move. */
+    /**
+     * A field value's change: the item's and the project's {@code updatedAt} move, not its issue's.
+     */
     static void itemChanged(Board board, Board.Item item) {
-        Instant now = board.now();
-        item.updatedAt = now;
-        if (item.contentId != null) {
-            Board.Issue issue = board.issues.get(item.contentId);
-            if (issue != null) issue.updatedAt = now;
-        }
+        item.updatedAt = board.now();
         board.touch();
     }
 

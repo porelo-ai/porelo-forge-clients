@@ -31,9 +31,9 @@ class EditsTest {
     }
 
     // Prevents a move from leaving a stamp behind, so a program reading changes since a time would
-    // miss the moved item.
+    // miss the moved item, or from moving the issue's, which GitHub leaves for a value.
     @Test
-    void aMoveSetsTheStatusAndMovesItemIssueAndProject() {
+    void aMoveSetsTheStatusAndMovesItemAndProjectButNotTheIssue() {
         Board board = movedOn();
         Board.Item item = board.items.get(1);
 
@@ -43,7 +43,9 @@ class EditsTest {
         assertThat(item.values.get(status.id).optionId()).isEqualTo("opt-done");
         assertThat(item.values.get(status.id).updatedAt()).isEqualTo(LATER);
         assertThat(item.updatedAt).isEqualTo(LATER);
-        assertThat(HandBuiltBoard.issue(board, 2).updatedAt).isEqualTo(LATER);
+        assertThat(HandBuiltBoard.issue(board, 2).updatedAt)
+                .as("a value leaves its issue's time")
+                .isEqualTo(HandBuiltBoard.START);
         assertThat(board.projectUpdatedAt).isEqualTo(LATER);
         assertThat(board.items.getFirst().updatedAt)
                 .as("the other item is not moved")

@@ -70,10 +70,6 @@ public final class Edits {
         Instant now = board.now();
         item.values.put(field.id, new Board.Value(option.id(), null, null, now));
         item.updatedAt = now;
-        if (item.contentId != null) {
-            Board.Issue issue = board.issues.get(item.contentId);
-            if (issue != null) issue.updatedAt = now;
-        }
         board.touch();
     }
 

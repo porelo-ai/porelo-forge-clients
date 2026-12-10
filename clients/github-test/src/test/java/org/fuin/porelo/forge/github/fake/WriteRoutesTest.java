@@ -497,8 +497,9 @@ class WriteRoutesTest {
     }
 
     // Prevents a write from moving updatedAt where GitHub does not, or leaving it where GitHub
-    // moves it: a value or an issue's own change moves the issue's, the item's and the
-    // project's; a link none; an item's place only the project's order.
+    // moves it: an issue's own change moves the issue's, the item's and the project's; a value
+    // the item's and the project's, never its issue's; a link none; an item's place only the
+    // project's order.
     @Test
     void updatedAtMovesAsOnGitHub() {
         at(T1);
@@ -510,7 +511,7 @@ class WriteRoutesTest {
                         new ItemChange.Value(FieldValue.text(item(1).id, note.id, "echo marker"))));
         assertThat(issue(0).updatedAt).isEqualTo(T1);
         assertThat(item(0).updatedAt).isEqualTo(T1);
-        assertThat(issue(1).updatedAt).as("a value moves its issue's").isEqualTo(T1);
+        assertThat(issue(1).updatedAt).as("a value leaves its issue's").isEqualTo(T0);
         assertThat(item(1).updatedAt).isEqualTo(T1);
         assertThat(item(1).values.get(note.id).updatedAt()).isEqualTo(T1);
         assertThat(issue(2).updatedAt).as("an issue not written stays").isEqualTo(T0);
@@ -529,7 +530,7 @@ class WriteRoutesTest {
         assertThat(links.complete()).isTrue();
         assertThat(List.of(issue(0).updatedAt, issue(1).updatedAt, issue(2).updatedAt))
                 .as("a link moves no issue")
-                .containsExactly(T1, T1, T0);
+                .containsExactly(T1, T0, T0);
         assertThat(List.of(item(0).updatedAt, item(1).updatedAt, item(2).updatedAt))
                 .as("a link or a place moves no item")
                 .containsExactly(T1, T1, T0);

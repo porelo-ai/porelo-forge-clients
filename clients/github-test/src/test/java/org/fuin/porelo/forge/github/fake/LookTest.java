@@ -117,14 +117,21 @@ class LookTest {
                 .isEqualTo(new RepositoryMark(opened, 3));
     }
 
-    // Prevents a move on the board from leaving the project's mark where it was.
+    // Prevents a move on the board from leaving the project's mark where it was, or from moving
+    // the repository's, which GitHub leaves for a value, so a client tested here would read the
+    // repository again where on GitHub it would not.
     @Test
-    void aMoveMovesTheProjectsMark() {
+    void aMoveMovesTheProjectsMarkAndNotTheRepositorys() {
+        RepositoryMark before = look().repositories().get(REPOSITORY);
         Instant moved = later(60);
 
         Edits.move(board, 0, "Done");
+        Look after = look();
 
-        assertThat(look().projectUpdatedAt()).isEqualTo(moved);
+        assertThat(after.projectUpdatedAt()).isEqualTo(moved);
+        assertThat(after.repositories().get(REPOSITORY))
+                .as("a value leaves the repository's mark")
+                .isEqualTo(before);
     }
 
     // Prevents one repository the token cannot see from failing the whole look.

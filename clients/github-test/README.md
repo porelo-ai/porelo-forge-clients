@@ -131,8 +131,8 @@ applied. Issues are named `owner/repo#number`, items by their index in the board
 - `{"edit":"comment","issue":"<owner/repo#n>","body":"..."}` comments on the issue as someone else;
 - `{"edit":"link","parent":"<owner/repo#n>","sub":"<owner/repo#n>"}` makes the second a sub-issue of the first.
 
-Each moves `updatedAt`: a value, a close or a new issue on the board moves the item's, the issue's and
-the project's; a close, a title or a new issue off the board moves only the issue's; a title of an issue on the board
+Each moves `updatedAt`: a value moves the item's and the project's, never the issue's; a close or a new issue
+on the board moves the item's, the issue's and the project's; a close, a title or a new issue off the board moves only the issue's; a title of an issue on the board
 moves the issue's, the item's and the project's; a comment moves only the issue's, with its comment count; a link
 moves none. As measured on GitHub, a comment changes the tag of its repository's open-issue list, the newest time a
 look reads, and the tag of the item-list page holding the issue, if any, but no other page. The item filter
