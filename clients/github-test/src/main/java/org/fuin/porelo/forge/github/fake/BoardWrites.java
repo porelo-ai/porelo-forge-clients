@@ -321,12 +321,17 @@ final class BoardWrites {
 
     // The board's items
 
-    /** Puts an item after another, or first; the project's order alone changes. */
+    /**
+     * Puts an item after another, or first; the item's and the project's {@code updatedAt} move,
+     * not its issue's, as GitHub's do.
+     */
     static void position(Board board, String itemId, @Nullable String afterId) {
         Board.Item item = item(board, itemId);
         Board.Item after = afterId == null ? null : item(board, afterId);
         board.items.remove(item);
         board.items.add(after == null ? 0 : board.items.indexOf(after) + 1, item);
+        item.updatedAt = board.now();
+        board.touch();
     }
 
     /** Puts an issue on the board, at its end; one already on it answers its item, as measured. */

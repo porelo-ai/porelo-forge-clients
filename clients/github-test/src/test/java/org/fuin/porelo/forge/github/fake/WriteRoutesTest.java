@@ -526,8 +526,8 @@ class WriteRoutesTest {
 
     // Prevents a write from moving updatedAt where GitHub does not, or leaving it where GitHub
     // moves it: an issue's own change moves the issue's, the item's and the project's; a value
-    // the item's and the project's, never its issue's; a link none; an item's place only the
-    // project's order.
+    // the item's and the project's, never its issue's; a link none; an item's place the item's
+    // and the project's, never its issue's.
     @Test
     void updatedAtMovesAsOnGitHub() {
         at(T1);
@@ -560,9 +560,9 @@ class WriteRoutesTest {
                 .as("a link moves no issue")
                 .containsExactly(T1, T0, T0);
         assertThat(List.of(item(0).updatedAt, item(1).updatedAt, item(2).updatedAt))
-                .as("a link or a place moves no item")
-                .containsExactly(T1, T1, T0);
-        assertThat(board.projectUpdatedAt).as("nor the project").isEqualTo(T1);
+                .as("a link moves no item, a place the one placed")
+                .containsExactly(T1, T1, T2);
+        assertThat(board.projectUpdatedAt).as("a place moves the project's").isEqualTo(T2);
         assertThat(board.items.getFirst()).isSameAs(item(2));
 
         graphQl.changeItems(
