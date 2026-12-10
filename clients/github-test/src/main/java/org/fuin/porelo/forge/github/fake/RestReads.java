@@ -24,9 +24,10 @@ import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The REST reads of the board's issues, labels, comments and project items, each answered in the
- * shape GitHub's recorded answer to the same path has. Every 200 carries a strong entity tag of its
- * body, and a request that sends that tag back gets 304 without a body.
+ * The REST reads of the board's issues, labels, comments, project items and organization issue
+ * fields, each answered in the shape GitHub's recorded answer to the same path has. Every 200
+ * carries a strong entity tag of its body, and a request that sends that tag back gets 304 without
+ * a body.
  */
 final class RestReads {
     private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
@@ -65,6 +66,10 @@ final class RestReads {
                         ISSUE + "/dependencies/blocking$",
                         read -> related(read, read.view::blocking)),
                 new RestRoute("/repos/{owner}/{repo}/labels", REPO + "/labels$", RestReads::labels),
+                new RestRoute(
+                        "/orgs/{org}/issue-fields",
+                        "^/orgs/([^/]+)/issue-fields$",
+                        RestReads::issueFields),
                 new RestRoute(
                         "/orgs/{org}/projectsV2/{number}/items",
                         "^/orgs/([^/]+)/projectsV2/(\\d+)/items$",
@@ -165,6 +170,16 @@ final class RestReads {
         return read.page(
                 new ArrayList<>(repo.labels.values()),
                 label -> RestShapes.label(read.api(), repo, label));
+    }
+
+    /** The organization's issue fields, all at once and unpaged, as GitHub answers them. */
+    private static Reply issueFields(Read read) {
+        Board board = read.view.board;
+        if (!read.group(1).equalsIgnoreCase(board.org)) return notFound("Not Found");
+        ArrayNode body = JSON.arrayNode();
+        for (Board.IssueField field : board.issueFields)
+            body.add(RestShapes.issueField(field, board.createdAt));
+        return Reply.json(200, body);
     }
 
     private static Reply projectItems(Read read) {

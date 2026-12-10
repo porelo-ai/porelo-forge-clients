@@ -86,7 +86,11 @@ final class RestShapes {
         if (issue.closedAt == null) node.putNull("closed_at");
         else node.put("closed_at", BoardView.time(issue.closedAt));
         node.put("author_association", issue.authorAssociation);
-        node.putArray("issue_field_values");
+        ArrayNode fieldValues = node.putArray("issue_field_values");
+        for (Board.IssueFieldValue value : issue.fieldValues.values()) {
+            Board.IssueField field = view.board.issueField(value.fieldId());
+            if (field != null) fieldValues.add(issueFieldValue(field, value));
+        }
         if (issue.issueType == null) node.putNull("type");
         else node.set("type", issueType(issue.issueType, issue.createdAt));
         // Every issue recorded, read or written, carries this status, and only Backlog.
@@ -156,6 +160,64 @@ final class RestShapes {
         type.put("updated_at", BoardView.time(at));
         type.put("is_enabled", true);
         return type;
+    }
+
+    /**
+     * An issue's value of an organization's issue field, as {@code updateIssue} records it: a
+     * select value names its option's id as its value and the option beside it; another value is
+     * its text or number, which no recording shows.
+     */
+    static ObjectNode issueFieldValue(Board.IssueField field, Board.IssueFieldValue value) {
+        ObjectNode node = JSON.objectNode();
+        node.put("issue_field_id", field.id);
+        node.put("node_id", value.nodeId());
+        node.put("data_type", field.dataType);
+        node.put("issue_field_name", field.name);
+        Board.IssueFieldOption option = value.option();
+        if (option != null) {
+            node.put("value", option.id());
+            ObjectNode chosen = node.putObject("single_select_option");
+            chosen.put("id", option.id());
+            chosen.put("name", option.name());
+            chosen.put("color", option.color());
+        } else if (value.number() != null) {
+            node.put("value", value.number());
+        } else {
+            node.put("value", value.text());
+        }
+        return node;
+    }
+
+    /**
+     * An organization's issue field as {@code issueFields} records it, a select field with its
+     * options. No recording decides its times; they are the board's, as its repositories' are.
+     */
+    static ObjectNode issueField(Board.IssueField field, Instant at) {
+        ObjectNode node = JSON.objectNode();
+        node.put("id", field.id);
+        node.put("node_id", field.nodeId);
+        node.put("name", field.name);
+        if (field.description == null) node.putNull("description");
+        else node.put("description", field.description);
+        node.put("data_type", field.dataType);
+        node.put("created_at", BoardView.time(at));
+        node.put("updated_at", BoardView.time(at));
+        node.put("visibility", "organization_members_only");
+        if (field.dataType.endsWith("_select")) {
+            ArrayNode options = node.putArray("options");
+            for (Board.IssueFieldOption option : field.options) {
+                ObjectNode written = options.addObject();
+                written.put("id", option.id());
+                written.put("name", option.name());
+                if (option.description() == null) written.putNull("description");
+                else written.put("description", option.description());
+                written.put("color", option.color());
+                written.put("priority", option.priority());
+                written.put("created_at", BoardView.time(at));
+                written.put("updated_at", BoardView.time(at));
+            }
+        }
+        return node;
     }
 
     /** A label as {@code labels} and {@code createLabel} record it. */

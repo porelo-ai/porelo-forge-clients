@@ -74,6 +74,16 @@ try (var github = FakeGitHub.start(board, CostModel.measured())) {
   primary rate limit, REST 403 `API rate limit exceeded.` with `x-ratelimit-remaining` 0 and its reset, and GraphQL
   200 with `RATE_LIMITED`, a request the fake cannot read included, until the board's clock passes its reset, one
   hour after the first request that spent from it.
+- **Issue fields:** every board's organization holds GitHub's default issue fields, as recorded: Priority (Urgent,
+  High, Medium, Low), Start date, Target date and Effort (High, Medium, Low), and no issue holds a value at first.
+  Their ids are the fake's own, not GitHub's, so a caller takes them from `GET /orgs/{org}/issue-fields`, which
+  answers them; an issue's REST create or update with `issue_field_values` replaces
+  all of its values with those sent, a select value by its option's name, a date as a day, and every REST issue
+  lists them in `issue_field_values` and GraphQL's `issueFieldValues` them all, a select value with its name. A value
+  sent again unchanged keeps its node id. An unknown field or option,
+  or a value of the wrong kind, is refused 422 and changes nothing. A value set or removed moves the issue's
+  `updatedAt`, its item's 1 s later and the project's to the item's; a later change within that second leaves the
+  project's time where it is, never moving it back.
 - **REST shapes:** an issue, user, label, type and comment are rendered once, for reads and writes alike, with every API
   URL under the base the request was sent to, `Location` included.
 - **Callers:** every request, to a GitHub route or the control endpoint, whose `Host` is not the loopback address or
@@ -83,6 +93,9 @@ try (var github = FakeGitHub.start(board, CostModel.measured())) {
   `If-None-Match` holding it, its weak form, a list naming it or `*` gets 304.
 - **Item cursors:** a page's cursor names the item it follows. Once that item is off the board, the cursor goes on
   after the item that held its place, so the page after it is the same, as GitHub's is.
+- **Other cursors:** the cursor of every other list, a repository's open issue ids among them, is a place in the list
+  as it stands at each read; an issue closed before the cursor between two pages moves the next page by one, where
+  GitHub's cursor names the issue's creation time.
 - **Times:** every time the fake writes, in reads, writes and the control endpoint, is to the second, as GitHub
   writes it.
 
@@ -114,7 +127,7 @@ as a page in a browser does, is refused 403.
 | `GET /_fake/charged` | `{chargedMillis, elapsedMillis}`: the time charged for the record, and its longest chain |
 | `POST /_fake/faults` with `{count, kindPrefix, fault}` | plans a fault, a `Fault` by name, as `faults().next(...)` does |
 | `POST /_fake/faults/clear` | drops every planned fault |
-| `POST /_fake/edits` with a list of edits | applies them in order, answering `{applied, opened}` with the new issues |
+| `POST /_fake/edits` with a list of edits | applies them in order, answering `{applied, opened}` with the new and moved issues |
 | `POST /_fake/clock` with `{advanceSeconds}` | moves the board's clock on, answering `{now}`; a move past the last instant is refused 400 |
 
 ### Edits
@@ -130,12 +143,21 @@ applied. Issues are named `owner/repo#number`, items by their index in the board
   number, its item at the board's end when `onBoard` is true;
 - `{"edit":"title","issue":"<owner/repo#n>","title":"..."}` retitles the issue;
 - `{"edit":"comment","issue":"<owner/repo#n>","body":"..."}` comments on the issue as someone else;
-- `{"edit":"link","parent":"<owner/repo#n>","sub":"<owner/repo#n>"}` makes the second a sub-issue of the first.
+- `{"edit":"link","parent":"<owner/repo#n>","sub":"<owner/repo#n>"}` makes the second a sub-issue of the first;
+- `{"edit":"archive","item":"<id>"}` and `{"edit":"unarchive","item":"<id>"}` archive the item and bring it back;
+- `{"edit":"transfer","issue":"<owner/repo#n>","repo":"<owner/name>"}` moves the issue to another repository, where it
+  gets a new node id and that repository's next number, its new reference among `opened`; its labels stay behind;
+- `{"edit":"delete","issue":"<owner/repo#n>"}` deletes the issue.
 
 Each moves `updatedAt`: a value moves the item's and the project's, never the issue's; a close or a new issue on the
 board moves the item's, the issue's and the project's; a close, a title or a new issue off the board moves only the
 issue's; a title of an issue on the board moves the issue's, the item's and the project's; a comment moves only the
-issue's, with its comment count; a link moves none; a reorder moves the item's and the project's. As measured on
+issue's, with its comment count; a link moves none; a reorder moves the item's and the project's. An archive or
+unarchive moves the item's and the project's and leaves the issue's, and the item list and its count leave an archived
+item out. A transfer moves the issue's, the item's and the project's; the item stays, holding the issue's new id, and
+the old id is known no more; GitHub moves the item about 2 s after the issue, the fake at once. A delete takes the
+issue and its item away; an issue on the board lowers the item count and moves the project's time;
+no issue names a deleted one as parent, sub-issue or blocker after it. As measured on
 GitHub, a comment changes the tag of its repository's open-issue list, the newest time a look reads, and the tag of
 the item-list page holding the issue, if any, but no other page. The item filter `updated:` selects by the item's
 own `updatedAt`, as GitHub's does, so a comment leaves its item out of it. Setting a single-select field's options

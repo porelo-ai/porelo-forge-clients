@@ -92,7 +92,6 @@ class RecordingStructureTest {
                     "forks",
                     "head",
                     "installationRepositories",
-                    "issueFields",
                     "jobLogs",
                     "jobs",
                     "keys",
@@ -177,6 +176,13 @@ class RecordingStructureTest {
                                     + " typed, the board's first issue is not"),
                     Map.entry(
                             "issuesIfChanged $[0].type: recorded object, fake null",
+                            "the state, not the shape: as issues"),
+                    Map.entry(
+                            "issues $[0].issue_field_values: empty in the fake only",
+                            "the state, not the shape: the typed one of the two new issues also holds"
+                                    + " Priority, and GitHub lists either first"),
+                    Map.entry(
+                            "issuesIfChanged $[0].issue_field_values: empty in the fake only",
                             "the state, not the shape: as issues"));
 
     /**
@@ -244,10 +250,10 @@ class RecordingStructureTest {
                             + " labels' shape is compared where a recording holds some",
                     "labels.nodes: empty in the recording only",
                     "the state, not the shape: as labels",
-                    "issue_field_values: empty in the fake only",
-                    "not modelled: the fake has no issue fields, which no call it serves sets",
                     "issueFieldValues.nodes: empty in the fake only",
-                    "not modelled: as issue_field_values",
+                    "the state, not the shape: changeIssuesReadBack's issues are made from their"
+                            + " ids alone, without the Priority GitHub's first issue was made with;"
+                            + " the values' shape is compared where the board's issue holds one",
                     "projectItems.nodes: empty in the recording only",
                     "the state, not the shape: the recorded issue was off the board, the board's is"
                             + " on it",
@@ -760,6 +766,7 @@ class RecordingStructureTest {
                                     option.path("description").asText()));
                 b.fields.add(field);
             }
+            issueFields(b);
             Board.Repo repo =
                     repo(
                             b,
@@ -809,6 +816,16 @@ class RecordingStructureTest {
                 a.blockedBy.add(third.id);
             if (repo.labels.containsKey(label.id)) a.labels.add(label.id);
             a.issueType = "Task";
+            // The recorder made the first issue with Priority High, as createIssue records it.
+            Board.IssueField priority = b.issueFields.getFirst();
+            a.fieldValues.put(
+                    priority.id,
+                    new Board.IssueFieldValue(
+                            Board.nodeId("IFSSV", b.next()),
+                            priority.id,
+                            priority.option("High"),
+                            null,
+                            null));
             for (Board.Issue issue : List.of(a, second, third)) {
                 long commentId = b.next();
                 issue.comments.add(
@@ -853,6 +870,40 @@ class RecordingStructureTest {
                 for (Board.Issue issue : List.copyOf(b.issues.values()))
                     if (b.items.stream().noneMatch(item -> issue.id.equals(item.contentId)))
                         item(b, "", issue);
+        }
+
+        /**
+         * The organization's issue fields as {@code issueFields} records them, with GitHub's ids,
+         * which the recorded writes send.
+         */
+        private static void issueFields(Board b) {
+            JsonNode fields;
+            try {
+                JsonNode recording = JSON.readTree(RECORDINGS.resolve("issueFields.json").toFile());
+                fields = JSON.readTree(recording.path("body").asText());
+            } catch (IOException unreadable) {
+                throw new java.io.UncheckedIOException(unreadable);
+            }
+            b.issueFields.clear();
+            for (JsonNode node : fields) {
+                Board.IssueField field =
+                        new Board.IssueField(
+                                node.path("id").asLong(),
+                                node.path("name").asText(),
+                                node.path("description").asText(null),
+                                node.path("data_type").asText());
+                for (JsonNode option : node.path("options"))
+                    field.options.add(
+                            new Board.IssueFieldOption(
+                                    option.path("id").asLong(),
+                                    option.path("name").asText(),
+                                    option.path("description").isNull()
+                                            ? null
+                                            : option.path("description").asText(),
+                                    option.path("color").asText(),
+                                    option.path("priority").asInt()));
+                b.issueFields.add(field);
+            }
         }
 
         /** Makes on the board every issue, item, label and field a request's variables name. */

@@ -664,10 +664,37 @@ final class GraphQlReads {
         }
         refs(node, "subIssues", issue.subIssues, limits.subIssues, answer);
         refs(node, "blockedBy", issue.blockedBy, limits.blockedBy, answer);
-        // The board holds no organization issue fields.
-        ObjectNode fieldValues = node.putObject("issueFieldValues");
-        fieldValues.put("totalCount", 0);
-        fieldValues.putArray("nodes");
+        issueFieldValues(node.putObject("issueFieldValues"), issue, answer);
+    }
+
+    /**
+     * An issue's organization issue field values, as the client selects them: a select value as
+     * {@code IssueFieldSingleSelectValue} with its option's and its field's names, a date, text or
+     * number value by its type name alone, all at once, as the client asks for more than any
+     * organization holds.
+     */
+    private static void issueFieldValues(ObjectNode connection, Board.Issue issue, Answer answer) {
+        connection.put("totalCount", issue.fieldValues.size());
+        ArrayNode nodes = connection.putArray("nodes");
+        for (Board.IssueFieldValue value : issue.fieldValues.values()) {
+            Board.IssueField field = answer.view.board.issueField(value.fieldId());
+            if (field == null) continue;
+            ObjectNode node = nodes.addObject();
+            Board.IssueFieldOption option = value.option();
+            if (option != null) {
+                node.put("__typename", "IssueFieldSingleSelectValue");
+                node.put("name", option.name());
+                node.putObject("field").put("name", field.name);
+            } else {
+                node.put(
+                        "__typename",
+                        switch (field.dataType) {
+                            case "date" -> "IssueFieldDateValue";
+                            case "number" -> "IssueFieldNumberValue";
+                            default -> "IssueFieldTextValue";
+                        });
+            }
+        }
     }
 
     private static void refs(

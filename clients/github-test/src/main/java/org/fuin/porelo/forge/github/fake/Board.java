@@ -38,6 +38,12 @@ public final class Board {
     final Instant createdAt;
 
     final List<Field> fields = new ArrayList<>();
+
+    /**
+     * The organization's issue fields, in GitHub's order, which every repository's issues share.
+     */
+    final List<IssueField> issueFields = new ArrayList<>();
+
     final Map<String, Repo> repos = new LinkedHashMap<>();
     final Map<String, Issue> issues = new LinkedHashMap<>();
     final List<Item> items = new ArrayList<>();
@@ -59,6 +65,46 @@ public final class Board {
         this.projectDatabaseId = 1;
         this.projectTitle = "Board";
         this.projectUpdatedAt = clock.instant();
+        issueFields.addAll(defaultIssueFields());
+    }
+
+    /**
+     * The issue fields GitHub gives every organization, as {@code issueFields.json} records them:
+     * Priority, Start date, Target date and Effort, with their options in GitHub's order. Their ids
+     * are fixed small numbers taken outside the board's counter, so seeding them changes no other
+     * id; they are not GitHub's ids, which a caller reads from the issue fields route.
+     */
+    static List<IssueField> defaultIssueFields() {
+        IssueField priority =
+                new IssueField(
+                        1,
+                        "Priority",
+                        "Current importance level assigned to this issue",
+                        "single_select");
+        priority.options.add(new IssueFieldOption(102, "High", null, "red", 2));
+        priority.options.add(new IssueFieldOption(104, "Low", null, "green", 4));
+        priority.options.add(new IssueFieldOption(103, "Medium", null, "yellow", 3));
+        priority.options.add(new IssueFieldOption(101, "Urgent", null, "pink", 1));
+        IssueField effort =
+                new IssueField(
+                        4,
+                        "Effort",
+                        "Relative level of effort for completing this issue",
+                        "single_select");
+        effort.options.add(new IssueFieldOption(401, "High", null, "red", 1));
+        effort.options.add(new IssueFieldOption(403, "Low", null, "green", 3));
+        effort.options.add(new IssueFieldOption(402, "Medium", null, "yellow", 2));
+        return List.of(
+                priority,
+                new IssueField(2, "Start date", "Date when work on issue will begin", "date"),
+                new IssueField(3, "Target date", "Expected completion date for this issue", "date"),
+                effort);
+    }
+
+    /** The organization's issue field of a database id, or null. */
+    @Nullable IssueField issueField(long id) {
+        for (IssueField field : issueFields) if (field.id == id) return field;
+        return null;
     }
 
     /** The lock every reader and writer of the board holds. */
@@ -134,9 +180,13 @@ public final class Board {
         return null;
     }
 
-    /** Marks the project as changed now, as GitHub moves its {@code updatedAt}. */
+    /**
+     * Marks the project as changed now, as GitHub moves its {@code updatedAt}; never back, since an
+     * issue field set may have moved it a second ahead.
+     */
     void touch() {
-        projectUpdatedAt = now();
+        Instant now = now();
+        if (now.isAfter(projectUpdatedAt)) projectUpdatedAt = now;
     }
 
     /** A project field. */
@@ -160,6 +210,51 @@ public final class Board {
 
     /** A single-select field's option. */
     record Option(String id, String name, String color, String description) {}
+
+    /** An organization's issue field, which any issue of its repositories may hold a value of. */
+    static final class IssueField {
+        final long id;
+        final String nodeId;
+        final String name;
+        final @Nullable String description;
+
+        /**
+         * GitHub's REST data type: {@code single_select}, {@code date}, {@code text} or another.
+         */
+        final String dataType;
+
+        /** A select field's options, in GitHub's order. */
+        final List<IssueFieldOption> options = new ArrayList<>();
+
+        IssueField(long id, String name, @Nullable String description, String dataType) {
+            this.id = id;
+            this.nodeId = nodeId(dataType.equals("single_select") ? "IFSS" : "IFD", id);
+            this.name = name;
+            this.description = description;
+            this.dataType = dataType;
+        }
+
+        /** The option of a name, or null. */
+        @Nullable IssueFieldOption option(String name) {
+            for (IssueFieldOption option : options) if (option.name().equals(name)) return option;
+            return null;
+        }
+    }
+
+    /** A select issue field's option, with its rank among the options, 1 first. */
+    record IssueFieldOption(
+            long id, String name, @Nullable String description, String color, int priority) {}
+
+    /**
+     * An issue's value of an issue field: a select field's option, or the text of a date or text
+     * field, or a number.
+     */
+    record IssueFieldValue(
+            String nodeId,
+            long fieldId,
+            @Nullable IssueFieldOption option,
+            @Nullable String text,
+            @Nullable Double number) {}
 
     /** A repository with its labels. */
     static final class Repo {
@@ -230,6 +325,9 @@ public final class Board {
 
         final List<Comment> comments = new ArrayList<>();
 
+        /** The organization's issue field values, by field id, in the order set. */
+        final Map<Long, IssueFieldValue> fieldValues = new LinkedHashMap<>();
+
         Issue(
                 String id,
                 long databaseId,
@@ -257,8 +355,8 @@ public final class Board {
         final String id;
         final long databaseId;
 
-        /** The issue's node id, or null for a draft. */
-        final @Nullable String contentId;
+        /** The issue's node id, or null for a draft; a transfer points it at the issue's new id. */
+        @Nullable String contentId;
 
         boolean archived;
         Instant updatedAt;

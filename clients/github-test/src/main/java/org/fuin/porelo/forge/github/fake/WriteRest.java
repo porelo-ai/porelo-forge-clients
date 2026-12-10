@@ -133,6 +133,10 @@ final class WriteRest {
         // Checked before labels are made, so a refused issue leaves no label behind.
         if (body.path("title").asText("").isBlank())
             throw new Refused("VALIDATION", "title is blank");
+        List<Board.IssueFieldValue> fieldValues =
+                body.has("issue_field_values")
+                        ? fieldValues(board, body.path("issue_field_values"))
+                        : null;
         List<String> labelIds = makeLabels(board, repo, labels(repo, body.path("labels")));
         Board.Issue issue =
                 BoardWrites.createIssue(
@@ -144,6 +148,7 @@ final class WriteRest {
                         parent);
         if (body.has("assignees")) issue.assignees.addAll(logins(body.path("assignees")));
         issue.issueType = type;
+        if (fieldValues != null) BoardWrites.issueFieldValues(board, issue, fieldValues);
         return Reply.json(201, own(request, board, issue), location(request, issue));
     }
 
@@ -171,6 +176,10 @@ final class WriteRest {
         if (type != null && !BoardWrites.ISSUE_TYPES.contains(type))
             throw new Refused("VALIDATION", "Unknown issue type " + type);
         Labels labels = body.has("labels") ? labels(repo, body.path("labels")) : null;
+        List<Board.IssueFieldValue> fieldValues =
+                body.has("issue_field_values")
+                        ? fieldValues(board, body.path("issue_field_values"))
+                        : null;
 
         List<String> labelIds = labels == null ? null : makeLabels(board, repo, labels);
         BoardWrites.updateIssue(board, issue, title, textOrNull(body, "body"), labelIds);
@@ -184,7 +193,75 @@ final class WriteRest {
         } else if ("open".equals(state)) {
             BoardWrites.reopen(board, issue);
         }
+        if (fieldValues != null) BoardWrites.issueFieldValues(board, issue, fieldValues);
         return Reply.json(200, own(request, board, issue));
+    }
+
+    /**
+     * The issue field values an issue's create or update sends, each checked against the
+     * organization's fields: a select field takes one of its options by name, a date field a day, a
+     * text field a text and a number field a number. An unknown field or option, or a value of the
+     * wrong kind, refuses the whole request, as GitHub refuses an invalid value. A field sent twice
+     * keeps its last value.
+     */
+    private static List<Board.IssueFieldValue> fieldValues(Board board, JsonNode sent) {
+        if (!sent.isArray()) throw new Refused("VALIDATION", "issue_field_values is not a list");
+        Map<Long, Board.IssueFieldValue> values = new java.util.LinkedHashMap<>();
+        for (JsonNode one : sent) {
+            JsonNode id = one.path("field_id");
+            Board.IssueField field = id.canConvertToLong() ? board.issueField(id.asLong()) : null;
+            if (field == null)
+                throw new Refused("VALIDATION", "Unknown issue field " + one.path("field_id"));
+            JsonNode value = one.path("value");
+            Board.IssueFieldOption option = null;
+            String text = null;
+            Double number = null;
+            switch (field.dataType) {
+                case "single_select" -> {
+                    option = value.isTextual() ? field.option(value.asText()) : null;
+                    if (option == null)
+                        throw new Refused(
+                                "VALIDATION",
+                                "Unknown option " + value + " of the field " + field.name);
+                }
+                case "date" -> {
+                    if (!value.isTextual() || !isDay(value.asText()))
+                        throw new Refused(
+                                "VALIDATION", "The field " + field.name + " takes a date");
+                    text = value.asText();
+                }
+                case "text" -> {
+                    if (!value.isTextual())
+                        throw new Refused(
+                                "VALIDATION", "The field " + field.name + " takes a text");
+                    text = value.asText();
+                }
+                case "number" -> {
+                    if (!value.isNumber())
+                        throw new Refused(
+                                "VALIDATION", "The field " + field.name + " takes a number");
+                    number = value.asDouble();
+                }
+                default ->
+                        throw new Refused(
+                                "VALIDATION",
+                                "The fake models no value of a " + field.dataType + " field");
+            }
+            values.put(
+                    field.id,
+                    // Its node id is given when it is applied, so a refused request takes none.
+                    new Board.IssueFieldValue("", field.id, option, text, number));
+        }
+        return new ArrayList<>(values.values());
+    }
+
+    private static boolean isDay(String text) {
+        try {
+            java.time.LocalDate.parse(text);
+            return true;
+        } catch (java.time.format.DateTimeParseException notADay) {
+            return false;
+        }
     }
 
     /** Labels sent by name: those the repository has, and the names it lacks, in order. */

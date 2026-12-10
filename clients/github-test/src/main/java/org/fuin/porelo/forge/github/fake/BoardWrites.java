@@ -12,8 +12,9 @@ import org.jspecify.annotations.Nullable;
  * The writes GraphQL and REST share, each checked whole before it changes the board, so a refused
  * one leaves the board as it was. Each moves {@code updatedAt} as measured on GitHub: an issue's
  * own change moves the issue's, its item's and the project's; a field value moves the item's, its
- * issue's and the project's; a sub-issue or blocked-by link moves none; an item's place moves only
- * the project's order.
+ * issue's and the project's; an organization issue field set or removed moves the issue's, its
+ * item's about a second later and the project's to the item's; a sub-issue or blocked-by link moves
+ * none; an item's place moves only the project's order.
  */
 final class BoardWrites {
     /** The login the programs under test write as, the token's owner. */
@@ -139,6 +140,46 @@ final class BoardWrites {
     static void itemChanged(Board board, Board.Item item) {
         item.updatedAt = board.now();
         board.touch();
+    }
+
+    /**
+     * An organization issue field set or removed on an issue: GitHub moves the issue's {@code
+     * updatedAt}, its item's about a second later, and the project's to the item's.
+     */
+    static void issueFieldsChanged(Board board, Board.Issue issue) {
+        Instant now = board.now();
+        issue.updatedAt = now;
+        Board.Item item = board.itemOf(issue.id);
+        if (item != null) {
+            item.updatedAt = now.plusSeconds(1);
+            board.projectUpdatedAt = item.updatedAt;
+        }
+    }
+
+    /**
+     * Replaces all of an issue's issue field values with those given, checked before, as GitHub
+     * replaces the whole list an update sends; a value sent again unchanged keeps its node id, as
+     * GitHub's recordings show, and a new or changed one takes a new id.
+     */
+    static void issueFieldValues(
+            Board board, Board.Issue issue, List<Board.IssueFieldValue> values) {
+        Map<Long, Board.IssueFieldValue> held = new java.util.LinkedHashMap<>(issue.fieldValues);
+        issue.fieldValues.clear();
+        for (Board.IssueFieldValue value : values) {
+            Board.IssueFieldValue before = held.get(value.fieldId());
+            String nodeId =
+                    before != null
+                                    && java.util.Objects.equals(before.option(), value.option())
+                                    && java.util.Objects.equals(before.text(), value.text())
+                                    && java.util.Objects.equals(before.number(), value.number())
+                            ? before.nodeId()
+                            : Board.nodeId(value.option() != null ? "IFSSV" : "IFV", board.next());
+            issue.fieldValues.put(
+                    value.fieldId(),
+                    new Board.IssueFieldValue(
+                            nodeId, value.fieldId(), value.option(), value.text(), value.number()));
+        }
+        issueFieldsChanged(board, issue);
     }
 
     // Field values
