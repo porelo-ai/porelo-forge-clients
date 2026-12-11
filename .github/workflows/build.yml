@@ -36,9 +36,9 @@ jobs:
         name: Build and test
         # Pinned, not ubuntu-latest.
         runs-on: ubuntu-24.04
-        # A run takes about 3 minutes and each client's native test about 2 more, and a fetch may be tried again for 15; a
-        # slow runner must end, not run for GitHub's six hours.
-        timeout-minutes: 50
+        # A run takes about 3 minutes and each client's native test about 2 more, a fetch may be tried again for 15 and
+        # the read-back of a publish for 25; a slow runner must end, not run for GitHub's six hours.
+        timeout-minutes: 75
         env:
             PUBLISH_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_only && github.ref == 'refs/heads/main' }}
         steps:
@@ -209,7 +209,7 @@ jobs:
                   MAVEN_GPG_KEY: ${{ secrets.OSS_SONATYPE_GPG_PRIVATE_KEY }}
                   MAVEN_GPG_PASSPHRASE: ${{ secrets.OSS_SONATYPE_GPG_PASSPHRASE }}
               run: |
-                  set -eu
+                  set -euo pipefail
                   skip=
                   [ "$PUBLISH_ONLY" != true ] || skip="-U -DskipTests"
                   case "$GITHUB_REF" in
@@ -217,7 +217,66 @@ jobs:
                       refs/heads/main) without="-Dmaven.source.skip=true -Dmaven.javadoc.skip=true" ;;
                       *) echo "::error::$GITHUB_REF is neither a release tag nor main"; exit 1 ;;
                   esac
-                  ./mvnw -B -s settings.xml -Pcentral-sonatype-release -Dgpg.signer=bc $skip $without clean deploy
+                  ./mvnw -B -s settings.xml -Pcentral-sonatype-release -Dgpg.signer=bc $skip $without clean deploy 2>&1 | tee "$RUNNER_TEMP/deploy.log"
+
+            # Central's snapshot index may lag the upload, so only an exact readback confirms publication.
+            - name: Read back the published snapshots
+              # Ten attempts for each published module, and no more, so its own error names what is missing.
+              timeout-minutes: 25
+              if: >-
+                  (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+                  && github.ref == 'refs/heads/main'
+              run: |
+                  set -euo pipefail
+                  deploy_log="$RUNNER_TEMP/deploy.log"
+                  [ -f "$deploy_log" ] || { echo "::error::deploy log $deploy_log is missing"; exit 1; }
+                  uploaded=()
+                  upload_pattern='Uploaded to [^[:space:]]+: https://central\.sonatype\.com/repository/maven-snapshots/([A-Za-z0-9_./-]+)/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)-SNAPSHOT/([^[:space:]]+)\.jar([[:space:]]|$)'
+                  while IFS= read -r line || [ -n "$line" ]; do
+                      [[ "$line" =~ $upload_pattern ]] || continue
+                      group="${BASH_REMATCH[1]//\//.}"
+                      artifact="${BASH_REMATCH[2]}"
+                      base="${BASH_REMATCH[3]}"
+                      file="${BASH_REMATCH[4]}"
+                      prefix="$artifact-$base-"
+                      [[ "$file" == "$prefix"* ]] || continue
+                      timestamp="${file#"$prefix"}"
+                      [[ "$timestamp" =~ ^[0-9]{8}\.[0-9]{6}-[0-9]+$ ]] || continue
+                      uploaded+=("$group:$artifact:$base-$timestamp")
+                  done <"$deploy_log"
+                  [ "${#uploaded[@]}" -gt 0 ] || { echo "::error::no uploaded main snapshot jars found in $deploy_log"; exit 1; }
+                  # Every module that opts into publishing must have uploaded its jar, so a skipped one is not missed.
+                  expected=0
+                  while IFS= read -r pom; do
+                      artifact=$(sed -n 's|^    <artifactId>\(.*\)</artifactId>$|\1|p' "$pom" | head -n 1)
+                      [ -n "$artifact" ] || { echo "::error::$pom names no artifactId of its own"; exit 1; }
+                      expected=$((expected + 1))
+                      [[ " ${uploaded[*]} " == *":$artifact:"* ]] \
+                          || { echo "::error::$artifact publishes, but $deploy_log shows no upload of its jar"; exit 1; }
+                  done < <(git ls-files -- '*pom.xml' | xargs grep -l '<skipPublishing>false</skipPublishing>')
+                  [ "$expected" -gt 0 ] || { echo "::error::no module opts into publishing"; exit 1; }
+                  # Empty at the start, so only the snapshot repository can answer; each version is asked for exactly.
+                  readback_repo=$(mktemp -d "$RUNNER_TEMP/readback-repo.XXXXXX")
+                  readback_log="$readback_repo.log"
+                  for gav in "${uploaded[@]}"; do
+                      attempt=1
+                      while :; do
+                          if ./mvnw -B -q -U -s settings.xml -N dependency:get -Dartifact="$gav" -Dtransitive=false \
+                              -Dmaven.repo.local="$readback_repo" >"$readback_log" 2>&1; then
+                              echo "Read back $gav"
+                              break
+                          fi
+                          if [ "$attempt" -eq 10 ]; then
+                              echo "::error::could not read back $gav after $attempt attempts; last Maven output:"
+                              tail -n 20 "$readback_log" | while IFS= read -r line || [ -n "$line" ]; do
+                                  printf '::error::%s\n' "$line"
+                              done
+                              exit 1
+                          fi
+                          sleep 30
+                          attempt=$((attempt + 1))
+                      done
+                  done
 
             # Resolved before the token is set, so nothing Maven runs sees it.
             - name: The tool that writes the second copies
