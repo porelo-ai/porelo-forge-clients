@@ -65,9 +65,11 @@ The changes:
   description does not let be null, naming the JSON field; a required field gets no default.
 - `record.mustache` gives every record one compact constructor, which also holds each list, set and map the record
   carries as an unmodifiable copy: a list by `List.copyOf`, a set and a map in their order, and a list of maps or of
-  lists one level down as well. A null field stays null, since a null list means "not sent", and a caller's null
-  element fails at construction. Deeper nesting is a shape the extracts do not have yet. An untyped value is made
-  unmodifiable by each client's reader of untyped values, which copies every map and list inside it.
+  lists one level down as well. A null field stays null, since a null list means "not sent". A list of plain items,
+  or the inner list of a list of lists, whose items the description lets be null, a nullable type or any value
+  (`items: {}`), keeps a null item; anywhere else a caller's null item fails at construction, a null list or map
+  inside a list of lists or of maps too. Deeper nesting is a shape the extracts do not have yet. An untyped value is
+  made unmodifiable by each client's reader of untyped values, which copies every map and list inside it.
 - `enumClass.mustache`, `enumOuterClass.mustache`, `additionalProperties.mustache`, `oneof_interface.mustache` and the
   record's discriminator accessor say `@Nullable` where the generator's code returns null.
 - `additionalProperties.mustache` refuses a null for an undeclared property, which Jackson hands to the setter past

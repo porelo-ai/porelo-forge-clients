@@ -264,4 +264,42 @@ class GeneratedRecordTest {
                 .as("writing the record gives the forge's own names back")
                 .isEqualTo(STRICT.readTree(COMPLETE));
     }
+
+    // Prevents a list whose items the description lets be null, such as a table's cells, from
+    // refusing a null item when its record is made.
+    @Test
+    void aListWhoseItemsMayBeNullKeepsANullItemInAnUnmodifiableCopy() {
+        var cells = new java.util.ArrayList<@Nullable Object>(Arrays.asList("a", null, 1));
+        var notes = new java.util.ArrayList<@Nullable String>(Arrays.asList("n", null));
+
+        var table = new Table(java.util.List.of(cells), notes, null);
+        cells.add("later");
+        notes.add("later");
+
+        assertThat(table.rows().get(0))
+                .as("a cell may be null, and the row is a copy")
+                .containsExactly("a", null, 1);
+        assertThat(table.notes())
+                .as("a note may be null, and the list is a copy")
+                .containsExactly("n", null);
+        assertThatExceptionOfType(UnsupportedOperationException.class)
+                .as("a row cannot be changed")
+                .isThrownBy(() -> table.rows().get(0).clear());
+        assertThatExceptionOfType(UnsupportedOperationException.class)
+                .as("the rows cannot be changed")
+                .isThrownBy(() -> table.rows().clear());
+        assertThatExceptionOfType(UnsupportedOperationException.class)
+                .as("the notes cannot be changed")
+                .isThrownBy(() -> table.notes().clear());
+    }
+
+    // Prevents a list whose items the description does not let be null from taking one.
+    @Test
+    void aListWhoseItemsMayNotBeNullRefusesANullItem() {
+        var labels = Arrays.asList("x", null);
+
+        assertThatExceptionOfType(NullPointerException.class)
+                .as("a label may not be null")
+                .isThrownBy(() -> new Table(java.util.List.of(), null, labels));
+    }
 }

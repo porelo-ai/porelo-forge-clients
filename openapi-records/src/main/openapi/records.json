@@ -38,10 +38,52 @@
           }
         }
       }
+    },
+    "/tables": {
+      "get": {
+        "operationId": "table",
+        "responses": {
+          "200": {
+            "description": "A table whose cells may be null",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/table"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "table": {
+        "type": "object",
+        "required": ["rows"],
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {}
+            }
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": ["string", "null"]
+            }
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "reaction": {
         "type": "object",
         "required": ["id", "closed_at", "status", "verdict"],

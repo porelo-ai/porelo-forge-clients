@@ -1,0 +1,2 @@
+title: Keep a null item in a generated record's list whose items the description lets be null, such as a table's cells of any value, instead of refusing it when the record is made.
+type: fixed

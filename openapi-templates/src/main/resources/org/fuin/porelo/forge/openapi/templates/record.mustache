@@ -149,10 +149,30 @@ public record {{classname}}(
       {{name}} = {{name}}.stream().map(item -> java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(item))).toList();
       {{/items.isMap}}
       {{#items.isArray}}
+      {{#items.items.isNullable}}
+      {{name}} = {{name}}.stream().map(item -> java.util.Collections.unmodifiableList(new java.util.ArrayList<>(item))).toList();
+      {{/items.items.isNullable}}
+      {{^items.items.isNullable}}
+      {{#items.items.isAnyType}}
+      {{name}} = {{name}}.stream().map(item -> java.util.Collections.unmodifiableList(new java.util.ArrayList<>(item))).toList();
+      {{/items.items.isAnyType}}
+      {{^items.items.isAnyType}}
       {{name}} = {{name}}.stream().map(java.util.List::copyOf).toList();
+      {{/items.items.isAnyType}}
+      {{/items.items.isNullable}}
       {{/items.isArray}}
       {{^items.isContainer}}
+      {{#items.isNullable}}
+      {{name}} = java.util.Collections.unmodifiableList(new java.util.ArrayList<>({{name}}));
+      {{/items.isNullable}}
+      {{^items.isNullable}}
+      {{#items.isAnyType}}
+      {{name}} = java.util.Collections.unmodifiableList(new java.util.ArrayList<>({{name}}));
+      {{/items.isAnyType}}
+      {{^items.isAnyType}}
       {{name}} = java.util.List.copyOf({{name}});
+      {{/items.isAnyType}}
+      {{/items.isNullable}}
       {{/items.isContainer}}
       {{/uniqueItems}}
     }
