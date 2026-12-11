@@ -48,6 +48,83 @@ class GitHubModelRoundTripTest {
         }
     }
 
+    // Prevents a record read from a forge from handing out a list, set or map its caller, or
+    // another thread, could change after the record is made.
+    @Test
+    @DisabledIfSystemProperty(named = "org.graalvm.nativeimage.imagecode", matches = "runtime")
+    void everyListSetAndMapOfARecordReadIsUnmodifiable() throws Exception {
+        var changeable = new ArrayList<String>();
+        var seen = new java.util.TreeSet<String>();
+        for (JsonNode sample : samples()) {
+            String type = sample.path("type").asText();
+            JsonNode json = sample.path("json");
+            ObjectMapper reader =
+                    sample.path("read").asBoolean(true)
+                            ? MAPPER
+                            : through(
+                                    sample.path("interface").asText(),
+                                    sample.path("variant").asText());
+            Object value = reader.treeToValue(json, Class.forName(type));
+            if (value != null) collectChangeable(value, type, false, changeable, seen);
+        }
+        assertThat(seen)
+                .as("the samples carry a list and a map, and both inside an untyped value")
+                .contains("list", "map", "untyped list", "untyped map");
+        assertThat(changeable).as("no list, set or map read can be changed").isEmpty();
+    }
+
+    private static void collectChangeable(
+            Object value,
+            String path,
+            boolean untyped,
+            List<String> changeable,
+            java.util.Set<String> seen)
+            throws Exception {
+        String prefix = untyped ? "untyped " : "";
+        if (value instanceof java.util.Map<?, ?> map) {
+            seen.add(prefix + "map");
+            for (var entry : map.entrySet()) {
+                if (entry.getValue() != null) {
+                    collectChangeable(
+                            entry.getValue(),
+                            path + "." + entry.getKey(),
+                            untyped,
+                            changeable,
+                            seen);
+                }
+            }
+            // Last, since a change that succeeds empties what is still to be walked.
+            if (!refusesChange(map::clear)) changeable.add(path);
+        } else if (value instanceof java.util.Collection<?> items) {
+            seen.add(prefix + (items instanceof java.util.Set<?> ? "set" : "list"));
+            int index = 0;
+            for (Object item : items) {
+                if (item != null) {
+                    collectChangeable(item, path + "[" + index + "]", untyped, changeable, seen);
+                }
+                index++;
+            }
+            if (!refusesChange(items::clear)) changeable.add(path);
+        } else if (value.getClass().isRecord()) {
+            for (var component : value.getClass().getRecordComponents()) {
+                Object part = component.getAccessor().invoke(value);
+                if (part == null) continue;
+                boolean untypedPart = component.getType() == Object.class;
+                collectChangeable(
+                        part, path + "." + component.getName(), untypedPart, changeable, seen);
+            }
+        }
+    }
+
+    private static boolean refusesChange(Runnable change) {
+        try {
+            change.run();
+            return false;
+        } catch (UnsupportedOperationException expected) {
+            return true;
+        }
+    }
+
     // Prevents the agent's recording from shipping a test class or a test library's to native
     // users.
     @Test

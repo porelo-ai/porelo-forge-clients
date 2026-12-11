@@ -110,7 +110,6 @@ public record {{classname}}(
     {{/isContainer}}
     {{/isEnum}}
   {{/vars}}
-  {{#vendorExtensions.x-record-has-initial-values}}
 
   public {{classname}} {
     {{#requiredVars}}
@@ -139,22 +138,32 @@ public record {{classname}}(
     }
     additionalProperties = Collections.unmodifiableMap(new LinkedHashMap<>(additionalProperties));
     {{/additionalPropertiesType}}
-  }
-  {{/vendorExtensions.x-record-has-initial-values}}
-  {{^vendorExtensions.x-record-has-initial-values}}
-  {{#hasRequired}}
-
-  public {{classname}} {
-    {{#requiredVars}}
-    {{^isNullable}}
-    if ({{name}} == null) {
-      throw new NullPointerException("{{baseName}} may not be null");
+    {{#vars}}
+    {{#isArray}}
+    if ({{name}} != null) {
+      {{#uniqueItems}}
+      {{name}} = java.util.Collections.unmodifiableSet(new java.util.LinkedHashSet<>({{name}}));
+      {{/uniqueItems}}
+      {{^uniqueItems}}
+      {{#items.isMap}}
+      {{name}} = {{name}}.stream().map(item -> java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(item))).toList();
+      {{/items.isMap}}
+      {{#items.isArray}}
+      {{name}} = {{name}}.stream().map(java.util.List::copyOf).toList();
+      {{/items.isArray}}
+      {{^items.isContainer}}
+      {{name}} = java.util.List.copyOf({{name}});
+      {{/items.isContainer}}
+      {{/uniqueItems}}
     }
-    {{/isNullable}}
-    {{/requiredVars}}
+    {{/isArray}}
+    {{#isMap}}
+    if ({{name}} != null) {
+      {{name}} = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>({{name}}));
+    }
+    {{/isMap}}
+    {{/vars}}
   }
-  {{/hasRequired}}
-  {{/vendorExtensions.x-record-has-initial-values}}
   {{#additionalPropertiesType}}
 
   /**

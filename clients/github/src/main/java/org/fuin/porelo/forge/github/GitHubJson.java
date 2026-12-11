@@ -146,28 +146,32 @@ final class GitHubJson {
                 com.fasterxml.jackson.core.JsonParser parser,
                 com.fasterxml.jackson.databind.DeserializationContext context)
                 throws java.io.IOException {
-            Object value = super.deserialize(parser, context);
-            requireCollectionValues(value);
+            return unmodifiable(super.deserialize(parser, context));
+        }
+
+        // Jackson builds each map and list it reads mutable; a record hands out none a caller could
+        // change.
+        private static Object unmodifiable(Object value) {
+            if (value instanceof java.util.Map<?, ?> map) {
+                var copy = new java.util.LinkedHashMap<Object, Object>();
+                for (var entry : map.entrySet()) {
+                    copy.put(entry.getKey(), unmodifiable(required(entry.getValue())));
+                }
+                return java.util.Collections.unmodifiableMap(copy);
+            } else if (value instanceof java.util.Collection<?> items) {
+                var copy = new java.util.ArrayList<Object>(items.size());
+                for (var item : items) {
+                    copy.add(unmodifiable(required(item)));
+                }
+                return java.util.Collections.unmodifiableList(copy);
+            }
             return value;
         }
 
-        private static void requireCollectionValues(
-                @org.jspecify.annotations.Nullable Object value) {
-            if (value instanceof java.util.Map<?, ?> map) {
-                for (var item : map.values()) {
-                    if (item == null)
-                        throw new GitHubException(
-                                0, "Expected non-null JSON list elements and map values");
-                    requireCollectionValues(item);
-                }
-            } else if (value instanceof java.util.Collection<?> items) {
-                for (var item : items) {
-                    if (item == null)
-                        throw new GitHubException(
-                                0, "Expected non-null JSON list elements and map values");
-                    requireCollectionValues(item);
-                }
-            }
+        private static Object required(@Nullable Object item) {
+            if (item == null)
+                throw new GitHubException(0, "Expected non-null JSON list elements and map values");
+            return item;
         }
     }
 

@@ -21,7 +21,10 @@ final class ForgejoJson {
         // A null inside a list or map, at any depth, would reach a caller the records promise it
         // never does.
         mapper.setDefaultSetterInfo(JsonSetter.Value.forContentNulls(Nulls.FAIL));
-        return mapper.registerModule(new JavaTimeModule())
+        var untyped = new com.fasterxml.jackson.databind.module.SimpleModule();
+        untyped.addDeserializer(Object.class, new NonNullUntypedReader());
+        return mapper.registerModule(untyped)
+                .registerModule(new JavaTimeModule())
                 .configure(
                         DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES,
                         strictness == Strictness.STRICT)
@@ -47,6 +50,47 @@ final class ForgejoJson {
         } catch (JsonProcessingException ex) {
             // Jackson messages and causes can contain the input, including credentials.
             throw new ForgejoException(0, "Invalid JSON or missing required field");
+        }
+    }
+
+    private static final class NonNullUntypedReader
+            extends com.fasterxml.jackson.databind.deser.std.UntypedObjectDeserializer {
+        NonNullUntypedReader() {
+            super((JavaType) null, (JavaType) null);
+        }
+
+        @Override
+        public Object deserialize(
+                com.fasterxml.jackson.core.JsonParser parser,
+                com.fasterxml.jackson.databind.DeserializationContext context)
+                throws java.io.IOException {
+            return unmodifiable(super.deserialize(parser, context));
+        }
+
+        // Jackson builds each map and list it reads mutable; a record hands out none a caller could
+        // change.
+        private static Object unmodifiable(Object value) {
+            if (value instanceof java.util.Map<?, ?> map) {
+                var copy = new java.util.LinkedHashMap<Object, Object>();
+                for (var entry : map.entrySet()) {
+                    copy.put(entry.getKey(), unmodifiable(required(entry.getValue())));
+                }
+                return java.util.Collections.unmodifiableMap(copy);
+            } else if (value instanceof java.util.Collection<?> items) {
+                var copy = new java.util.ArrayList<Object>(items.size());
+                for (var item : items) {
+                    copy.add(unmodifiable(required(item)));
+                }
+                return java.util.Collections.unmodifiableList(copy);
+            }
+            return value;
+        }
+
+        private static Object required(@org.jspecify.annotations.Nullable Object item) {
+            if (item == null)
+                throw new ForgejoException(
+                        0, "Expected non-null JSON list elements and map values");
+            return item;
         }
     }
 

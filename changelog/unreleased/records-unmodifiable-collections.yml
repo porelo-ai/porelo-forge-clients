@@ -1,0 +1,2 @@
+title: Hold every list, set and map of a generated record as an unmodifiable copy, including the maps and lists inside an untyped value, in the GitHub and Forgejo clients.
+type: changed
