@@ -571,6 +571,55 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
                 data -> ProjectBoard.itemStamps(data, relations));
     }
 
+    /**
+     * Reads a page of an organization project's items with their field values alone: each item's
+     * id, whether GitHub archived it and when it changed, and for an issue its id and repository,
+     * none of the issue's own content. A project GitHub does not know fails the read as {@link
+     * #projectItems(String, String, int, String, int, ItemLimits, String)} does, and a page GitHub
+     * ends for the resources it used fails with {@link GitHubException#resourceLimited()}, and a
+     * smaller one may pass.
+     *
+     * @param after the cursor of the page to read, null for the first
+     * @param first how many items the page holds, 1 to {@value #MAX_ITEMS}
+     * @param fieldValues how many field values each item takes, 1 to 100
+     * @param query GitHub's item filter, passed unchanged, as {@link #projectItems(String, String,
+     *     int, String, int, String)} takes it; null for every item
+     */
+    @Override
+    public ProjectItemValues projectItemValues(
+            String token,
+            String org,
+            int projectNumber,
+            @Nullable String after,
+            int first,
+            int fieldValues,
+            @Nullable String query) {
+        ProjectBoard.requireId(org, "an organization");
+        positive(projectNumber);
+        if (first < 1 || first > MAX_ITEMS)
+            throw new IllegalArgumentException("Expected a page of 1 to " + MAX_ITEMS + " items");
+        if (fieldValues < 1 || fieldValues > 100)
+            throw new IllegalArgumentException("Expected a list size of 1 to 100");
+        return query(
+                token,
+                ProjectBoard.request(
+                        ProjectBoard.PROJECT_ITEM_VALUES,
+                        ProjectBoard.variables(
+                                "org",
+                                org,
+                                "number",
+                                projectNumber,
+                                "first",
+                                first,
+                                "after",
+                                after,
+                                "query",
+                                query,
+                                "fieldValues",
+                                fieldValues)),
+                ProjectBoard::projectItemValues);
+    }
+
     /** At most this many of a repository's open issue ids are read in one page. */
     public static final int MAX_OPEN_ISSUE_IDS = 100;
 
@@ -2287,6 +2336,58 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
             List<ItemStamp> items, PageInfo pageInfo, GraphQlCost cost, int totalCount) {
         /** Requires every part. */
         public ItemStamps {
+            items = List.copyOf(items);
+            Objects.requireNonNull(pageInfo, "pageInfo");
+            Objects.requireNonNull(cost, "cost");
+            if (totalCount < 0) throw new IllegalArgumentException("Expected a count of 0 or more");
+        }
+    }
+
+    /**
+     * A project's item with its field values alone, none of its issue's content.
+     *
+     * @param id the item's id
+     * @param archived whether GitHub archived it, false as GitHub's item list answers it
+     * @param updatedAt when the item last changed
+     * @param issueId its issue's node id, or null for a draft or a pull request
+     * @param repository its issue's repository, {@code owner/name}, or null without an issue
+     * @param values its first single-select, text and number field values, as many as the read
+     *     asked for
+     * @param valuesPage whether more values follow, and from where
+     */
+    public record ItemValues(
+            String id,
+            boolean archived,
+            Instant updatedAt,
+            @Nullable String issueId,
+            @Nullable String repository,
+            List<ItemValue> values,
+            PageInfo valuesPage) {
+        /** Requires the item's parts, and its issue's id and repository both present or absent. */
+        public ItemValues {
+            Objects.requireNonNull(id, "id");
+            Objects.requireNonNull(updatedAt, "updatedAt");
+            Objects.requireNonNull(valuesPage, "valuesPage");
+            values = List.copyOf(values);
+            if ((issueId == null) != (repository == null))
+                throw new IllegalArgumentException(
+                        "Expected an issue's id and repository both present or both absent");
+        }
+    }
+
+    /**
+     * A page of a project's items with their field values alone.
+     *
+     * @param items the items
+     * @param pageInfo the cursor of the next page
+     * @param cost what the query cost
+     * @param totalCount how many items the whole project holds, or its filter selects, on every
+     *     page
+     */
+    public record ProjectItemValues(
+            List<ItemValues> items, PageInfo pageInfo, GraphQlCost cost, int totalCount) {
+        /** Requires every part. */
+        public ProjectItemValues {
             items = List.copyOf(items);
             Objects.requireNonNull(pageInfo, "pageInfo");
             Objects.requireNonNull(cost, "cost");

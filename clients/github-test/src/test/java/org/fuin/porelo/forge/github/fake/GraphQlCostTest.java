@@ -28,6 +28,7 @@ class GraphQlCostTest {
                     "openIssueIds",
                     "projectItemStamps",
                     "projectItemStampsLean",
+                    "projectItemValues",
                     "projectItems",
                     "projectItemsByRepo",
                     "projectItemsUnknownFilter",

@@ -62,6 +62,8 @@ enum GitHubIssueOperations {
     projectItemStamps("POST", "/graphql"),
     // The same stamps without sub-issues and blockers, the times alone.
     projectItemStampsLean("POST", "/graphql"),
+    // The same board with each item's values and its issue's id and repository alone.
+    projectItemValues("POST", "/graphql"),
     projectItemsIfChanged("GET", "/orgs/{owner}/projectsV2/{projectNumber}/items"),
     projectItemsNotModified("GET", "/orgs/{owner}/projectsV2/{projectNumber}/items"),
     issueBoard("POST", "/graphql"),
@@ -251,6 +253,9 @@ enum GitHubIssueOperations {
             case projectItemStampsLean ->
                     graphql.projectItemStamps(
                             token, c.owner(), c.projectNumber(), null, 100, null, false);
+            case projectItemValues ->
+                    graphql.projectItemValues(
+                            token, c.owner(), c.projectNumber(), null, 100, 50, null);
             case projectItemsUnknownFilter ->
                     graphql.projectItems(
                             token, c.owner(), c.projectNumber(), null, 100, UNKNOWN_FILTER);

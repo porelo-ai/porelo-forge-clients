@@ -30,6 +30,7 @@ final class GraphQlReads {
                 new GraphQlRoute("ProjectFields", this::projectFields),
                 new GraphQlRoute("ProjectItems", this::projectItems),
                 new GraphQlRoute("ProjectItemStamps", this::projectItemStamps),
+                new GraphQlRoute("ProjectItemValues", this::projectItemValues),
                 new GraphQlRoute("IssueBoard", this::issueBoard),
                 new GraphQlRoute("IssueBoardByNumber", this::issueBoardByNumber),
                 new GraphQlRoute(
@@ -176,6 +177,30 @@ final class GraphQlReads {
                                 if (blockedBy)
                                     refs(content, "blockedBy", issue.blockedBy, relations, answer);
                             });
+                });
+    }
+
+    private void projectItemValues(Answer answer) {
+        ObjectNode project = project(answer);
+        if (project == null) return;
+        int fieldValues = Limits.of(answer).fieldValues;
+        itemPage(
+                project,
+                answer,
+                (node, item) -> {
+                    node.put("id", item.id);
+                    node.put("isArchived", item.archived);
+                    node.put("updatedAt", BoardView.time(item.updatedAt));
+                    content(
+                            node,
+                            item,
+                            answer,
+                            (content, issue) -> {
+                                content.put("id", issue.id);
+                                content.putObject("repository")
+                                        .put("nameWithOwner", issue.repo.fullName());
+                            });
+                    values(node.putObject("fieldValues"), item, fieldValues, null, true, answer);
                 });
     }
 

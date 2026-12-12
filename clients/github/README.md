@@ -208,7 +208,9 @@ variables; the document holds only fixed text and, in a batch, each part's index
   whether an item changed: its id, whether GitHub archived it and when it changed, and for an issue its id, when it
   changed and, when its caller asks for them, its first 100 sub-issues and blockers with their counts, for a third of
   the points and a quarter of the bytes of a full page; without them, its times alone, both lists null on every stamp,
-  through the same query, whose lists stand under `@include(if: $withRelations)`. GitHub's item list leaves an archived item out, filtered or not and `is:archived` included: a
+  through the same query, whose lists stand under `@include(if: $withRelations)`. `projectItemValues` reads the same pages, filter included,
+  with each item's id, archived flag, time and first field values, as many as its caller asks up to 100, and for an
+  issue its id and repository alone, none of its content, for a caller that reads the issues elsewhere. GitHub's item list leaves an archived item out, filtered or not and `is:archived` included: a
   walk finds it only as missing, as a removed one, and `issueBoard` tells the two apart. Each
   value `projectItems`, `issueBoard` and `itemValues` read carries when it was last set, `updatedAt`, or null where
   GitHub gives none; as recorded, GitHub gives it on every value. Each

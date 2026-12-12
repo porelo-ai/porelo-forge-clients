@@ -22,6 +22,7 @@ import org.fuin.porelo.forge.github.GitHubGraphQl.IssueRef;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ItemLimits;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ItemStamp;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ItemValue;
+import org.fuin.porelo.forge.github.GitHubGraphQl.ItemValues;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ListPage;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ProjectItem;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ProjectItems;
@@ -193,6 +194,45 @@ class ReadRoutesTest {
                 .anySatisfy(stamp -> assertThat(stamp.subIssues()).isNotNull());
         assertThat(lean.cost().cost())
                 .as("the lean page costs less than the full one")
+                .isLessThan(full.cost().cost());
+    }
+
+    // Prevents the values-only read from naming another issue, repository or value than the full
+    // read of the same page, or from missing an item across its pages, while it costs less.
+    @Test
+    void itemValuesMatchTheFullReadAtLessCost() {
+        List<ItemValues> read = new ArrayList<>();
+        String after = null;
+        do {
+            var page = graphQl.projectItemValues(TOKEN, ORG, PROJECT, after, 20, 50, null);
+            assertThat(page.totalCount()).as("the total counts the whole board").isEqualTo(50);
+            read.addAll(page.items());
+            after = page.pageInfo().hasNextPage() ? page.pageInfo().endCursor() : null;
+        } while (after != null);
+
+        assertThat(read).extracting(ItemValues::id).containsExactlyElementsOf(itemIds());
+        var full = graphQl.projectItems(TOKEN, ORG, PROJECT, null, 100);
+        var values = graphQl.projectItemValues(TOKEN, ORG, PROJECT, null, 100, 50, null);
+        for (int index = 0; index < full.items().size(); index++) {
+            ProjectItem item = full.items().get(index);
+            ItemValues slim = values.items().get(index);
+            assertThat(slim.id()).as("the same item in its place").isEqualTo(item.id());
+            assertThat(slim.archived()).as("its archived flag").isEqualTo(item.archived());
+            assertThat(slim.updatedAt()).as("its time").isEqualTo(item.updatedAt());
+            assertThat(slim.values()).as("the item's values").isEqualTo(item.values());
+            assertThat(slim.valuesPage()).as("its values' cursor").isEqualTo(item.valuesPage());
+            if (item.issue() == null) {
+                assertThat(slim.issueId()).as("no issue on " + item.id()).isNull();
+                assertThat(slim.repository()).as("no repository on " + item.id()).isNull();
+            } else {
+                assertThat(slim.issueId()).as("its issue").isEqualTo(item.issue().id());
+                assertThat(slim.repository())
+                        .as("its issue's repository")
+                        .isEqualTo(item.issue().repository());
+            }
+        }
+        assertThat(values.cost().cost())
+                .as("the values-only page costs less than the full one")
                 .isLessThan(full.cost().cost());
     }
 

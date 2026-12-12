@@ -2,6 +2,8 @@ package org.fuin.porelo.forge.github;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -700,6 +702,113 @@ class GitHubProjectsTest {
         assertThat(stamp.issueUpdatedAt()).isEqualTo(Instant.parse("2026-01-03T00:00:00Z"));
         assertThat(stamp.subIssues()).as("no sub-issues read").isNull();
         assertThat(stamp.blockedBy()).as("no blockers read").isNull();
+    }
+
+    // Prevents the hard refresh's values-only read from asking the issues' content, or from reading
+    // an item's values, its issue or its repository wrong, a draft's and a pull request's included.
+    @Test
+    void itemValuesReadEachItemsValuesAndIssueAlone() throws Exception {
+        String values =
+                "\"fieldValues\":{\"totalCount\":2,\"nodes\":["
+                        + "{\"__typename\":\"ProjectV2ItemFieldSingleSelectValue\",\"optionId\":\"OPT_1\","
+                        + "\"name\":\"Todo\",\"updatedAt\":\"2026-01-01T00:00:00Z\","
+                        + "\"field\":{\"id\":\"F_STATE\"}},"
+                        + "{\"__typename\":\"ProjectV2ItemFieldTextValue\",\"text\":\"OLD-1\","
+                        + "\"updatedAt\":\"2026-01-01T00:00:00Z\",\"field\":{\"id\":\"F_ID\"}}],"
+                        + "\"pageInfo\":{\"hasNextPage\":true,\"endCursor\":\"V2\"}}";
+        String none = "\"fieldValues\":{\"totalCount\":0,\"nodes\":[]," + PAGE + "}";
+        var http =
+                answering(
+                        "{\"data\":{\"organization\":{\"projectV2\":{\"items\":{\"totalCount\":9,"
+                                + "\"nodes\":["
+                                + "{\"id\":\"PVTI_1\",\"isArchived\":true,"
+                                + "\"updatedAt\":\"2026-01-02T00:00:00Z\",\"content\":"
+                                + "{\"__typename\":\"Issue\",\"id\":\"I_1\","
+                                + "\"repository\":{\"nameWithOwner\":\"o/r\"}},"
+                                + values
+                                + "},"
+                                + "{\"id\":\"PVTI_2\",\"isArchived\":false,"
+                                + "\"updatedAt\":\"2026-01-04T00:00:00Z\","
+                                + "\"content\":{\"__typename\":\"DraftIssue\"},"
+                                + none
+                                + "},"
+                                + "{\"id\":\"PVTI_3\",\"isArchived\":false,"
+                                + "\"updatedAt\":\"2026-01-05T00:00:00Z\","
+                                + "\"content\":{\"__typename\":\"PullRequest\"},"
+                                + none
+                                + "},"
+                                + "{\"id\":\"PVTI_4\",\"isArchived\":false,"
+                                + "\"updatedAt\":\"2026-01-06T00:00:00Z\",\"content\":null,"
+                                + none
+                                + "}],"
+                                + PAGE
+                                + "}}},"
+                                + COST
+                                + "}}");
+        var page = graphQl(http).projectItemValues(TOKEN, "o", 1, "C1", 50, 20, "repo:o/r");
+        JsonNode sent = request(http);
+        assertThat(sent.path("variables").path("fieldValues").asInt())
+                .as("the values asked per item")
+                .isEqualTo(20);
+        assertThat(sent.path("variables").path("first").asInt()).as("the page").isEqualTo(50);
+        assertThat(sent.path("variables").path("query").asText())
+                .as("the filter as a variable")
+                .isEqualTo("repo:o/r");
+        assertThat(sent.path("variables").path("after").asText()).as("the cursor").isEqualTo("C1");
+        assertThat(sent.path("query").asText())
+                .as("none of the issue's own content asked")
+                .doesNotContain(
+                        "title", "body", "labels", "assignees", "subIssues", "blockedBy", "parent");
+        assertThat(page.totalCount()).as("the count under the filter").isEqualTo(9);
+        var issue = page.items().get(0);
+        assertThat(issue)
+                .as("an archived issue's item with its issue and repository")
+                .extracting(
+                        GitHubGraphQl.ItemValues::id,
+                        GitHubGraphQl.ItemValues::archived,
+                        GitHubGraphQl.ItemValues::updatedAt,
+                        GitHubGraphQl.ItemValues::issueId,
+                        GitHubGraphQl.ItemValues::repository)
+                .containsExactly(
+                        "PVTI_1", true, Instant.parse("2026-01-02T00:00:00Z"), "I_1", "o/r");
+        assertThat(issue.values())
+                .as("each value by its field")
+                .extracting(
+                        GitHubGraphQl.ItemValue::fieldId,
+                        GitHubGraphQl.ItemValue::optionId,
+                        GitHubGraphQl.ItemValue::text)
+                .containsExactly(tuple("F_STATE", "OPT_1", null), tuple("F_ID", null, "OLD-1"));
+        assertThat(issue.valuesPage())
+                .as("more values follow")
+                .isEqualTo(new GitHubGraphQl.PageInfo(true, "V2"));
+        assertThat(page.items().subList(1, 4))
+                .as(
+                        "a draft, a pull request and an item whose content the token cannot see"
+                                + " name no issue and no repository")
+                .allSatisfy(
+                        item -> {
+                            assertThat(item.issueId()).as("no issue").isNull();
+                            assertThat(item.repository()).as("no repository").isNull();
+                            assertThat(item.values()).as("no values").isEmpty();
+                        });
+    }
+
+    // Prevents a page or a value list larger than GitHub gives from reaching GitHub.
+    @Test
+    void itemValuesRefuseSizesGitHubDoesNotGive() {
+        var graphQl = graphQl(answering("{}"));
+        assertThatIllegalArgumentException()
+                .as("a page above 100 items")
+                .isThrownBy(() -> graphQl.projectItemValues(TOKEN, "o", 1, null, 101, 50, null));
+        assertThatIllegalArgumentException()
+                .as("an empty page")
+                .isThrownBy(() -> graphQl.projectItemValues(TOKEN, "o", 1, null, 0, 50, null));
+        assertThatIllegalArgumentException()
+                .as("no values")
+                .isThrownBy(() -> graphQl.projectItemValues(TOKEN, "o", 1, null, 100, 0, null));
+        assertThatIllegalArgumentException()
+                .as("more than 100 values")
+                .isThrownBy(() -> graphQl.projectItemValues(TOKEN, "o", 1, null, 100, 101, null));
     }
 
     // Prevents a full read that GitHub answered without relations from passing as a lean one.

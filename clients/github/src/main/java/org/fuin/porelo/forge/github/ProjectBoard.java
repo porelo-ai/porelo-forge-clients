@@ -29,6 +29,7 @@ import org.fuin.porelo.forge.github.GitHubGraphQl.ItemLimits;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ItemStamp;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ItemStamps;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ItemValue;
+import org.fuin.porelo.forge.github.GitHubGraphQl.ItemValues;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ListPage;
 import org.fuin.porelo.forge.github.GitHubGraphQl.Look;
 import org.fuin.porelo.forge.github.GitHubGraphQl.NewIssue;
@@ -38,6 +39,7 @@ import org.fuin.porelo.forge.github.GitHubGraphQl.PageInfo;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ProjectField;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ProjectFields;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ProjectItem;
+import org.fuin.porelo.forge.github.GitHubGraphQl.ProjectItemValues;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ProjectItems;
 import org.fuin.porelo.forge.github.GitHubGraphQl.StatusChange;
 import org.fuin.porelo.forge.github.GitHubGraphQl.StatusChanges;
@@ -140,6 +142,20 @@ final class ProjectBoard {
                     + " organization(login: $org) { projectV2(number: $number) {"
                     + " items(first: $first, after: $after, query: $query) { totalCount nodes { "
                     + ITEM
+                    + " } "
+                    + PAGE
+                    + " } } } "
+                    + COST
+                    + " }";
+
+    static final String PROJECT_ITEM_VALUES =
+            "query ProjectItemValues($org: String!, $number: Int!, $first: Int!, $after: String,"
+                    + " $query: String, $fieldValues: Int!) {"
+                    + " organization(login: $org) { projectV2(number: $number) {"
+                    + " items(first: $first, after: $after, query: $query) { totalCount nodes {"
+                    + " id isArchived updatedAt content { __typename ... on Issue { id"
+                    + " repository { nameWithOwner } } } "
+                    + VALUES
                     + " } "
                     + PAGE
                     + " } } } "
@@ -1087,6 +1103,27 @@ final class ProjectBoard {
                             issue && relations ? counted(content.path("blockedBy")) : null));
         }
         return new ItemStamps(read, pageInfo(items), cost(data), count(items));
+    }
+
+    /** A page of items with their values; an item of no issue names no issue and no repository. */
+    static ProjectItemValues projectItemValues(JsonNode data) {
+        JsonNode items = data.path("organization").path("projectV2").path("items");
+        if (!items.isObject()) throw new UnreadableAnswer("organization.projectV2.items");
+        List<ItemValues> read = new ArrayList<>();
+        for (JsonNode node : nodes(items, "items")) {
+            JsonNode content = node.path("content");
+            boolean issue = content.path("__typename").asText().equals("Issue");
+            read.add(
+                    new ItemValues(
+                            text(node, "id"),
+                            flag(node, "isArchived"),
+                            instant(node, "updatedAt"),
+                            issue ? text(content, "id") : null,
+                            issue ? text(content.path("repository"), "nameWithOwner") : null,
+                            values(node),
+                            pageInfo(node.path("fieldValues"))));
+        }
+        return new ProjectItemValues(read, pageInfo(items), cost(data), count(items));
     }
 
     static ProjectItems projectItems(JsonNode data) {

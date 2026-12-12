@@ -2110,6 +2110,21 @@ final class GitHubIssueScenario implements AutoCloseable {
                                     assertThat(stamp.blockedBy()).isNull();
                                 });
             }
+            case projectItemValues -> {
+                var page = (GitHubGraphQl.ProjectItemValues) result;
+                assertThat(page.items()).as("the board's items").isNotEmpty();
+                assertThat(page.totalCount()).as("all of them").isEqualTo(page.items().size());
+                assertThat(page.items())
+                        .as("each an issue's item, with its repository")
+                        .allSatisfy(
+                                item -> {
+                                    assertThat(item.issueId()).isNotNull();
+                                    assertThat(item.repository()).contains("/");
+                                });
+                assertThat(page.items())
+                        .as("an item carries a value")
+                        .anySatisfy(item -> assertThat(item.values()).isNotEmpty());
+            }
             case openIssueIds -> {
                 var page = (GitHubGraphQl.OpenIssueIds) result;
                 assertThat(page.ids())

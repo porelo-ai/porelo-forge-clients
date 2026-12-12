@@ -22,6 +22,7 @@ import org.fuin.porelo.forge.github.GitHubGraphQl.NewIssue;
 import org.fuin.porelo.forge.github.GitHubGraphQl.NewOption;
 import org.fuin.porelo.forge.github.GitHubGraphQl.OpenIssueIds;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ProjectFields;
+import org.fuin.porelo.forge.github.GitHubGraphQl.ProjectItemValues;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ProjectItems;
 import org.fuin.porelo.forge.github.GitHubGraphQl.StatusChanges;
 import org.jspecify.annotations.Nullable;
@@ -158,6 +159,27 @@ public interface GitHubProjects {
             int first,
             @Nullable String query,
             boolean relations);
+
+    /**
+     * Reads a page of an organization project's items with their field values alone: each item's
+     * id, whether GitHub archived it and when it changed, and for an issue its id and repository,
+     * none of the issue's own content. A page GitHub ends for the resources it used fails with
+     * {@link GitHubException#resourceLimited()}, and a smaller one may pass.
+     *
+     * @param after the cursor of the page to read, null for the first
+     * @param first how many items the page holds, 1 to {@value GitHubGraphQl#MAX_ITEMS}
+     * @param fieldValues how many field values each item takes, 1 to 100
+     * @param query GitHub's item filter, passed unchanged, as {@link #projectItems(String, String,
+     *     int, String, int, String)} takes it; null for every item
+     */
+    ProjectItemValues projectItemValues(
+            String token,
+            String org,
+            int projectNumber,
+            @Nullable String after,
+            int first,
+            int fieldValues,
+            @Nullable String query);
 
     /**
      * Reads a page of a repository's open issue node ids alone, in GitHub's order of the issues'
