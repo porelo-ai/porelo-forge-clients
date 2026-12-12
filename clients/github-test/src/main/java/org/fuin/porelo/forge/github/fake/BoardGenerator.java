@@ -139,6 +139,107 @@ public final class BoardGenerator {
         return generate(org, projectNumber, shape, seed, clock, ordered, fields);
     }
 
+    /**
+     * The board {@link #generate(String, int, BoardShape, long, Clock, List)} makes, with the
+     * planning's stories beside its issues: each a new open issue of the story type in the first
+     * repository, numbered after its last, an item appended to the board with the story statuses in
+     * turn, and the repository's other open issues on the board dealt out to the stories in turn as
+     * their sub-issues, leaving a parent they had; refused when that repository holds no such
+     * issue. The shape's issues are the same as without a planning; the stories come from a random
+     * stream of their own.
+     */
+    public static Board generate(
+            String org,
+            int projectNumber,
+            BoardShape shape,
+            long seed,
+            Clock clock,
+            List<FieldSpec> fields,
+            Planning planning) {
+        Board board = generate(org, projectNumber, shape, seed, clock, fields);
+        Board.Field status = null;
+        for (Board.Field field : board.fields)
+            if (status == null
+                    && field.name.equals("Status")
+                    && field.dataType.equals("SINGLE_SELECT")) status = field;
+        if (status == null)
+            throw new IllegalArgumentException("Expected a single-select field named Status");
+        List<String> optionIds = new ArrayList<>();
+        for (String name : planning.storyStatuses()) {
+            String found = null;
+            for (Board.Option option : status.options)
+                if (option.name().equals(name)) found = option.id();
+            if (found == null)
+                throw new IllegalArgumentException("Expected an option of Status: " + name);
+            optionIds.add(found);
+        }
+        stories(board, shape, planning, status, optionIds, new SplittableRandom(~seed));
+        return board;
+    }
+
+    private static void stories(
+            Board board,
+            BoardShape shape,
+            Planning planning,
+            Board.Field status,
+            List<String> optionIds,
+            SplittableRandom random) {
+        Board.Repo repo = board.repos.values().iterator().next();
+        Instant now = board.projectUpdatedAt;
+        Instant latest = Instant.EPOCH;
+        for (Board.Issue issue : board.issues.values())
+            if (issue.createdAt.isAfter(latest)) latest = issue.createdAt;
+        // The repository's open issues on the board before the stories join it, in the board's
+        // order.
+        List<Board.Issue> children = new ArrayList<>();
+        for (Board.Item item : board.items) {
+            Board.Issue issue = item.contentId == null ? null : board.issues.get(item.contentId);
+            if (issue != null && issue.repo == repo && issue.open) children.add(issue);
+        }
+        if (children.isEmpty())
+            throw new IllegalArgumentException(
+                    "Expected an open issue of "
+                            + repo.fullName()
+                            + " on the board for the stories");
+        List<Board.Issue> stories = new ArrayList<>(planning.stories());
+        for (int index = 0; index < planning.stories(); index++) {
+            Instant createdAt = latest.plusSeconds(index + 1L);
+            if (createdAt.isAfter(now)) createdAt = now;
+            long id = board.next();
+            Board.Issue story =
+                    new Board.Issue(
+                            Board.nodeId("I", id),
+                            id,
+                            ++repo.lastNumber,
+                            repo,
+                            title(random, shape.titleBytes()),
+                            words(random, 0, bodyBytes(random, shape)),
+                            createdAt);
+            story.author = login(random);
+            story.issueType = planning.storyType();
+            board.issues.put(story.id, story);
+            stories.add(story);
+            long itemId = board.next();
+            Board.Item item =
+                    new Board.Item(Board.nodeId("PVTI", itemId), itemId, story.id, createdAt);
+            item.values.put(
+                    status.id,
+                    new Board.Value(
+                            optionIds.get(index % optionIds.size()), null, null, createdAt));
+            board.items.add(item);
+        }
+        for (int index = 0; index < children.size(); index++) {
+            Board.Issue child = children.get(index);
+            Board.Issue story = stories.get(index % stories.size());
+            if (child.parentId != null) {
+                Board.Issue old = board.issues.get(child.parentId);
+                if (old != null) old.subIssues.remove(child.id);
+            }
+            child.parentId = story.id;
+            story.subIssues.add(child.id);
+        }
+    }
+
     private static boolean isStatus(FieldSpec field) {
         return field.name().equals("Status") && field.dataType().equals("SINGLE_SELECT");
     }

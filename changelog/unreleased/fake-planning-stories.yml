@@ -1,0 +1,2 @@
+title: The fake GitHub's generated board can hold a planning's stories, BoardGenerator.generate with a Planning - open issues of the type Story in the first repository, each an item spread over the Status options named, with that repository's other open issues on the board as their sub-issues - and the fake's organization knows the issue type Story.
+type: added

@@ -154,6 +154,7 @@ final class RestShapes {
                 switch (name) {
                     case "Bug" -> "red";
                     case "Feature" -> "blue";
+                    case "Story" -> "green";
                     default -> "yellow";
                 });
         type.put("created_at", BoardView.time(at));

@@ -36,6 +36,12 @@ try (var github = FakeGitHub.start(board, CostModel.measured())) {
   of `FieldSpec` (`singleSelect(name, options...)`, `text(name)`, `number(name)`), answered in that order, in place
   of the shape's generated ones. One must be a single-select field named `Status`, which places the items; every other
   field holds a value on about half the items, a single-select one of its own options.
+- **Planning:** `BoardGenerator.generate(org, number, shape, seed, clock, fields, planning)` makes the same board and
+  adds `new Planning(storyType, stories, storyStatuses)`'s stories: open issues of that type in the first repository,
+  numbered after its last, each an item whose `Status` takes the statuses named in turn. Every other open issue of
+  that repository on the board becomes a sub-issue of one story in turn, leaving a parent it had, so a story has
+  sub-issues only while that repository holds enough of them, and a planning is refused when it holds none. The organization's issue types are `Task`, `Bug`,
+  `Feature` and `Story`; a planning refuses any other type, and a status that is no option of `Status`.
 - **Shape bounds:** a `BoardShape` holds at most 1,000 repositories, 200,000 items, 1,000,000 issues off the board,
   1,200,000 stories, 200 labels of a repository, 100 status options, 100 extra fields, means of at most 100, a mean
   title of 1,024 bytes and bodies of 262,144 at the percentiles 50, 90 and 99 alone; the issues' estimated text, mean

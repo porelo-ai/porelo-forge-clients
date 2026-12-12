@@ -20,8 +20,11 @@ final class BoardWrites {
     /** The login the programs under test write as, the token's owner. */
     static final String WRITER = "fake-writer";
 
-    /** The organization's issue types, GitHub's defaults, by their place: {@code IT_fake1} on. */
-    static final List<String> ISSUE_TYPES = List.of("Task", "Bug", "Feature");
+    /**
+     * The organization's issue types by their place, {@code IT_fake1} on: GitHub's defaults, then a
+     * type a planning organization adds.
+     */
+    static final List<String> ISSUE_TYPES = List.of("Task", "Bug", "Feature", "Story");
 
     /** GitHub's color for a label made without one. */
     static final String LABEL_COLOR = "ededed";
