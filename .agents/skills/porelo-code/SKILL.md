@@ -3,7 +3,7 @@ name: porelo-code
 description: Porelo rules for code and builds: downloads, input, comments, dot files, Maven, modules, READMEs, publishing, parent pom, NullAway, Javadoc, pins, snapshots, native images, licenses. Use when changing code, a pom, a workflow or a release.
 ---
 
-> **BEGIN Shared Skill porelo-code** · sha256 `26d83c912021af84` · changed 2026-12-15T19:54Z
+> **BEGIN Shared Skill porelo-code** · sha256 `a0131aa30c6f220b` · changed 2026-12-15T19:56Z
 
 # porelo-code
 
@@ -152,7 +152,8 @@ description: Porelo rules for code and builds: downloads, input, comments, dot f
 - **Every Java module that depends on a Porelo artifact has one ArchUnit rule that holds it to the Porelo packages of
   the modules its `pom.xml` declares directly**, test and provided scope left out. A package outside
   `org.fuin.porelo` is free; a Porelo package that only reaches the module through another dependency is refused, so
-  each used module is declared. A repository that uses nothing of Porelo writes no rule.
+  each used module is declared. A repository that uses nothing of Porelo writes no rule, and neither does
+  `porelo-buildtools`, whose modules use only each other and serve every repository's build.
 - **The rule names its allowed packages in an explicit map, artifact to package**, beside the module's own
   packages, and a second test checks that the map's artifacts equal the pom's direct non-test Porelo dependencies, so
   neither drifts from the other: a dependency added to the pom fails until its packages are named, and one named
@@ -208,7 +209,10 @@ class PackageRelationsTest {
     /** This module's own packages. */
     private static final String OWN = "org.fuin.porelo.agent.impl.example..";
 
-    /** Each Porelo artifact the pom declares outside test scope, with its packages, nested ones exact. */
+    /**
+     * Each Porelo artifact the pom declares outside test scope, with its packages, nested ones
+     * exact.
+     */
     private static final Map<String, String> ALLOWED =
             Map.of(
                     "porelo-agent-api", "org.fuin.porelo.agent.api",
@@ -262,7 +266,9 @@ class PackageRelationsTest {
     /** The main classes, and the planted test classes named. */
     private static JavaClasses imported(final Class<?>... planted) {
         final List<String> files =
-                Stream.of(planted).map(type -> type.getName().replace('.', '/') + ".class").toList();
+                Stream.of(planted)
+                        .map(type -> type.getName().replace('.', '/') + ".class")
+                        .toList();
         return new ClassFileImporter()
                 .withImportOption(
                         location ->
@@ -271,11 +277,14 @@ class PackageRelationsTest {
                 .importPackages("org.fuin.porelo");
     }
 
-    /** The Porelo artifacts a pom's own {@code dependencies} name outside test and provided scope. */
+    /**
+     * The Porelo artifacts a pom's own {@code dependencies} name outside test and provided scope.
+     */
     static Set<String> declared(final Path pom) throws Exception {
         final DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
         factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-        final Element project = factory.newDocumentBuilder().parse(pom.toFile()).getDocumentElement();
+        final Element project =
+                factory.newDocumentBuilder().parse(pom.toFile()).getDocumentElement();
         final Set<String> found = new TreeSet<>();
         for (final Element dependencies : children(project, "dependencies")) {
             for (final Element dependency : children(dependencies, "dependency")) {
@@ -333,4 +342,4 @@ public final class Unlisted {}
 A module with several modules' rules in one place (porelo's `architecture-tests`) keeps one map per module, keyed by
 the module's directory, reads each `<module>/pom.xml`, and checks each rule on the classes of that module's packages.
 
-> **END Shared Skill porelo-code** · sha256 `26d83c912021af84`
+> **END Shared Skill porelo-code** · sha256 `a0131aa30c6f220b`
