@@ -886,25 +886,34 @@ final class GraphQlReads {
     }
 
     /**
-     * One term of a project's item filter: {@code repo:<owner>/<name>}, ignoring case, or {@code
-     * updated:} with {@code >=}, {@code >}, {@code <=}, {@code <} or nothing before a day.
+     * One term of a project's item filter: {@code repo:} with one or more {@code <owner>/<name>}
+     * split by commas, ignoring case, selecting the items of any of them, or {@code -repo:} with
+     * the same, selecting the items of none of them; or {@code updated:} with {@code >=}, {@code
+     * >}, {@code <=}, {@code <} or nothing before a day. The terms of a filter all hold for an item
+     * it selects.
      */
-    private record Filter(@Nullable String repository, @Nullable LocalDate day, String compare) {
+    private record Filter(
+            List<String> repositories, boolean not, @Nullable LocalDate day, String compare) {
         /** The terms of a filter; null when one is not understood, which selects no item. */
         static @Nullable List<Filter> parse(@Nullable String query) {
             List<Filter> filters = new ArrayList<>();
             if (query == null || query.isBlank()) return filters;
             for (String term : query.trim().split("\\s+")) {
                 String lower = term.toLowerCase(Locale.ROOT);
-                if (lower.startsWith("repo:")) {
-                    filters.add(new Filter(term.substring("repo:".length()), null, ""));
+                boolean not = lower.startsWith("-repo:");
+                if (not || lower.startsWith("repo:")) {
+                    String names = term.substring(term.indexOf(':') + 1);
+                    List<String> repositories = List.of(names.split(",", -1));
+                    if (repositories.contains("")) return null;
+                    filters.add(new Filter(repositories, not, null, ""));
                 } else if (lower.startsWith("updated:")) {
                     String rest = term.substring("updated:".length());
                     String compare = rest.replaceFirst("^(>=|<=|>|<)?.*$", "$1");
                     try {
                         filters.add(
                                 new Filter(
-                                        null,
+                                        List.of(),
+                                        false,
                                         LocalDate.parse(rest.substring(compare.length())),
                                         compare));
                     } catch (DateTimeParseException unreadable) {
@@ -918,9 +927,13 @@ final class GraphQlReads {
         }
 
         boolean selects(BoardView view, Board.Item item) {
-            if (repository != null) {
+            if (!repositories.isEmpty()) {
                 Board.Issue issue = view.issue(item.contentId);
-                return issue != null && issue.repo.fullName().equalsIgnoreCase(repository);
+                boolean of = false;
+                if (issue != null)
+                    for (String repository : repositories)
+                        of |= issue.repo.fullName().equalsIgnoreCase(repository);
+                return of != not;
             }
             if (day == null) return true;
             // GitHub's filter goes by the item's own time, which a comment on its issue leaves.

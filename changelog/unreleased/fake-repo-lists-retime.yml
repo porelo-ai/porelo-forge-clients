@@ -1,0 +1,2 @@
+title: The fake GitHub's item filter selects the items of any of several repositories (repo:a,b) and of none of them (-repo:a), ANDed with updated terms, and Board.retime gives every item of the fake board a new time by its index under the board's lock, moving the project's time on to at least the newest.
+type: added

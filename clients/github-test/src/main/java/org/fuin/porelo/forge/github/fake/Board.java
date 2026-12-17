@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.BiFunction;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -120,6 +121,29 @@ public final class Board {
         } finally {
             lock.unlock();
         }
+    }
+
+    /**
+     * Gives every item, archived ones too, a new time from its index in the project's order and its
+     * old time, under the board's lock, and moves the project's time on to at least the newest
+     * item's: a test lumps a board's items on a few days, as a real board's lie.
+     */
+    public void retime(BiFunction<Integer, Instant, Instant> time) {
+        Objects.requireNonNull(time, "time");
+        change(
+                board -> {
+                    List<Instant> times = new ArrayList<>(items.size());
+                    for (int index = 0; index < items.size(); index++)
+                        times.add(
+                                Objects.requireNonNull(
+                                        time.apply(index, items.get(index).updatedAt),
+                                        "the new time of item " + index));
+                    for (int index = 0; index < items.size(); index++) {
+                        Instant at = times.get(index);
+                        items.get(index).updatedAt = at;
+                        if (at.isAfter(projectUpdatedAt)) projectUpdatedAt = at;
+                    }
+                });
     }
 
     /** The organization's login. */

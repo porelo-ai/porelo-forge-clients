@@ -147,6 +147,85 @@ class ReadRoutesTest {
         assertThat(unknown.pageInfo().hasNextPage()).isFalse();
     }
 
+    // Prevents a split of a board by repositories from missing or sharing an item: GitHub reads
+    // 'repo:a,b' as either repository, '-repo:a' as every item not of it, and ANDs both with a day.
+    @Test
+    void repositoryListsAndExclusionsSplitTheBoardWithTheDay() {
+        board.retime((index, at) -> NOW.minus(Duration.ofDays(index % 3)));
+        String one = ORG + "/repo-01";
+        String two = ORG + "/repo-02";
+        LocalDate day = LocalDate.ofInstant(NOW, ZoneOffset.UTC).minusDays(1);
+        List<String> eitherSince = new ArrayList<>();
+        List<String> otherSince = new ArrayList<>();
+        List<String> otherBefore = new ArrayList<>();
+        for (Board.Item item : board.items) {
+            if (item.archived) continue;
+            String repo =
+                    item.contentId == null
+                            ? null
+                            : board.issues.get(item.contentId).repo.fullName();
+            boolean since = !LocalDate.ofInstant(item.updatedAt, ZoneOffset.UTC).isBefore(day);
+            boolean either = one.equals(repo) || two.equals(repo);
+            if (either && since) eitherSince.add(item.id);
+            if (!one.equals(repo)) (since ? otherSince : otherBefore).add(item.id);
+        }
+        assertThat(eitherSince).as("both repositories hold recent items").isNotEmpty();
+        assertThat(otherSince).as("items of other repositories are recent").isNotEmpty();
+        assertThat(otherBefore).as("items of other repositories are older").isNotEmpty();
+
+        assertThat(
+                        graphQl.projectItems(
+                                        TOKEN,
+                                        ORG,
+                                        PROJECT,
+                                        null,
+                                        100,
+                                        "repo:FAKE-ORG/Repo-01,fake-org/repo-02 updated:>=" + day)
+                                .items())
+                .extracting(ProjectItem::id)
+                .containsExactlyElementsOf(eitherSince);
+        assertThat(
+                        graphQl.projectItems(
+                                        TOKEN,
+                                        ORG,
+                                        PROJECT,
+                                        null,
+                                        100,
+                                        "-repo:" + one + " updated:>=" + day)
+                                .items())
+                .extracting(ProjectItem::id)
+                .containsExactlyElementsOf(otherSince);
+        assertThat(
+                        graphQl.projectItems(
+                                        TOKEN,
+                                        ORG,
+                                        PROJECT,
+                                        null,
+                                        100,
+                                        "updated:<" + day + " -repo:" + one)
+                                .items())
+                .extracting(ProjectItem::id)
+                .containsExactlyElementsOf(otherBefore);
+        assertThat(
+                        graphQl.projectItems(TOKEN, ORG, PROJECT, null, 100, "repo:" + one + ",")
+                                .items())
+                .as("an empty repository name is not understood")
+                .isEmpty();
+    }
+
+    // Prevents a stand-in board from keeping the generator's spread of times, or a project time
+    // older than its newest item, once a test lumps its items on a few days.
+    @Test
+    void retimeGivesEachItemItsTimeByIndexAndMovesTheProjectOn() {
+        Instant later = NOW.plus(Duration.ofDays(30));
+        List<Instant> before = board.items.stream().map(item -> item.updatedAt).toList();
+        board.retime((index, at) -> index == 1 ? later : at.minusSeconds(index));
+        for (int index = 0; index < board.items.size(); index++)
+            assertThat(board.items.get(index).updatedAt)
+                    .isEqualTo(index == 1 ? later : before.get(index).minusSeconds(index));
+        assertThat(board.projectUpdatedAt).isEqualTo(later);
+    }
+
     // Prevents a client tested against the fake from relying on the day filter to see a comment,
     // which GitHub's filter never shows: it selects by the item's own time, which a comment leaves.
     @Test
