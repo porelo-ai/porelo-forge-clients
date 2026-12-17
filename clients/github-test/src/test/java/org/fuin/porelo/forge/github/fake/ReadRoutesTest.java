@@ -1,6 +1,7 @@
 package org.fuin.porelo.forge.github.fake;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
 import java.net.http.HttpClient;
 import java.time.Clock;
@@ -148,16 +149,19 @@ class ReadRoutesTest {
     }
 
     // Prevents a split of a board by repositories from missing or sharing an item: GitHub reads
-    // 'repo:a,b' as either repository, '-repo:a' as every item not of it, and ANDs both with a day.
+    // 'repo:a,b' as either repository, '-repo:a' as every item not of it, '-repo:a,b' as every item
+    // of neither, and ANDs each with a day. A draft, of no repository, only a '-repo:' selects.
     @Test
     void repositoryListsAndExclusionsSplitTheBoardWithTheDay() {
         board.retime((index, at) -> NOW.minus(Duration.ofDays(index % 3)));
+        board.change(changed -> changed.items.getFirst().contentId = null);
         String one = ORG + "/repo-01";
         String two = ORG + "/repo-02";
         LocalDate day = LocalDate.ofInstant(NOW, ZoneOffset.UTC).minusDays(1);
         List<String> eitherSince = new ArrayList<>();
         List<String> otherSince = new ArrayList<>();
         List<String> otherBefore = new ArrayList<>();
+        List<String> neither = new ArrayList<>();
         for (Board.Item item : board.items) {
             if (item.archived) continue;
             String repo =
@@ -168,62 +172,76 @@ class ReadRoutesTest {
             boolean either = one.equals(repo) || two.equals(repo);
             if (either && since) eitherSince.add(item.id);
             if (!one.equals(repo)) (since ? otherSince : otherBefore).add(item.id);
+            if (!either) neither.add(item.id);
         }
         assertThat(eitherSince).as("both repositories hold recent items").isNotEmpty();
-        assertThat(otherSince).as("items of other repositories are recent").isNotEmpty();
+        assertThat(otherSince)
+                .as("items of other repositories, the draft among them, are recent")
+                .contains(board.items.getFirst().id);
         assertThat(otherBefore).as("items of other repositories are older").isNotEmpty();
+        assertThat(neither)
+                .as("a third repository holds items besides the draft")
+                .hasSizeGreaterThan(1);
 
-        assertThat(
-                        graphQl.projectItems(
-                                        TOKEN,
-                                        ORG,
-                                        PROJECT,
-                                        null,
-                                        100,
-                                        "repo:FAKE-ORG/Repo-01,fake-org/repo-02 updated:>=" + day)
-                                .items())
-                .extracting(ProjectItem::id)
+        assertThat(read("repo:FAKE-ORG/Repo-01,fake-org/repo-02 updated:>=" + day))
+                .as("either repository, since the day")
                 .containsExactlyElementsOf(eitherSince);
-        assertThat(
-                        graphQl.projectItems(
-                                        TOKEN,
-                                        ORG,
-                                        PROJECT,
-                                        null,
-                                        100,
-                                        "-repo:" + one + " updated:>=" + day)
-                                .items())
-                .extracting(ProjectItem::id)
+        assertThat(read("-repo:" + one + " updated:>=" + day))
+                .as("not the one repository, since the day")
                 .containsExactlyElementsOf(otherSince);
-        assertThat(
-                        graphQl.projectItems(
-                                        TOKEN,
-                                        ORG,
-                                        PROJECT,
-                                        null,
-                                        100,
-                                        "updated:<" + day + " -repo:" + one)
-                                .items())
-                .extracting(ProjectItem::id)
+        assertThat(read("updated:<" + day + " -repo:" + one))
+                .as("not the one repository, before the day")
                 .containsExactlyElementsOf(otherBefore);
-        assertThat(
-                        graphQl.projectItems(TOKEN, ORG, PROJECT, null, 100, "repo:" + one + ",")
-                                .items())
+        assertThat(read("-REPO:" + one + "," + two))
+                .as("neither repository")
+                .containsExactlyElementsOf(neither);
+        assertThat(read("repo:" + one + ","))
                 .as("an empty repository name is not understood")
                 .isEmpty();
+    }
+
+    private List<String> read(String query) {
+        return graphQl.projectItems(TOKEN, ORG, PROJECT, null, 100, query).items().stream()
+                .map(ProjectItem::id)
+                .toList();
     }
 
     // Prevents a stand-in board from keeping the generator's spread of times, or a project time
     // older than its newest item, once a test lumps its items on a few days.
     @Test
     void retimeGivesEachItemItsTimeByIndexAndMovesTheProjectOn() {
+        board.change(changed -> changed.items.getFirst().archived = true);
         Instant later = NOW.plus(Duration.ofDays(30));
         List<Instant> before = board.items.stream().map(item -> item.updatedAt).toList();
         board.retime((index, at) -> index == 1 ? later : at.minusSeconds(index));
         for (int index = 0; index < board.items.size(); index++)
             assertThat(board.items.get(index).updatedAt)
+                    .as("the new time of item %d, the archived first one included", index)
                     .isEqualTo(index == 1 ? later : before.get(index).minusSeconds(index));
-        assertThat(board.projectUpdatedAt).isEqualTo(later);
+        assertThat(board.projectUpdatedAt).as("the newest item's time").isEqualTo(later);
+    }
+
+    // Prevents a retime from setting the project's time back, which GitHub's never goes.
+    @Test
+    void retimeToOlderTimesLeavesTheProjectsTime() {
+        Instant project = board.projectUpdatedAt;
+        board.retime((index, at) -> NOW.minus(Duration.ofDays(400)));
+        assertThat(board.projectUpdatedAt).as("the project's time stays").isEqualTo(project);
+    }
+
+    // Prevents a retime that fails halfway from leaving a board half retimed.
+    @Test
+    void retimeRefusingANullTimeChangesNoItem() {
+        List<Instant> before = board.items.stream().map(item -> item.updatedAt).toList();
+        Instant project = board.projectUpdatedAt;
+        assertThatNullPointerException()
+                .isThrownBy(
+                        () -> board.retime((index, at) -> index == 1 ? null : NOW.plusSeconds(9)))
+                .withMessageContaining("item 1");
+        assertThat(board.items.stream().map(item -> item.updatedAt).toList())
+                .as("no item retimed")
+                .containsExactlyElementsOf(before);
+        assertThat(board.projectUpdatedAt).as("the project's time stays").isEqualTo(project);
     }
 
     // Prevents a client tested against the fake from relying on the day filter to see a comment,

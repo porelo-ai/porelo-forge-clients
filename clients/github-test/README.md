@@ -71,8 +71,9 @@ try (var github = FakeGitHub.start(board, CostModel.measured())) {
   data, before any part is applied, as GitHub checks a request first. A failure of the fake itself, an error such as a
   stack overflow included, answers 500 and is recorded.
 - **Changes:** the board is changed under its lock through `board().change(...)`, as the fake's own writes change it.
-  `board().retime((index, at) -> ...)` gives every item a new `updatedAt` from its index in the project's order and
-  its old time, and moves the project's time on to at least the newest, so a board lumps its items on a few days.
+  `board().retime((index, at) -> ...)` gives every item, archived ones too, a new `updatedAt` from its index in the
+  project's order and its old time, refusing a null time before any item changes, and moves the project's time on to
+  at least the newest, so a board lumps its items on a few days.
 - **Rate limits:** one budget per resource, `core` for REST and `graphql` for GraphQL, GitHub's 5,000 an hour
   unless `rateLimit(perHour)` sets another. A REST request spends 1, a 304 nothing; a GraphQL query spends its cost
   as GitHub documents it, which its `rateLimit { cost remaining resetAt }` answers: the requests each connection
@@ -170,7 +171,8 @@ GitHub, a comment changes the tag of its repository's open-issue list, the newes
 the item-list page holding the issue, if any, but no other page. The item filter `updated:` selects by the item's
 own `updatedAt`, as GitHub's does, so a comment leaves its item out of it. As measured on GitHub, `repo:a,b` selects
 the items of either repository, `-repo:a` every item not of it, and the terms of a filter all hold for an item it
-selects, in the project's order. Setting a single-select field's options
+selects, in the project's order. The fake takes any number of names in either form, so `-repo:a,b` selects every item
+of none of them, a draft included; an empty name, as in `repo:a,`, is not understood and selects nothing. Setting a single-select field's options
 anew gives every option a new id, empties every item's value of that field and moves no time, as no change of a
 field's definition does on GitHub.
 
