@@ -143,6 +143,13 @@ public interface Forgejo {
      */
     Page<Repository> orgRepositories(String token, String org, int page, int limit);
 
+    /**
+     * Lists one page of the repositories a token reaches: its account's own, those it collaborates
+     * on and those a team gives it. Whether one is private or empty, its permissions and its
+     * default branch are null when Forgejo sends none; an empty one may name a default branch.
+     */
+    Page<Repository> userRepositories(String token, int page, int limit);
+
     /** Lists one page of a repository's deploy keys. */
     Page<DeployKey> deployKeys(String token, String owner, String repo, int page, int limit);
 

@@ -63,6 +63,10 @@ enum ForgejoOperations {
     fork("POST"),
     // The repository's forks, the one just made among them.
     forks("GET"),
+    // What the reviewer reaches: its own, as a collaborator who may write or only read, and through
+    // a team.
+    userRepositories("GET"),
+    userRepositoriesFirstPage("GET"),
     // Last, as every operation before reads or reviews the open pull request.
     closePull("PATCH");
 
@@ -228,6 +232,8 @@ enum ForgejoOperations {
                             c.repo(),
                             JSON.treeToValue(body, CreateForkOption.class));
             case forks -> client.forks(token, c.owner(), c.repo(), 1, 50);
+            case userRepositories -> client.userRepositories(token, 1, 50);
+            case userRepositoriesFirstPage -> client.userRepositories(token, 1, 2);
             case closePull -> client.closePull(token, c.owner(), c.repo(), c.index());
         };
     }
@@ -283,6 +289,7 @@ enum ForgejoOperations {
             case addDeployKey, deployKeys -> repo + "/keys";
             case deleteDeployKey -> repo + "/keys/" + c.deployKey();
             case fork, forks -> repo + "/forks";
+            case userRepositories, userRepositoriesFirstPage -> "/api/v1/user/repos";
             case closePull -> pull;
         };
     }

@@ -30,6 +30,10 @@ final class ForgejoContainer implements AutoCloseable {
     static final String REPO = "review-fixture";
     static final String ADMIN = "fixture-admin";
     static final String REVIEWER = "fixture-reviewer";
+    static final String READ_ONLY = "read-only-repo";
+    static final String EMPTY = "empty-repo";
+    static final String TEAM_ORG = "team-org";
+    static final String TEAM_REPO = "team-repo";
     static final String REVIEWER_PUBLIC_KEY =
             "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAdTxLMf+cXzMTRZlQ9nf7cNS1Y8UNRaXmm+cgK7MibB forgejo-fixture";
     private static final String PREFIX = "forge-clients-it-";
@@ -271,6 +275,46 @@ final class ForgejoContainer implements AutoCloseable {
                 Map.of("new_branch_name", "feature", "old_branch_name", "main"));
         contentByNoAccount("feature", "no-account.txt", "Written by no account.\n");
         content("feature", "review.txt", "Review this line.\n");
+    }
+
+    /**
+     * Gives the reviewer an empty private repository of its own, a private one it may only read,
+     * and a private one reached only through a team that may read.
+     */
+    void reachableRepositories() {
+        api("POST", "admin/users/" + REVIEWER + "/repos", Map.of("name", EMPTY, "private", true));
+        api(
+                "POST",
+                "orgs/" + OWNER + "/repos",
+                Map.of("name", READ_ONLY, "private", true, "auto_init", true));
+        api(
+                "PUT",
+                "repos/" + OWNER + "/" + READ_ONLY + "/collaborators/" + REVIEWER,
+                Map.of("permission", "read"));
+        api("POST", "orgs", Map.of("username", TEAM_ORG));
+        api(
+                "POST",
+                "orgs/" + TEAM_ORG + "/repos",
+                Map.of("name", TEAM_REPO, "private", true, "auto_init", true));
+        long team =
+                api(
+                                "POST",
+                                "orgs/" + TEAM_ORG + "/teams",
+                                Map.of(
+                                        "name",
+                                        "readers",
+                                        "permission",
+                                        "read",
+                                        "includes_all_repositories",
+                                        true,
+                                        "units",
+                                        List.of("repo.code")))
+                        .path("id")
+                        .asLong();
+        if (team < 1) {
+            throw new IllegalStateException("The created team has no id");
+        }
+        api("PUT", "teams/" + team + "/members/" + REVIEWER, null);
     }
 
     /**

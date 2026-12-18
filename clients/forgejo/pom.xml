@@ -173,6 +173,8 @@
                                 <argument>--operation</argument>
                                 <argument>get /orgs/{org}/repos</argument>
                                 <argument>--operation</argument>
+                                <argument>get /user/repos</argument>
+                                <argument>--operation</argument>
                                 <argument>get /orgs/{org}</argument>
                                 <argument>--operation</argument>
                                 <argument>get /users/{username}</argument>

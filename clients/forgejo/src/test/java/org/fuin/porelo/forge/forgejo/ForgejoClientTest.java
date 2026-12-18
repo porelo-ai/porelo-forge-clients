@@ -583,4 +583,48 @@ class ForgejoClientTest {
         }
         assertThat(other.requests).as("nothing was sent").isEmpty();
     }
+
+    // Prevents what Forgejo leaves untold from reading as a public repository, a filled one or a
+    // refused push, and the pages after the first from being lost.
+    @ParameterizedTest
+    @EnumSource(Strictness.class)
+    void theRepositoriesATokenReachesAreReadPageByPage(Strictness strictness) {
+        var told =
+                "{\"full_name\":\"o/empty\",\"clone_url\":\"https://example.org/o/empty.git\","
+                        + "\"ssh_url\":\"git@example.org:o/empty.git\",\"default_branch\":\"main\","
+                        + "\"empty\":true,\"private\":true,"
+                        + "\"permissions\":{\"admin\":false,\"push\":true,\"pull\":true}}";
+        var untold = "{\"full_name\":\"o/untold\",\"private\":null,\"permissions\":null}";
+        var http =
+                new ReplayHttpClient()
+                        .answer(
+                                200,
+                                Map.of("x-hasmore", List.of("true"), "x-total-count", List.of("5")),
+                                "[" + told + "," + untold + "]");
+
+        var page = new ForgejoClient(BASE, http, strictness).userRepositories(TOKEN, 2, 2);
+
+        var sent = http.requests.getFirst();
+        assertThat(sent.method()).as("a read").isEqualTo("GET");
+        assertThat(sent.uri().getRawPath())
+                .as("the token's own list")
+                .isEqualTo("/api/v1/user/repos");
+        assertThat(sent.uri().getRawQuery()).as("the page asked").isEqualTo("page=2&limit=2");
+        assertThat(page.more()).as("a further page follows").isTrue();
+        var first = page.items().getFirst();
+        assertThat(first.fullName()).as("its full name").isEqualTo("o/empty");
+        assertThat(first.cloneUrl())
+                .as("its https address")
+                .isEqualTo("https://example.org/o/empty.git");
+        assertThat(first.sshUrl()).as("its ssh address").isEqualTo("git@example.org:o/empty.git");
+        assertThat(first.defaultBranch()).as("its default branch").isEqualTo("main");
+        assertThat(first.empty()).as("it is empty").isTrue();
+        assertThat(first._private()).as("it is private").isTrue();
+        assertThat(first.permissions().push()).as("the token may push").isTrue();
+        var second = page.items().getLast();
+        assertThat(second._private()).as("untold stays null").isNull();
+        assertThat(second.permissions()).as("untold permissions stay null").isNull();
+        assertThat(second.empty()).as("untold emptiness stays null").isNull();
+        assertThat(second.defaultBranch()).as("an untold branch stays null").isNull();
+    }
 }

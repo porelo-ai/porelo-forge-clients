@@ -739,6 +739,16 @@ public final class ForgejoClient implements Forgejo {
                 limit);
     }
 
+    /**
+     * Lists one page of the repositories a token reaches: its account's own, those it collaborates
+     * on and those a team gives it. Whether one is private or empty, its permissions and its
+     * default branch are null when Forgejo sends none; an empty one may name a default branch.
+     */
+    @Override
+    public Page<Repository> userRepositories(String token, int page, int limit) {
+        return page(token, "user/repos?" + pageQuery(page, limit), Repository.class, page, limit);
+    }
+
     /** Lists one page of a repository's deploy keys. */
     @Override
     public Page<DeployKey> deployKeys(

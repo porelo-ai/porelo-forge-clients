@@ -72,6 +72,7 @@ class ForgejoRecordingTest {
                                 ownKeys,
                                 labels,
                                 orgRepositories,
+                                userRepositories,
                                 deployKeys,
                                 forks ->
                                 "page=1&limit=50";
@@ -80,6 +81,7 @@ class ForgejoRecordingTest {
                         case pullCommitsAboveMaximum ->
                                 "verification=true&files=false&page=1&limit=100";
                         case statusesFirstPage -> "page=1&limit=1";
+                        case userRepositoriesFirstPage -> "page=1&limit=2";
                         case statusesLastPage -> "page=2&limit=1";
                         default -> null;
                     };

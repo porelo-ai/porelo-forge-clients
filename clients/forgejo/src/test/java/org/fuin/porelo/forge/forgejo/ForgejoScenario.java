@@ -1,6 +1,7 @@
 package org.fuin.porelo.forge.forgejo;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -127,6 +128,9 @@ final class ForgejoScenario {
             if (operation == ForgejoOperations.pullCommitsAboveMaximum) {
                 longIndex = fixture.longPull();
             }
+            if (operation == ForgejoOperations.userRepositories) {
+                fixture.reachableRepositories();
+            }
             if (operation == ForgejoOperations.updateLabel) {
                 fixture.api(
                         "POST",
@@ -135,9 +139,12 @@ final class ForgejoScenario {
             }
             JsonNode body = body(operation);
             String token =
-                    operation == ForgejoOperations.createReview
-                            ? fixture.reviewerToken()
-                            : fixture.adminToken();
+                    switch (operation) {
+                        // The administrator may push everywhere; the reviewer only where allowed.
+                        case createReview, userRepositories, userRepositoriesFirstPage ->
+                                fixture.reviewerToken();
+                        default -> fixture.adminToken();
+                    };
             Object result = operation.invoke(client, token, context(), body);
             requireUsefulResult(operation, result);
             if (operation == ForgejoOperations.updateLabel) {
@@ -448,6 +455,41 @@ final class ForgejoScenario {
             assertThat(((Page<?>) result).items())
                     .as("the organization's repositories include the created one")
                     .anyMatch(r -> ForgejoOperations.CREATED_REPO.equals(((Repository) r).name()));
+        }
+        if (operation == ForgejoOperations.userRepositories) {
+            assertThat(((Page<?>) result).items())
+                    .extracting(
+                            r -> ((Repository) r).fullName(),
+                            r -> ((Repository) r)._private(),
+                            r -> ((Repository) r).empty(),
+                            r ->
+                                    java.util.Objects.requireNonNull(((Repository) r).permissions())
+                                            .push())
+                    .as("the reviewer's own, shared and team repositories with their flags")
+                    .containsExactlyInAnyOrder(
+                            tuple(
+                                    ForgejoContainer.OWNER + "/" + ForgejoContainer.REPO,
+                                    false,
+                                    false,
+                                    true),
+                            tuple(
+                                    ForgejoContainer.OWNER + "/" + ForgejoContainer.READ_ONLY,
+                                    true,
+                                    false,
+                                    false),
+                            tuple(
+                                    ForgejoContainer.TEAM_ORG + "/" + ForgejoContainer.TEAM_REPO,
+                                    true,
+                                    false,
+                                    false),
+                            tuple(
+                                    ForgejoContainer.REVIEWER + "/" + ForgejoContainer.EMPTY,
+                                    true,
+                                    true,
+                                    true));
+        }
+        if (operation == ForgejoOperations.userRepositoriesFirstPage) {
+            assertThat(((Page<?>) result).more()).as("a further page follows").isTrue();
         }
         if (operation == ForgejoOperations.addDeployKey) {
             var added = (DeployKey) result;
