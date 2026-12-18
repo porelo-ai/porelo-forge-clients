@@ -98,7 +98,10 @@ final class GitHubIssueScenario implements AutoCloseable {
     private long pull;
     private @Nullable String pullBranch;
 
-    /** Every repository a fork answer named, deleted after the fork cases. */
+    /** Sorts the run's empty repository before the test organization's others. */
+    private static final String EMPTY = "empty-";
+
+    /** Every repository the run made, deleted after the cases that need it. */
     private final java.util.Set<String> forks =
             java.util.Collections.synchronizedSet(new java.util.LinkedHashSet<>());
 
@@ -241,6 +244,7 @@ final class GitHubIssueScenario implements AutoCloseable {
     private void before(GitHubIssueOperations operation) throws Exception {
         switch (operation) {
             case profile -> login = login();
+            case userRepositories -> makeEmptyRepository();
             case closePull -> openPull();
             // Named before the request, so a fork made under a lost answer is deleted too.
             case fork -> forks.add(prefix + "-fork");
@@ -416,6 +420,34 @@ final class GitHubIssueScenario implements AutoCloseable {
         throw new IllegalStateException("GitHub's fork list did not show the run's forks");
     }
 
+    /**
+     * Makes a private repository without a commit and waits until the token's list starts with it.
+     */
+    private void makeEmptyRepository() throws Exception {
+        String name = EMPTY + prefix;
+        // Named before the request, so one made under a lost answer is deleted too.
+        forks.add(name);
+        rest(
+                "POST",
+                "orgs/" + GitHubFixture.OWNER + "/repos",
+                Map.of("name", name, "private", true));
+        String first = "none";
+        for (int attempt = 0; attempt < 15; attempt++) {
+            var listed =
+                    setupStep(
+                            "read the token's repositories",
+                            () -> setup.userRepositories(token, 1, 2));
+            if (!listed.items().isEmpty()) first = listed.items().getFirst().name();
+            if (first.equals(name)) {
+                report("the token's list showed the new repository after " + 2 * attempt + " s");
+                return;
+            }
+            Thread.sleep(2000);
+        }
+        throw new IllegalStateException(
+                "The token's list starts with " + first + ", not with the new " + name);
+    }
+
     /** Waits until GitHub's issue list shows the run's issues, which it may do a little later. */
     private void awaitListed() throws Exception {
         for (int attempt = 0; attempt < 30; attempt++) {
@@ -466,6 +498,7 @@ final class GitHubIssueScenario implements AutoCloseable {
                                         : "the fork " + ((FullRepository) result).name()));
                 if (operation == GitHubIssueOperations.forkAgainSameName) removeForks();
             }
+            case userRepositories -> removeForks();
             case closePull -> removePullBranch();
             case updateLabel -> {
                 labelName = renamedLabel();
@@ -1494,8 +1527,8 @@ final class GitHubIssueScenario implements AutoCloseable {
     }
 
     /**
-     * Lists the organization's repositories whose name begins with the run's, newest first, so a
-     * fork no answer named is found too.
+     * Lists the organization's repositories whose name holds the run's, newest first, so a fork no
+     * answer named is found too.
      */
     private List<String> leftRepositories() throws Exception {
         List<String> left = new ArrayList<>();
@@ -1508,7 +1541,7 @@ final class GitHubIssueScenario implements AutoCloseable {
                 .forEach(
                         repository -> {
                             String name = repository.path("name").asText();
-                            if (name.startsWith(prefix)) left.add(name);
+                            if (name.contains(prefix)) left.add(name);
                         });
         return left;
     }
@@ -1970,6 +2003,29 @@ final class GitHubIssueScenario implements AutoCloseable {
                 assertThat(listed)
                         .as("each is a fork with its owner")
                         .allMatch(r -> Boolean.TRUE.equals(r.fork()) && r.owner() != null);
+            }
+            case userRepositories -> {
+                var page = (Page<?>) result;
+                var listed =
+                        page.items().stream()
+                                .map(org.fuin.porelo.forge.github.model.Repository.class::cast)
+                                .toList();
+                assertThat(listed).as("a full page").hasSize(2);
+                assertThat(page.more()).as("a next page follows").isTrue();
+                assertThat(listed)
+                        .as("each is private, the token may push, and has its addresses")
+                        .allMatch(
+                                r ->
+                                        r._private()
+                                                && r.permissions() != null
+                                                && r.permissions().push()
+                                                && r.cloneUrl().endsWith(r.fullName() + ".git")
+                                                && r.sshUrl().endsWith(r.fullName() + ".git"));
+                var empty = listed.getFirst();
+                assertThat(empty.name()).as("the run's empty one is first").startsWith(EMPTY);
+                assertThat(empty.defaultBranch())
+                        .as("GitHub names a default branch for an empty repository")
+                        .isEqualTo("main");
             }
             case pullsDefaultOrder -> {
                 var listed =

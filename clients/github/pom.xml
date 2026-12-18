@@ -191,6 +191,8 @@
                                 <argument>--operation</argument>
                                 <argument>get /installation/repositories</argument>
                                 <argument>--operation</argument>
+                                <argument>get /user/repos</argument>
+                                <argument>--operation</argument>
                                 <argument>post /orgs/{org}/repos</argument>
                                 <argument>--operation</argument>
                                 <argument>post /user/keys</argument>

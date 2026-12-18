@@ -161,7 +161,8 @@ class RecordingStructureTest {
                     "updateCheckRun",
                     "updateIssueComment",
                     "updateReviewComment",
-                    "user");
+                    "user",
+                    "userRepositories");
 
     /**
      * Differences that come and go from one recording to the next, each by recording and JSON path,

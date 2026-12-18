@@ -1,0 +1,2 @@
+title: GitHub.userRepositories lists one page of the repositories a token reaches, each with its addresses, default branch, whether it is private and whether the token may push.
+type: added

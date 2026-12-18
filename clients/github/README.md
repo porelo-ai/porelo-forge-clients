@@ -59,7 +59,11 @@ Page<PullRequestSimple> open = github.pulls(token, "owner", "repo", "open", 1, 5
   none of the six saw one. `pulls` without a sort listed two open pull requests opened in turn, a page of two
   among the open ones, the newest created first; neither was updated after it was opened. `closePull` closes a pull
   request without merging it. `installationRepositories` lists the repositories a GitHub App installation token
-  reaches, with their total, as recorded with the App's installation token, a page of one. `repository` and
+  reaches, with their total, as recorded with the App's installation token, a page of one. `userRepositories` lists
+  the repositories an account's token reaches a page at a time, its own, those it collaborates on and its
+  organizations', each with its addresses, whether it is private and whether the token may push; `permissions` is
+  null, never a refusal, when GitHub sends none. As recorded, GitHub names a default branch for an empty repository
+  too, so an empty one is told by its git advertisement, not by this call. `repository` and
   `createRepository` read a repository and create one in an organization, and `status` reads a commit's combined
   status with a page of its statuses.
 - `issueComments` lists a pull request's general comments, those GitHub keeps on its issue, only those changed since a

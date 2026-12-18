@@ -990,6 +990,20 @@ public final class GitHubClient implements GitHub {
     }
 
     /**
+     * Lists one page of the repositories a token reaches: its account's own, those it collaborates
+     * on and its organizations'. Permissions are null when GitHub sends none; the default branch is
+     * named for an empty repository too.
+     */
+    @Override
+    public Page<Repository> userRepositories(String token, int page, int perPage) {
+        return page(
+                token,
+                "user/repos?affiliation=owner,collaborator,organization_member&"
+                        + pageQuery(page, perPage),
+                Repository.class);
+    }
+
+    /**
      * Lists one page of the repositories a GitHub App installation token reaches; one per page
      * proves the installation reaches any.
      */

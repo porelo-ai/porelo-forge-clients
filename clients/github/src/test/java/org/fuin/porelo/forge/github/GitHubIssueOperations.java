@@ -107,6 +107,9 @@ enum GitHubIssueOperations {
     forks("GET", "/repos/{owner}/{repo}/forks"),
     // The same repository forked again under the first fork's name.
     forkAgainSameName("POST", "/repos/{owner}/{repo}/forks"),
+    // Two a page: an empty repository of the run, named to sort first, then another of the test
+    // organization, so a next page follows.
+    userRepositories("GET", "/user/repos"),
     closePull("PATCH", "/repos/{owner}/{repo}/pulls/{pull}"),
     // Issues by number in both repositories, one off the board, with an unknown number, an
     // unknown repository and the closed pull request's number, each to read null in its place.
@@ -391,6 +394,7 @@ enum GitHubIssueOperations {
                             c.owner(),
                             c.repo(),
                             JSON.treeToValue(body, ReposCreateForkRequest.class));
+            case userRepositories -> client.userRepositories(token, 1, 2);
             case closePull -> client.closePull(token, c.owner(), c.repo(), c.pull());
             case deleteLabel -> {
                 client.deleteLabel(token, c.owner(), c.repo(), c.label());

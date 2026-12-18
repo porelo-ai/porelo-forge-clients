@@ -34,6 +34,7 @@ import org.fuin.porelo.forge.github.model.PullsCreateReviewCommentRequest;
 import org.fuin.porelo.forge.github.model.ReposCreateDeployKeyRequest;
 import org.fuin.porelo.forge.github.model.ReposCreateForkRequest;
 import org.fuin.porelo.forge.github.model.ReposCreateInOrgRequest;
+import org.fuin.porelo.forge.github.model.Repository;
 import org.fuin.porelo.forge.github.model.SshSigningKey;
 import org.fuin.porelo.forge.github.model.UsersGetAuthenticated200Response;
 import org.fuin.porelo.forge.github.model.WorkflowRun;
@@ -247,6 +248,13 @@ public interface GitHub {
 
     /** Closes a pull request without merging it, and answers it as it then stands. */
     PullRequest closePull(String token, String owner, String repo, long number);
+
+    /**
+     * Lists one page of the repositories a token reaches: its account's own, those it collaborates
+     * on and its organizations'. Permissions are null when GitHub sends none; the default branch is
+     * named for an empty repository too.
+     */
+    Page<Repository> userRepositories(String token, int page, int perPage);
 
     /**
      * Lists one page of the repositories a GitHub App installation token reaches; one per page

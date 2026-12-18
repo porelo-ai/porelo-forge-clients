@@ -1058,6 +1058,66 @@ class GitHubClientTest {
                                 .asText());
     }
 
+    // Prevents a private repository from reading as public, a missing permission from reading as a
+    // refused or a granted push, and the pages after the first from being lost.
+    @ParameterizedTest
+    @EnumSource(Strictness.class)
+    void theRepositoriesATokenReachesAreReadPageByPage(Strictness strictness) throws Exception {
+        var example =
+                (com.fasterxml.jackson.databind.node.ObjectNode)
+                        extractExample("repository-items-default-response").path(0).deepCopy();
+        // GitHub's example holds these, its schema and its real answers do not.
+        example.remove(
+                List.of(
+                        "has_downloads",
+                        "template_repository",
+                        "subscribers_count",
+                        "network_count"));
+        var pushed = example.deepCopy();
+        pushed.put("full_name", "owner/private").put("private", true);
+        ((com.fasterxml.jackson.databind.node.ObjectNode) pushed.path("permissions"))
+                .put("push", true);
+        var untold = example.deepCopy();
+        untold.remove("permissions");
+        var http =
+                new ReplayHttpClient()
+                        .answer(
+                                200,
+                                Map.of(
+                                        "link",
+                                        List.of(
+                                                "<https://example.org/user/repos?page=1>; rel=\"prev\", "
+                                                        + "<https://example.org/user/repos?page=3>; rel=\"next\", "
+                                                        + "<https://example.org/user/repos?page=9>; rel=\"last\"")),
+                                "[" + pushed + "," + untold + "," + example + "]");
+
+        var page = new GitHubClient(BASE, http, strictness).userRepositories(TOKEN, 2, 3);
+
+        var sent = http.requests().getFirst();
+        assertThat(sent.method()).as("a read").isEqualTo("GET");
+        assertThat(sent.uri().getRawPath()).as("the token's own list").isEqualTo("/user/repos");
+        assertThat(sent.uri().getRawQuery())
+                .as("every affiliation and the page asked")
+                .isEqualTo("affiliation=owner,collaborator,organization_member&page=2&per_page=3");
+        assertThat(page.more()).as("the next link says more follow").isTrue();
+        var first = page.items().getFirst();
+        assertThat(first.fullName()).as("its full name").isEqualTo("owner/private");
+        assertThat(first.cloneUrl())
+                .as("its https address")
+                .isEqualTo("https://github.com/octocat/Hello-World.git");
+        assertThat(first.sshUrl())
+                .as("its ssh address")
+                .isEqualTo("git@github.com:octocat/Hello-World.git");
+        assertThat(first.defaultBranch()).as("its default branch").isEqualTo("master");
+        assertThat(first._private()).as("it is private").isTrue();
+        assertThat(first.permissions().push()).as("the token may push").isTrue();
+        assertThat(page.items().get(1).permissions())
+                .as("permissions GitHub does not send stay null")
+                .isNull();
+        assertThat(page.items().get(2)._private()).as("a public one").isFalse();
+        assertThat(page.items().get(2).permissions().push()).as("the token may not push").isFalse();
+    }
+
     static com.fasterxml.jackson.databind.JsonNode extractExample(String name) throws Exception {
         var example =
                 GitHubJson.mapper(Strictness.STRICT)
