@@ -272,6 +272,141 @@
       "parameterTypes" : [ ]
     } ]
   }, {
+    "type" : "org.fuin.porelo.forge.github.model.ApiOverview",
+    "methods" : [ {
+      "name" : "<init>",
+      "parameterTypes" : [ "java.lang.Boolean", "org.fuin.porelo.forge.github.model.ApiOverviewSshKeyFingerprints", "java.util.List", "java.util.List", "java.util.List", "java.util.List", "java.util.List", "java.util.List", "java.util.List", "java.util.List", "java.util.List", "java.util.List", "java.util.List", "java.util.List", "java.util.List", "java.util.List", "java.util.List", "java.util.List", "org.fuin.porelo.forge.github.model.ApiOverviewDomains" ]
+    }, {
+      "name" : "actions",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "actionsMacos",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "api",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "codespaces",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "commitSigningKeys",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "copilot",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "dependabot",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "domains",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "git",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "githubEnterpriseImporter",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "hooks",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "importer",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "packages",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "pages",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "sharedIngress",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "sshKeyFingerprints",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "sshKeys",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "verifiablePasswordAuthentication",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "web",
+      "parameterTypes" : [ ]
+    } ]
+  }, {
+    "type" : "org.fuin.porelo.forge.github.model.ApiOverviewDomains",
+    "methods" : [ {
+      "name" : "<init>",
+      "parameterTypes" : [ "java.util.List", "java.util.List", "java.util.List", "java.util.List", "java.util.List", "java.util.List", "org.fuin.porelo.forge.github.model.ApiOverviewDomainsActionsInbound", "org.fuin.porelo.forge.github.model.ApiOverviewDomainsArtifactAttestations" ]
+    }, {
+      "name" : "actions",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "actionsInbound",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "artifactAttestations",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "codespaces",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "copilot",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "packages",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "storage",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "website",
+      "parameterTypes" : [ ]
+    } ]
+  }, {
+    "type" : "org.fuin.porelo.forge.github.model.ApiOverviewDomainsActionsInbound",
+    "methods" : [ {
+      "name" : "<init>",
+      "parameterTypes" : [ "java.util.List", "java.util.List" ]
+    }, {
+      "name" : "fullDomains",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "wildcardDomains",
+      "parameterTypes" : [ ]
+    } ]
+  }, {
+    "type" : "org.fuin.porelo.forge.github.model.ApiOverviewDomainsArtifactAttestations",
+    "methods" : [ {
+      "name" : "<init>",
+      "parameterTypes" : [ "java.lang.String", "java.util.List" ]
+    }, {
+      "name" : "services",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "trustDomain",
+      "parameterTypes" : [ ]
+    } ]
+  }, {
+    "type" : "org.fuin.porelo.forge.github.model.ApiOverviewSshKeyFingerprints",
+    "methods" : [ {
+      "name" : "<init>",
+      "parameterTypes" : [ "java.lang.String", "java.lang.String", "java.lang.String", "java.lang.String" ]
+    }, {
+      "name" : "SHA256_DSA",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "SHA256_ECDSA",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "SHA256_ED25519",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "SHA256_RSA",
+      "parameterTypes" : [ ]
+    } ]
+  }, {
     "type" : "org.fuin.porelo.forge.github.model.AppsListReposAccessibleToInstallation200Response",
     "methods" : [ {
       "name" : "<init>",
@@ -4161,6 +4296,9 @@
     }, {
       "name" : "url",
       "parameterTypes" : [ ]
+    }, {
+      "name" : "userViewType",
+      "parameterTypes" : [ ]
     } ]
   }, {
     "type" : "org.fuin.porelo.forge.github.model.ProjectsV2ItemContentType",
@@ -4334,6 +4472,9 @@
       "parameterTypes" : [ ]
     }, {
       "name" : "url",
+      "parameterTypes" : [ ]
+    }, {
+      "name" : "userViewType",
       "parameterTypes" : [ ]
     } ]
   }, {

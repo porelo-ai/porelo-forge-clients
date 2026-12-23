@@ -736,6 +736,14 @@ public final class GitHubClient implements GitHub {
         return answer.value();
     }
 
+    /** Reads what the instance publishes about itself, its ssh host keys among it, token-free. */
+    @Override
+    public ApiOverview meta() {
+        Answered<ApiOverview> answer =
+                exchange(null, "GET", "meta", null, json.constructType(ApiOverview.class));
+        return answer.value();
+    }
+
     /** Lists one page of an account's public SSH authentication keys, without a token. */
     @Override
     public Page<KeySimple> userKeys(String login, int page, int perPage) {

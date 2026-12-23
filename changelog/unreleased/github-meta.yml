@@ -1,0 +1,2 @@
+title: GitHub.meta reads what a GitHub instance publishes about itself without a token, its ssh host keys and their fingerprints among it.
+type: added

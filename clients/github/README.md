@@ -36,10 +36,14 @@ Page<PullRequestSimple> open = github.pulls(token, "owner", "repo", "open", 1, 5
 - Reading defaults to `Strictness.LENIENT`; `Strictness.STRICT` rejects unknown fields. Both reject missing
   required fields and null collection elements. Nullable enum properties read an unknown value as null in
   either mode; unknown values of non-null enum properties are refused.
-- Four calls take no token and send none: `profile`, an account's public profile, `userKeys` and `signingKeys`, an
-  account's public SSH authentication and signing keys, and `plainKeys`, the lines of the page `<login>.keys` beside the API, read from the web base
-  (`https://github.com/` unless the four-argument constructor names another), as `text/plain` and up to 256 KiB.
+- Five calls take no token and send none: `meta`, `profile`, an account's public profile, `userKeys` and
+  `signingKeys`, an account's public SSH authentication and signing keys, and `plainKeys`, the lines of the page
+  `<login>.keys` beside the API, read from the web base (`https://github.com/` unless the four-argument constructor
+  names another), as `text/plain` and up to 256 KiB.
   A missing login is a `GitHubException` with status 404; no failure reads as an empty list.
+- `meta` answers what an instance publishes about itself, among it `sshKeys`, the lines of its ssh host keys, and
+  `sshKeyFingerprints`, each a SHA-256 digest in base64 without a `SHA256:` before it. GitHub's description requires
+  neither, so each is null where the instance names none; a failed read is a `GitHubException`.
 - The signed-in account's own keys of both kinds are listed, added and deleted with `ownKeys`, `addKey`,
   `deleteKey`, `ownSigningKeys`, `addSigningKey` and `deleteSigningKey`; GitHub refuses a key it already has, which
   the caller then finds in the list. `orgMembership` reads an account's membership in an organization: an owner
@@ -465,6 +469,10 @@ are waited for until GitHub resolves them; a recorded request is never tried aga
 exchange. `exec:java@kept-github-issues` makes
 the kept issue, its sub-issue, which also blocks it, and the kept project with their values, unless they are there,
 and `exec:java@live-github-issues` reads them strictly, both with the same token.
+
+`meta` is recorded by `exec:java@record-github-meta` and read strictly by `exec:java@live-github-meta`, each one
+request without a token and nothing else. The recording keeps the host keys whole and the first entry alone of every
+other list, since GitHub's address ranges are long and change often.
 
 The `github-live` profile runs the strict reading scenario against the kept review fixture and a newly
 dispatched Actions run. Workflow proposals are delivered separately for installation by the repository owner.

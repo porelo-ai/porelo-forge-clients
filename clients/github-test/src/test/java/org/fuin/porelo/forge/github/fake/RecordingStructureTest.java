@@ -48,8 +48,9 @@ class RecordingStructureTest {
 
     /**
      * The recordings whose call no route of the fake answers: pull requests, reviews, checks,
-     * builds, keys, accounts, repositories and forks, which a board does not model. A route added
-     * for one of them fails this test until it leaves the list and its answer is compared.
+     * builds, keys, accounts, repositories, forks and what GitHub says of itself, which a board
+     * does not model. A route added for one of them fails this test until it leaves the list and
+     * its answer is compared.
      */
     static final Set<String> NOT_SERVED =
             Set.of(
@@ -104,6 +105,7 @@ class RecordingStructureTest {
                     "membership",
                     "mergeCommit",
                     "mergeCommitOpen",
+                    "meta",
                     "no-build",
                     "no-repository",
                     "orgMembership",

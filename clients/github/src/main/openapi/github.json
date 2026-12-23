@@ -402,6 +402,47 @@
         }
       }
     },
+    "/meta": {
+      "get": {
+        "summary": "Get GitHub meta information",
+        "description": "Returns meta information about GitHub, including a list of GitHub's IP addresses. For more information, see \"[About GitHub's IP addresses](https://docs.github.com/articles/about-github-s-ip-addresses/).\"\n\nThe API's response also includes a list of GitHub's domain names, and the public keys used by GitHub to sign commits made through the web UI.\n\nThe values shown in the documentation's response are example values. You must always query the API directly to get the latest values.\n\n> [!NOTE]\n> This endpoint returns both IPv4 and IPv6 addresses. However, not all features support IPv6. You should refer to the specific documentation for each feature to determine if IPv6 is supported.",
+        "tags": [
+          "meta"
+        ],
+        "operationId": "meta/get",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/meta/meta#get-apiname-meta-information"
+        },
+        "parameters": [ ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/api-overview"
+                },
+                "examples": {
+                  "default": {
+                    "$ref": "#/components/examples/api-overview"
+                  }
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/not_modified"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "meta",
+          "subcategory": "meta"
+        }
+      }
+    },
     "/orgs/{org}/issue-fields": {
       "get": {
         "summary": "List issue fields for an organization",
@@ -9380,6 +9421,286 @@
           "base"
         ]
       },
+      "api-overview": {
+        "title": "Api Overview",
+        "description": "Api Overview",
+        "type": "object",
+        "properties": {
+          "verifiable_password_authentication": {
+            "type": "boolean",
+            "examples": [
+              true
+            ]
+          },
+          "ssh_key_fingerprints": {
+            "type": "object",
+            "properties": {
+              "SHA256_RSA": {
+                "type": "string"
+              },
+              "SHA256_DSA": {
+                "type": "string"
+              },
+              "SHA256_ECDSA": {
+                "type": "string"
+              },
+              "SHA256_ED25519": {
+                "type": "string"
+              }
+            }
+          },
+          "ssh_keys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "examples": [
+              "ssh-ed25519 ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+            ]
+          },
+          "hooks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "examples": [
+              "192.0.2.1"
+            ]
+          },
+          "github_enterprise_importer": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "examples": [
+              "192.0.2.1"
+            ]
+          },
+          "web": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "examples": [
+              "192.0.2.1"
+            ]
+          },
+          "shared_ingress": {
+            "description": "Public destination IP ranges in CIDR notation for shared GitHub-managed ingress infrastructure.\nThese ranges may serve multiple GitHub services and are not outbound source ranges.\nUse them alongside the relevant product-specific network requirements.\nOmitted when no ranges are available.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "examples": [
+              "192.0.2.1/32"
+            ]
+          },
+          "api": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "examples": [
+              "192.0.2.1"
+            ]
+          },
+          "git": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "examples": [
+              "192.0.2.1"
+            ]
+          },
+          "packages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "examples": [
+              "192.0.2.1"
+            ]
+          },
+          "pages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "examples": [
+              "192.0.2.1"
+            ]
+          },
+          "importer": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "examples": [
+              "192.0.2.1"
+            ]
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "examples": [
+              "192.0.2.1"
+            ]
+          },
+          "actions_macos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "examples": [
+              "192.0.2.1"
+            ]
+          },
+          "codespaces": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "examples": [
+              "192.0.2.1"
+            ]
+          },
+          "dependabot": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "examples": [
+              "192.0.2.1"
+            ]
+          },
+          "copilot": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "examples": [
+              "192.0.2.1"
+            ]
+          },
+          "commit_signing_keys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "examples": [
+              "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+            ]
+          },
+          "domains": {
+            "type": "object",
+            "properties": {
+              "website": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "examples": [
+                    "example.com"
+                  ]
+                }
+              },
+              "codespaces": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "examples": [
+                    "example.com"
+                  ]
+                }
+              },
+              "copilot": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "examples": [
+                    "example.com"
+                  ]
+                }
+              },
+              "packages": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "examples": [
+                    "example.com"
+                  ]
+                }
+              },
+              "storage": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "examples": [
+                    "example.com"
+                  ]
+                }
+              },
+              "actions": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "examples": [
+                    "example.com"
+                  ]
+                }
+              },
+              "actions_inbound": {
+                "type": "object",
+                "properties": {
+                  "full_domains": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "examples": [
+                        "example.com"
+                      ]
+                    }
+                  },
+                  "wildcard_domains": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "examples": [
+                        "example.com"
+                      ]
+                    }
+                  }
+                }
+              },
+              "artifact_attestations": {
+                "type": "object",
+                "properties": {
+                  "trust_domain": {
+                    "type": "string",
+                    "examples": [
+                      "example"
+                    ]
+                  },
+                  "services": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "examples": [
+                        "example.com"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "verifiable_password_authentication"
+        ]
+      },
       "security-and-analysis": {
         "type": [
           "object",
@@ -16135,6 +16456,78 @@
               }
             }
           ]
+        }
+      },
+      "api-overview": {
+        "value": {
+          "verifiable_password_authentication": true,
+          "ssh_key_fingerprints": {
+            "SHA256_RSA": 1234567890,
+            "SHA256_DSA": 1234567890,
+            "SHA256_ECDSA": 1234567890,
+            "SHA256_ED25519": 1234567890
+          },
+          "ssh_keys": [
+            "ssh-ed25519 ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+            "ecdsa-sha2-nistp256 ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+            "ssh-rsa ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+          ],
+          "hooks": [
+            "192.0.2.1"
+          ],
+          "github_enterprise_importer": [
+            "192.0.2.1"
+          ],
+          "web": [
+            "192.0.2.1"
+          ],
+          "shared_ingress": [
+            "192.0.2.1/32"
+          ],
+          "api": [
+            "192.0.2.1"
+          ],
+          "git": [
+            "192.0.2.1"
+          ],
+          "packages": [
+            "192.0.2.1"
+          ],
+          "pages": [
+            "192.0.2.1"
+          ],
+          "importer": [
+            "192.0.2.1"
+          ],
+          "actions": [
+            "192.0.2.1"
+          ],
+          "actions_macos": [
+            "192.0.2.1"
+          ],
+          "dependabot": [
+            "192.0.2.1"
+          ],
+          "copilot": [
+            "192.0.2.1"
+          ],
+          "commit_signing_keys": [
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+          ],
+          "domains": {
+            "website": [
+              "*.example.com"
+            ],
+            "codespaces": [
+              "*.example.com"
+            ],
+            "copilot": [
+              "*.example.com"
+            ],
+            "packages": [
+              "*.example.com"
+            ]
+          }
         }
       },
       "issue-field-items": {

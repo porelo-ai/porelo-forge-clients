@@ -4,6 +4,7 @@ import java.net.URI;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import org.fuin.porelo.forge.github.model.ApiOverview;
 import org.fuin.porelo.forge.github.model.AppsListReposAccessibleToInstallation200ResponseRepositoriesInner;
 import org.fuin.porelo.forge.github.model.Commit;
 import org.fuin.porelo.forge.github.model.CommitComparison;
@@ -172,6 +173,13 @@ public interface GitHub {
 
     /** Reads an account's public profile, without a token. */
     UsersGetAuthenticated200Response profile(String login);
+
+    /**
+     * Reads what the instance publishes about itself, without a token: its {@code sshKeys}, the
+     * lines of its ssh host keys, and their {@code sshKeyFingerprints} among it. Either is null
+     * where the instance names none.
+     */
+    ApiOverview meta();
 
     /** Reads the authenticated account's membership in an organization. */
     OrgMembership membership(String token, String org);
