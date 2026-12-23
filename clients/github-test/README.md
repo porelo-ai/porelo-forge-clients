@@ -8,7 +8,8 @@ start their delivered programs against it in place of `api.github.com`. Nothing 
 
 ```java
 try (var github = FakeGitHub.start(board, CostModel.measured())) {
-    var client = new GitHubClient(github.base(), HttpClient.newHttpClient(), Strictness.STRICT);
+    var client = new GitHubClient(
+            github.base(), new Http(HttpClient.newHttpClient(), HttpObserver.NONE), Strictness.STRICT);
     // ... run the program under test against github.base() ...
     List<Served> requests = github.served();
 }

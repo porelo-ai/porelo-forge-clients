@@ -17,6 +17,8 @@ import org.fuin.porelo.forge.github.GitHubGraphQl.IssueParent;
 import org.fuin.porelo.forge.github.GitHubGraphQl.NewIssue;
 import org.fuin.porelo.forge.github.GitHubGraphQl.NewOption;
 import org.fuin.porelo.forge.github.replay.ReplayHttpClient;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -37,7 +39,7 @@ class GitHubProjectsTest {
     }
 
     private static GitHubGraphQl graphQl(ReplayHttpClient http) {
-        return new GitHubGraphQl(BASE, http, Strictness.STRICT);
+        return new GitHubGraphQl(BASE, new Http(http, HttpObserver.NONE), Strictness.STRICT);
     }
 
     private static JsonNode request(ReplayHttpClient http) throws Exception {

@@ -6,6 +6,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.net.URI;
 import org.fuin.porelo.forge.github.replay.ReplayHttpClient;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
@@ -24,8 +26,10 @@ class GitHubRecordingTest {
         Object result =
                 operation.invoke(
                         // The key page is read beside the API; replayed, both share one base.
-                        new GitHubClient(BASE, BASE, http, Strictness.STRICT),
-                        new GitHubGraphQl(BASE, http, Strictness.STRICT),
+                        new GitHubClient(
+                                BASE, BASE, new Http(http, HttpObserver.NONE), Strictness.STRICT),
+                        new GitHubGraphQl(
+                                BASE, new Http(http, HttpObserver.NONE), Strictness.STRICT),
                         TOKEN,
                         context,
                         recording.path("request_body"));
@@ -152,8 +156,13 @@ class GitHubRecordingTest {
         var threads =
                 (GitHubGraphQl.ThreadsResponse)
                         GitHubOperations.reviewThreads.invoke(
-                                new GitHubClient(BASE, BASE, http, Strictness.STRICT),
-                                new GitHubGraphQl(BASE, http, Strictness.STRICT),
+                                new GitHubClient(
+                                        BASE,
+                                        BASE,
+                                        new Http(http, HttpObserver.NONE),
+                                        Strictness.STRICT),
+                                new GitHubGraphQl(
+                                        BASE, new Http(http, HttpObserver.NONE), Strictness.STRICT),
                                 TOKEN,
                                 context,
                                 recording(GitHubOperations.reviewThreads.name())

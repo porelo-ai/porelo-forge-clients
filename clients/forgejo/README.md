@@ -7,17 +7,22 @@ the authenticated account, organizations and collaborator permissions, an accoun
 authenticated account's own SSH keys, an account's profile, an account's permissions in an organization, an
 organization and its repositories, repositories, forks, a repository's deploy keys, commits and labels, and closing a
 pull request; issues and project boards, apart from a pull request's general comments, are not covered. Only Forgejo
-17 is served; another major release is not promised to work. It uses the caller's JDK `HttpClient`, Jackson and
-JSpecify, and knows nothing of Porelo contracts; its models are generated from the committed extract.
+17 is served; another major release is not promised to work. It uses the caller's JDK `HttpClient` through
+`porelo-forge-http`, Jackson and JSpecify, and knows nothing of Porelo contracts; its models are generated from the
+committed extract.
 
 ## Use
 
 ```java
-HttpClient http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
+HttpClient client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
+Http http = new Http(client, HttpObserver.NONE);
 ForgejoClient forgejo = new ForgejoClient(URI.create("https://forgejo.example.org/api/v1/"), http);
 Page<PullRequest> open = forgejo.pulls(token, "owner", "repo", "open", "newest", 1, 50);
 ```
 
+- `Http` comes from `porelo-forge-http`: an `HttpObserver` given to it in place of `HttpObserver.NONE` is told of every
+  request by its route, and of the repository only once Forgejo answered for it, never of a token, query, argument or
+  body.
 - One `ForgejoClient` or `ForgejoWebhook` may serve several threads at once: an instance is immutable, and the JDK's
   `HttpClient` may be shared too; `ForgejoWebhook.read` copies neither the stream nor the secret it is given, so they
   stay unchanged while it runs.

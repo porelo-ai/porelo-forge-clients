@@ -6,6 +6,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.Arrays;
 import org.fuin.porelo.forge.github.replay.ReplayHttpClient;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -28,9 +30,12 @@ class GitHubIssueRecordingTest {
                         new GitHubClient(
                                 GitHubRecordingTest.BASE,
                                 GitHubRecordingTest.BASE,
-                                http,
+                                new Http(http, HttpObserver.NONE),
                                 Strictness.STRICT),
-                        new GitHubGraphQl(GitHubRecordingTest.BASE, http, Strictness.STRICT),
+                        new GitHubGraphQl(
+                                GitHubRecordingTest.BASE,
+                                new Http(http, HttpObserver.NONE),
+                                Strictness.STRICT),
                         GitHubRecordingTest.TOKEN,
                         context,
                         recording.path("request_body"));

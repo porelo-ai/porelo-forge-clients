@@ -9,6 +9,8 @@ import java.net.http.HttpRequest;
 import java.util.List;
 import java.util.Map;
 import org.fuin.porelo.forge.github.replay.ReplayHttpClient;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 import org.junit.jupiter.api.Test;
 
 class GitHubKeysTest {
@@ -31,7 +33,7 @@ class GitHubKeysTest {
                 new ReplayHttpClient()
                         .answer(200, JSON_TYPE, keys.toString())
                         .answer(200, JSON_TYPE, renamed.toString());
-        var client = new GitHubClient(BASE, http, Strictness.STRICT);
+        var client = new GitHubClient(BASE, new Http(http, HttpObserver.NONE), Strictness.STRICT);
 
         assertThat(client.signingKeys("octocat", 1, 50).items())
                 .extracting(key -> key.id())
@@ -59,7 +61,9 @@ class GitHubKeysTest {
                                 GitHubClientTest.extractExample("key-simple-items").toString());
 
         var keys =
-                new GitHubClient(BASE, http, Strictness.STRICT).userKeys("octocat", 2, 10).items();
+                new GitHubClient(BASE, new Http(http, HttpObserver.NONE), Strictness.STRICT)
+                        .userKeys("octocat", 2, 10)
+                        .items();
 
         assertThat(keys).extracting(key -> key.key()).containsExactly("ssh-rsa AAA...");
         HttpRequest request = http.requests().getFirst();
@@ -76,7 +80,9 @@ class GitHubKeysTest {
                 new ReplayHttpClient()
                         .answer(200, TEXT_TYPE, "ssh-ed25519 AAAA1\n\nssh-rsa AAAA2\n");
 
-        var lines = new GitHubClient(BASE, WEB, http, Strictness.STRICT).plainKeys("octo.cat");
+        var lines =
+                new GitHubClient(BASE, WEB, new Http(http, HttpObserver.NONE), Strictness.STRICT)
+                        .plainKeys("octo.cat");
 
         assertThat(lines).containsExactly("ssh-ed25519 AAAA1", "ssh-rsa AAAA2");
         HttpRequest request = http.requests().getFirst();
@@ -91,7 +97,11 @@ class GitHubKeysTest {
         assertThatExceptionOfType(GitHubException.class)
                 .isThrownBy(
                         () ->
-                                new GitHubClient(BASE, WEB, http, Strictness.STRICT)
+                                new GitHubClient(
+                                                BASE,
+                                                WEB,
+                                                new Http(http, HttpObserver.NONE),
+                                                Strictness.STRICT)
                                         .plainKeys("nobody"))
                 .satisfies(failure -> assertThat(failure.status()).isEqualTo(404));
     }
@@ -105,7 +115,11 @@ class GitHubKeysTest {
         assertThatExceptionOfType(GitHubException.class)
                 .isThrownBy(
                         () ->
-                                new GitHubClient(BASE, WEB, http, Strictness.STRICT)
+                                new GitHubClient(
+                                                BASE,
+                                                WEB,
+                                                new Http(http, HttpObserver.NONE),
+                                                Strictness.STRICT)
                                         .plainKeys("octocat"))
                 .withMessageContaining("not plain text");
     }
@@ -117,7 +131,8 @@ class GitHubKeysTest {
                 new ReplayHttpClient()
                         .answer(200, TEXT_TYPE, atBound)
                         .answer(200, TEXT_TYPE, atBound + "k");
-        var client = new GitHubClient(BASE, WEB, http, Strictness.STRICT);
+        var client =
+                new GitHubClient(BASE, WEB, new Http(http, HttpObserver.NONE), Strictness.STRICT);
 
         assertThat(client.plainKeys("octocat")).containsExactly(atBound);
         assertThatExceptionOfType(GitHubException.class)
@@ -134,7 +149,7 @@ class GitHubKeysTest {
                                 new GitHubClient(
                                         BASE,
                                         URI.create("https://web.example.org/?x=1"),
-                                        new ReplayHttpClient(),
+                                        new Http(new ReplayHttpClient(), HttpObserver.NONE),
                                         Strictness.STRICT))
                 .withMessageContaining("web base");
     }
@@ -148,7 +163,8 @@ class GitHubKeysTest {
                                 JSON_TYPE,
                                 GitHubRecordingTest.recording("membership").path("body").asText());
 
-        new GitHubClient(BASE, http, Strictness.STRICT).orgMembership(TOKEN, "the org", "a.login");
+        new GitHubClient(BASE, new Http(http, HttpObserver.NONE), Strictness.STRICT)
+                .orgMembership(TOKEN, "the org", "a.login");
 
         assertThat(http.requests().getFirst().uri().getRawPath())
                 .isEqualTo("/orgs/the%20org/memberships/a%2Elogin");
@@ -167,7 +183,7 @@ class GitHubKeysTest {
                                         .toString());
 
         var status =
-                new GitHubClient(BASE, http, Strictness.STRICT)
+                new GitHubClient(BASE, new Http(http, HttpObserver.NONE), Strictness.STRICT)
                         .status(TOKEN, "owner", "repo", "heads/a b", 1, 100);
 
         assertThat(status.state()).isEqualTo("success");

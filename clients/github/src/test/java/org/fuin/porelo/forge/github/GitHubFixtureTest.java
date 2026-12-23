@@ -18,6 +18,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.fuin.porelo.forge.github.replay.ReplayHttpClient;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
@@ -37,7 +39,9 @@ class GitHubFixtureTest {
         var fixture = fixture(http, "unit");
 
         long number =
-                GitHubKeptFixture.ensure(fixture, new GitHubGraphQl(GitHubFixture.BASE, http));
+                GitHubKeptFixture.ensure(
+                        fixture,
+                        new GitHubGraphQl(GitHubFixture.BASE, new Http(http, HttpObserver.NONE)));
 
         assertThat(number).as("the one that is there is named").isEqualTo(7L);
         assertThat(http.requests()).as("nothing is written").hasSize(1);
@@ -60,7 +64,10 @@ class GitHubFixtureTest {
                 .isThrownBy(
                         () ->
                                 GitHubKeptFixture.ensure(
-                                        fixture, new GitHubGraphQl(GitHubFixture.BASE, http)));
+                                        fixture,
+                                        new GitHubGraphQl(
+                                                GitHubFixture.BASE,
+                                                new Http(http, HttpObserver.NONE))));
 
         var last = http.requests().getLast();
         assertThat(last.method()).as("the last call removes").isEqualTo("DELETE");

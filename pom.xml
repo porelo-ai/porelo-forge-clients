@@ -171,7 +171,8 @@
                 <artifactId>spotless-maven-plugin</artifactId>
             </plugin>
 
-            <!-- A client knows only its forge: every module, with what it pulls in, is refused a Porelo artifact. -->
+            <!-- A client knows only its forge: every module, with what it pulls in, is refused a Porelo artifact but
+                 those of this repository its own pom names here. -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-enforcer-plugin</artifactId>
@@ -189,7 +190,7 @@
                                         <exclude>org.fuin.porelo*</exclude>
                                     </excludes>
                                     <searchTransitive>true</searchTransitive>
-                                    <message>A forge client depends on nothing of Porelo.</message>
+                                    <message>A forge client depends on nothing of Porelo but this repository's modules it names.</message>
                                 </bannedDependencies>
                             </rules>
                         </configuration>

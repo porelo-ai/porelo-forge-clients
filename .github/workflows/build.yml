@@ -58,22 +58,12 @@ jobs:
               if: env.PUBLISH_ONLY != 'true'
               run: ./mvnw -B -U -s settings.xml verify
 
-            # Every model the GitHub client binds, and every issue and project call replayed from its recording, in a
-            # native image that has no metadata for the client's types but the jar's own.
-            - name: The GitHub client's models and issue calls in a native image
+            # In native images that have no metadata but the jars' own: every model the clients bind, every issue and
+            # project call replayed from its recording, and observed requests to a server on the runner. One command,
+            # since the native test of a module none of the named tests is in fails.
+            - name: The clients and the HTTP module in native images
               if: env.PUBLISH_ONLY != 'true'
-              run: ./mvnw -B -s settings.xml -pl clients/github -am -Pnative -Dtest=GitHubModelRoundTripTest,GitHubIssueRecordingTest -Dsurefire.failIfNoSpecifiedTests=false test
-
-            # Every model and webhook payload the Forgejo client binds, read back in a native image that has no metadata
-            # but the jar's own.
-            - name: The Forgejo client's models in a native image
-              if: env.PUBLISH_ONLY != 'true'
-              run: ./mvnw -B -s settings.xml -pl clients/forgejo -am -Pnative -Dtest=ForgejoModelRoundTripTest -Dsurefire.failIfNoSpecifiedTests=false test
-
-            # Requests to a server on the runner, observed: the module has no metadata of its own, since it needs none.
-            - name: The HTTP module in a native image
-              if: env.PUBLISH_ONLY != 'true'
-              run: ./mvnw -B -s settings.xml -pl clients/http -am -Pnative -Dtest=HttpTest,RouteTest -Dsurefire.failIfNoSpecifiedTests=false test
+              run: ./mvnw -B -s settings.xml -pl clients/github,clients/forgejo -am -Pnative -Dtest=HttpTest,RouteTest,GitHubModelRoundTripTest,GitHubIssueRecordingTest,ForgejoModelRoundTripTest -Dsurefire.failIfNoSpecifiedTests=false test
 
             # The live test's two images, each pinned by digest in a file of its own, which the test reads too.
             - name: The Forgejo images' references

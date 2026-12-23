@@ -1,0 +1,2 @@
+title: ForgejoClient's constructors, forWeb and forApi take the Http of porelo-forge-http in place of the JDK's HttpClient, so that an observer is told of every request by its route, and of a repository only once Forgejo answered for it.
+type: changed

@@ -10,6 +10,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 import org.junit.jupiter.api.Test;
 
 class GitHubTimingTest {
@@ -21,11 +23,13 @@ class GitHubTimingTest {
     private static final Duration PAUSE = Duration.ofMinutes(4);
 
     private static GitHubClient client(HttpClient http) {
-        return new GitHubClient(BASE, WEB, http, Strictness.LENIENT, TIMEOUT, PAUSE);
+        return new GitHubClient(
+                BASE, WEB, new Http(http, HttpObserver.NONE), Strictness.LENIENT, TIMEOUT, PAUSE);
     }
 
     private static GitHubGraphQl graphQl(HttpClient http) {
-        return new GitHubGraphQl(BASE, http, Strictness.LENIENT, TIMEOUT, PAUSE);
+        return new GitHubGraphQl(
+                BASE, new Http(http, HttpObserver.NONE), Strictness.LENIENT, TIMEOUT, PAUSE);
     }
 
     // Prevents a slow forge from failing every call while the caller has allowed it more time.
@@ -46,7 +50,7 @@ class GitHubTimingTest {
         assertThat(query.sent.get(0).timeout()).as("a GraphQL call's timeout").contains(TIMEOUT);
 
         var plain = new ChunkedTransport(200, Map.of(), "[]");
-        new GitHubClient(BASE, plain).ownKeys(TOKEN, 1, 1);
+        new GitHubClient(BASE, new Http(plain, HttpObserver.NONE)).ownKeys(TOKEN, 1, 1);
         assertThat(plain.sent.get(0).timeout())
                 .as("the default timeout")
                 .contains(GitHubClient.DEFAULT_REQUEST_TIMEOUT);
@@ -84,7 +88,9 @@ class GitHubTimingTest {
         var byDefault =
                 catchThrowableOfType(
                         GitHubException.class,
-                        () -> new GitHubClient(BASE, plain).ownKeys(TOKEN, 1, 1));
+                        () ->
+                                new GitHubClient(BASE, new Http(plain, HttpObserver.NONE))
+                                        .ownKeys(TOKEN, 1, 1));
         assertThat(byDefault.delay(NOW))
                 .as("the default wait")
                 .isEqualTo(GitHubClient.DEFAULT_RATE_LIMIT_DELAY);
@@ -99,7 +105,12 @@ class GitHubTimingTest {
                 .isThrownBy(
                         () ->
                                 new GitHubClient(
-                                        BASE, WEB, http, Strictness.LENIENT, Duration.ZERO, PAUSE));
+                                        BASE,
+                                        WEB,
+                                        new Http(http, HttpObserver.NONE),
+                                        Strictness.LENIENT,
+                                        Duration.ZERO,
+                                        PAUSE));
         assertThatExceptionOfType(IllegalArgumentException.class)
                 .as("a negative pause")
                 .isThrownBy(
@@ -107,7 +118,7 @@ class GitHubTimingTest {
                                 new GitHubClient(
                                         BASE,
                                         WEB,
-                                        http,
+                                        new Http(http, HttpObserver.NONE),
                                         Strictness.LENIENT,
                                         TIMEOUT,
                                         Duration.ofSeconds(-1)));

@@ -12,6 +12,8 @@ import org.fuin.porelo.forge.github.GitHubGraphQl;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ItemStamp;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ItemStamps;
 import org.fuin.porelo.forge.github.Strictness;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,7 +46,9 @@ class ArchiveTransferDeleteTest {
         github = FakeGitHub.start(board, CostModel.measured());
         HttpClient http =
                 HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
-        graphQl = new GitHubGraphQl(github.base(), http, Strictness.STRICT);
+        graphQl =
+                new GitHubGraphQl(
+                        github.base(), new Http(http, HttpObserver.NONE), Strictness.STRICT);
     }
 
     @AfterEach

@@ -11,6 +11,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.fuin.porelo.forge.github.replay.ReplayHttpClient;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 import org.junit.jupiter.api.Test;
 
 /** What a client's listener is told of each answer it reads. */
@@ -38,7 +40,8 @@ class GitHubListenerTest {
                         .answer(200, Map.of(), keys)
                         .answer(304, Map.of("etag", List.of("W/\"t\"")), "")
                         .answer(404, Map.of(), refused);
-        var client = new GitHubClient(BASE, http).withListener(told::add);
+        var client =
+                new GitHubClient(BASE, new Http(http, HttpObserver.NONE)).withListener(told::add);
 
         client.ownKeys(TOKEN, 1, 1);
         client.issuesIfChanged(TOKEN, "o", "r", null, null, null, 1, 10, "W/\"t\"");
@@ -66,7 +69,8 @@ class GitHubListenerTest {
     void aGraphQlAnswerIsTold() {
         String body = "{\"data\":{\"viewer\":{\"login\":\"someone\"}}}";
         var http = new ReplayHttpClient().answer(200, Map.of(), body);
-        var graphQl = new GitHubGraphQl(BASE, http).withListener(told::add);
+        var graphQl =
+                new GitHubGraphQl(BASE, new Http(http, HttpObserver.NONE)).withListener(told::add);
 
         graphQl.reviewThreads(TOKEN, "o", "r", 1, null);
 
@@ -84,7 +88,8 @@ class GitHubListenerTest {
     void aGraphQlAnswerWithErrorsIsTold() {
         String body = "{\"errors\":[{\"message\":\"refused\"}]}";
         var http = new ReplayHttpClient().answer(200, Map.of(), body);
-        var graphQl = new GitHubGraphQl(BASE, http).withListener(told::add);
+        var graphQl =
+                new GitHubGraphQl(BASE, new Http(http, HttpObserver.NONE)).withListener(told::add);
 
         assertThatExceptionOfType(GitHubException.class)
                 .isThrownBy(() -> graphQl.reviewThreads(TOKEN, "o", "r", 1, null));
@@ -101,7 +106,10 @@ class GitHubListenerTest {
     @Test
     void anAnswerPastItsBoundIsToldWithWhatWasRead() {
         var http = new ChunkedTransport(200, Map.of(), " []");
-        var client = new GitHubClient(BASE, http).withMostAnswerBytes(2).withListener(told::add);
+        var client =
+                new GitHubClient(BASE, new Http(http, HttpObserver.NONE))
+                        .withMostAnswerBytes(2)
+                        .withListener(told::add);
 
         assertThatExceptionOfType(GitHubException.class)
                 .isThrownBy(() -> client.ownKeys(TOKEN, 1, 1));
@@ -116,7 +124,7 @@ class GitHubListenerTest {
     void copiesKeepTheListener() {
         var http = new ReplayHttpClient();
         for (int i = 0; i < 3; i++) http.answer(200, Map.of(), "[]");
-        var plain = new GitHubClient(BASE, http);
+        var plain = new GitHubClient(BASE, new Http(http, HttpObserver.NONE));
         var listened = plain.withListener(told::add);
 
         plain.ownKeys(TOKEN, 1, 1);
@@ -130,7 +138,8 @@ class GitHubListenerTest {
     @Test
     void aRequestWithoutAnswerIsNotTold() {
         var http = new ReplayHttpClient().answer(0, Map.of(), "");
-        var client = new GitHubClient(BASE, http).withListener(told::add);
+        var client =
+                new GitHubClient(BASE, new Http(http, HttpObserver.NONE)).withListener(told::add);
 
         assertThatExceptionOfType(GitHubException.class)
                 .isThrownBy(() -> client.ownKeys(TOKEN, 1, 1))
@@ -160,7 +169,7 @@ class GitHubListenerTest {
                             .answer(204, Map.of(), "")
                             .answer(404, Map.of(), "{\"message\":\"Not Found\"}");
             var client =
-                    new GitHubClient(BASE, http)
+                    new GitHubClient(BASE, new Http(http, HttpObserver.NONE))
                             .withListener(
                                     exchange -> {
                                         throw failing;
@@ -174,7 +183,11 @@ class GitHubListenerTest {
                     .satisfies(ex -> assertThat(ex.status()).isEqualTo(404));
 
             var bounded =
-                    new GitHubClient(BASE, new ChunkedTransport(200, Map.of(), " []"))
+                    new GitHubClient(
+                                    BASE,
+                                    new Http(
+                                            new ChunkedTransport(200, Map.of(), " []"),
+                                            HttpObserver.NONE))
                             .withMostAnswerBytes(2)
                             .withListener(
                                     exchange -> {
@@ -200,7 +213,11 @@ class GitHubListenerTest {
                 new ReplayHttpClient()
                         .answer(404, Map.of("Content-Type", List.of("text/plain")), refused);
         var client =
-                new GitHubClient(BASE, GitHubClient.WEB, http, Strictness.LENIENT)
+                new GitHubClient(
+                                BASE,
+                                GitHubClient.WEB,
+                                new Http(http, HttpObserver.NONE),
+                                Strictness.LENIENT)
                         .withListener(told::add);
 
         assertThatExceptionOfType(GitHubException.class)
@@ -217,7 +234,8 @@ class GitHubListenerTest {
         String body = "{\"data\":{\"repository\":null}}";
         var http = new ReplayHttpClient();
         for (int i = 0; i < 2; i++) http.answer(200, Map.of(), body);
-        var listened = new GitHubGraphQl(BASE, http).withListener(told::add);
+        var listened =
+                new GitHubGraphQl(BASE, new Http(http, HttpObserver.NONE)).withListener(told::add);
 
         listened.within(Instant.MAX).reviewThreads(TOKEN, "o", "r", 1, null);
         listened.withMostAnswerBytes(1000).reviewThreads(TOKEN, "o", "r", 1, null);
@@ -233,7 +251,11 @@ class GitHubListenerTest {
                 new ReplayHttpClient()
                         .answer(200, Map.of("Content-Type", List.of("text/plain")), page);
         var client =
-                new GitHubClient(BASE, GitHubClient.WEB, http, Strictness.LENIENT)
+                new GitHubClient(
+                                BASE,
+                                GitHubClient.WEB,
+                                new Http(http, HttpObserver.NONE),
+                                Strictness.LENIENT)
                         .withListener(told::add);
 
         client.plainKeys("someone");

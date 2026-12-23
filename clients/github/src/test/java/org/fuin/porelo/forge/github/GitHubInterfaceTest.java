@@ -12,6 +12,8 @@ import java.util.List;
 import java.util.Map;
 import org.fuin.porelo.forge.github.model.IssuesUpdateCommentRequest;
 import org.fuin.porelo.forge.github.replay.ReplayHttpClient;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -27,7 +29,8 @@ class GitHubInterfaceTest {
     private static GitHubException readFailing(int status, String body) {
         var http = new ReplayHttpClient().answer(status, JSON, body);
         return catchThrowableOfType(
-                GitHubException.class, () -> new GitHubClient(BASE, http).user(TOKEN));
+                GitHubException.class,
+                () -> new GitHubClient(BASE, new Http(http, HttpObserver.NONE)).user(TOKEN));
     }
 
     // Prevents a caller from having to read GitHub's statuses and words to know what happened.
@@ -69,12 +72,14 @@ class GitHubInterfaceTest {
         var written =
                 catchThrowableOfType(
                         GitHubException.class,
-                        () -> new GitHubGraphQl(BASE, mutation).resolveReviewThread(TOKEN, "T1"));
+                        () ->
+                                new GitHubGraphQl(BASE, new Http(mutation, HttpObserver.NONE))
+                                        .resolveReviewThread(TOKEN, "T1"));
         var read =
                 catchThrowableOfType(
                         GitHubException.class,
                         () ->
-                                new GitHubGraphQl(BASE, query)
+                                new GitHubGraphQl(BASE, new Http(query, HttpObserver.NONE))
                                         .reviewThreads(TOKEN, "o", "r", 1, null));
 
         assertThat(written.kind())
@@ -93,7 +98,9 @@ class GitHubInterfaceTest {
         var failure =
                 catchThrowableOfType(
                         GitHubException.class,
-                        () -> new GitHubClient(BASE, http).user("bad token"));
+                        () ->
+                                new GitHubClient(BASE, new Http(http, HttpObserver.NONE))
+                                        .user("bad token"));
 
         assertThat(failure.kind())
                 .as("a token with a space is refused")
@@ -159,7 +166,7 @@ class GitHubInterfaceTest {
     @Test
     void aDeadlineCutsEachRequestsTimeoutAndSendsNothingOnceItPassed() throws Exception {
         var http = new ReplayHttpClient().recording("user");
-        GitHub client = new GitHubClient(BASE, http);
+        GitHub client = new GitHubClient(BASE, new Http(http, HttpObserver.NONE));
 
         var late =
                 catchThrowableOfType(
@@ -181,24 +188,38 @@ class GitHubInterfaceTest {
     void aClientIsBuiltFromAWebOrAnApiAddress() {
         var http = new ReplayHttpClient();
 
-        assertThat(GitHubClient.forWeb(URI.create("https://github.com"), http).webRoot())
+        assertThat(
+                        GitHubClient.forWeb(
+                                        URI.create("https://github.com"),
+                                        new Http(http, HttpObserver.NONE))
+                                .webRoot())
                 .as("github.com is its own web root")
                 .isEqualTo(URI.create("https://github.com/"));
-        assertThat(GitHubClient.forApi(URI.create("https://api.github.com"), http).webRoot())
+        assertThat(
+                        GitHubClient.forApi(
+                                        URI.create("https://api.github.com"),
+                                        new Http(http, HttpObserver.NONE))
+                                .webRoot())
                 .as("api.github.com belongs to github.com")
                 .isEqualTo(URI.create("https://github.com/"));
         assertThat(
-                        GitHubClient.forApi(URI.create("https://ghe.example.org/git/api/v3/"), http)
+                        GitHubClient.forApi(
+                                        URI.create("https://ghe.example.org/git/api/v3/"),
+                                        new Http(http, HttpObserver.NONE))
                                 .webRoot())
                 .as("an Enterprise API lies below its web root")
                 .isEqualTo(URI.create("https://ghe.example.org/git/"));
         assertThat(
-                        GitHubClient.forWeb(URI.create("https://ghe.example.org/git/"), http)
+                        GitHubClient.forWeb(
+                                        URI.create("https://ghe.example.org/git/"),
+                                        new Http(http, HttpObserver.NONE))
                                 .deviceCodeEndpoint())
                 .as("sign-in lies below the web root")
                 .isEqualTo(URI.create("https://ghe.example.org/git/login/device/code"));
         assertThat(
-                        GitHubClient.forWeb(URI.create("https://github.com/"), http)
+                        GitHubClient.forWeb(
+                                        URI.create("https://github.com/"),
+                                        new Http(http, HttpObserver.NONE))
                                 .accessTokenEndpoint())
                 .as("the token endpoint lies below the web root")
                 .isEqualTo(URI.create("https://github.com/login/oauth/access_token"));
@@ -209,7 +230,9 @@ class GitHubInterfaceTest {
     void anEnterpriseWebAddressCallsItsOwnApi() throws Exception {
         var http = new ReplayHttpClient().recording("user");
 
-        GitHubClient.forWeb(URI.create("https://ghe.example.org/"), http).user(TOKEN);
+        GitHubClient.forWeb(
+                        URI.create("https://ghe.example.org/"), new Http(http, HttpObserver.NONE))
+                .user(TOKEN);
 
         assertThat(http.requests().getFirst().uri())
                 .as("an Enterprise Server answers below api/v3")
@@ -230,11 +253,18 @@ class GitHubInterfaceTest {
 
         assertThatExceptionOfType(IllegalArgumentException.class)
                 .as("%s is no API address", address)
-                .isThrownBy(() -> GitHubClient.forApi(URI.create(address), http));
+                .isThrownBy(
+                        () ->
+                                GitHubClient.forApi(
+                                        URI.create(address), new Http(http, HttpObserver.NONE)));
         if (!address.contains("not-an-api")) {
             assertThatExceptionOfType(IllegalArgumentException.class)
                     .as("%s is no web address", address)
-                    .isThrownBy(() -> GitHubClient.forWeb(URI.create(address), http));
+                    .isThrownBy(
+                            () ->
+                                    GitHubClient.forWeb(
+                                            URI.create(address),
+                                            new Http(http, HttpObserver.NONE)));
         }
     }
 
@@ -246,7 +276,9 @@ class GitHubInterfaceTest {
         var failure =
                 catchThrowableOfType(
                         GitHubException.class,
-                        () -> new GitHubClient(BASE, http).deleteIssueComment(TOKEN, "o", "r", 1));
+                        () ->
+                                new GitHubClient(BASE, new Http(http, HttpObserver.NONE))
+                                        .deleteIssueComment(TOKEN, "o", "r", 1));
 
         assertThat(failure.kind())
                 .as("a delete answered 502 may have been done")
@@ -264,12 +296,14 @@ class GitHubInterfaceTest {
         var written =
                 catchThrowableOfType(
                         GitHubException.class,
-                        () -> new GitHubGraphQl(BASE, mutation).resolveReviewThread(TOKEN, "T1"));
+                        () ->
+                                new GitHubGraphQl(BASE, new Http(mutation, HttpObserver.NONE))
+                                        .resolveReviewThread(TOKEN, "T1"));
         var read =
                 catchThrowableOfType(
                         GitHubException.class,
                         () ->
-                                new GitHubGraphQl(BASE, query)
+                                new GitHubGraphQl(BASE, new Http(query, HttpObserver.NONE))
                                         .reviewThreads(TOKEN, "o", "r", 1, null));
 
         assertThat(written.kind())
@@ -308,7 +342,7 @@ class GitHubInterfaceTest {
     @Test
     void aSecondDeadlineNeverExtendsTheFirst() {
         var http = new ReplayHttpClient();
-        var client = new GitHubClient(BASE, http);
+        var client = new GitHubClient(BASE, new Http(http, HttpObserver.NONE));
 
         var late =
                 catchThrowableOfType(
@@ -329,7 +363,10 @@ class GitHubInterfaceTest {
 
         assertThatExceptionOfType(IllegalArgumentException.class)
                 .as("a tail cannot be negative")
-                .isThrownBy(() -> new GitHubClient(BASE, http).jobLogs(TOKEN, "o", "r", 1, -1));
+                .isThrownBy(
+                        () ->
+                                new GitHubClient(BASE, new Http(http, HttpObserver.NONE))
+                                        .jobLogs(TOKEN, "o", "r", 1, -1));
         assertThat(http.requests()).as("nothing reaches GitHub").isEmpty();
     }
 
@@ -349,7 +386,7 @@ class GitHubInterfaceTest {
                         ? "{\"message\":\"Resource not accessible by personal access token\"}"
                         : "{\"message\":\"No\"}";
         var http = new ReplayHttpClient().answer(status, JSON, message);
-        GitHub github = new GitHubClient(BASE, http);
+        GitHub github = new GitHubClient(BASE, new Http(http, HttpObserver.NONE));
 
         var failure =
                 catchThrowableOfType(

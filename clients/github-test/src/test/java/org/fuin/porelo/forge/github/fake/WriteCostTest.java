@@ -18,6 +18,8 @@ import org.fuin.porelo.forge.github.GitHubGraphQl;
 import org.fuin.porelo.forge.github.GitHubGraphQl.FieldValue;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ItemChange;
 import org.fuin.porelo.forge.github.Strictness;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -75,7 +77,8 @@ class WriteCostTest {
     private static GitHubGraphQl client(FakeGitHub github) {
         HttpClient http =
                 HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
-        return new GitHubGraphQl(github.base(), http, Strictness.STRICT);
+        return new GitHubGraphQl(
+                github.base(), new Http(http, HttpObserver.NONE), Strictness.STRICT);
     }
 
     private List<ItemChange> addFive() {

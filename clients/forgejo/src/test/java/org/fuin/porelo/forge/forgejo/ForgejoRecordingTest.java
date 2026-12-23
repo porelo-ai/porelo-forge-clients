@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.net.URI;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
@@ -29,7 +31,9 @@ class ForgejoRecordingTest {
             var transport = new ReplayHttpClient().recording(operation.name());
             var client =
                     new ForgejoClient(
-                            URI.create("http://example.org/api/v1/"), transport, Strictness.STRICT);
+                            URI.create("http://example.org/api/v1/"),
+                            new Http(transport, HttpObserver.NONE),
+                            Strictness.STRICT);
             Object result =
                     operation.invoke(
                             client,
@@ -190,7 +194,7 @@ class ForgejoRecordingTest {
                             () ->
                                     new ForgejoClient(
                                                     URI.create("http://example.org/api/v1/"),
-                                                    transport,
+                                                    new Http(transport, HttpObserver.NONE),
                                                     Strictness.STRICT)
                                             .runs(
                                                     "synthetic-access-token",

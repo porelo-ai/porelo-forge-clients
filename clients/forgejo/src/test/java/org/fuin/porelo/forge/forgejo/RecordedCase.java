@@ -13,6 +13,8 @@ import java.net.http.HttpTimeoutException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 
 /**
  * A case moved from the adapters' recordings, in {@code recordings/cases/<case>.json}: its
@@ -54,7 +56,9 @@ final class RecordedCase {
         }
         client =
                 new ForgejoClient(
-                        URI.create("http://example.org/api/v1/"), transport, Strictness.LENIENT);
+                        URI.create("http://example.org/api/v1/"),
+                        new Http(transport, HttpObserver.NONE),
+                        Strictness.LENIENT);
     }
 
     /** Loads a case and the client that replays it. */

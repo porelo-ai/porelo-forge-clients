@@ -7,6 +7,8 @@ import java.net.http.HttpClient;
 import java.net.http.HttpResponse;
 import org.fuin.porelo.forge.github.GitHubClient;
 import org.fuin.porelo.forge.github.Strictness;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 import org.junit.jupiter.api.Test;
 
 /** One issue answered alike by every REST route, a read or a write. */
@@ -127,7 +129,10 @@ class RestIssueShapeTest {
 
             // The client reads the write's answer as the issue of the path.
             var client =
-                    new GitHubClient(github.base(), HttpClient.newHttpClient(), Strictness.STRICT);
+                    new GitHubClient(
+                            github.base(),
+                            new Http(HttpClient.newHttpClient(), HttpObserver.NONE),
+                            Strictness.STRICT);
             var answered = client.removeBlockedBy(TOKEN, "fake-org", "one", 1, two);
             assertThat(answered.number()).isEqualTo(1);
         }

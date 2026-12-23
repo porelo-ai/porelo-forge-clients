@@ -2,7 +2,6 @@ package org.fuin.porelo.forge.github;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.net.URI;
-import java.net.http.HttpClient;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -11,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
+import org.fuin.porelo.forge.http.Http;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -119,12 +119,12 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
     private final int sideBySide;
 
     /** Creates a lenient GraphQL reader using the supplied API base and transport. */
-    public GitHubGraphQl(URI base, HttpClient http) {
+    public GitHubGraphQl(URI base, Http http) {
         this(base, http, Strictness.LENIENT);
     }
 
     /** Creates a GraphQL reader; automatic redirects are refused. */
-    public GitHubGraphQl(URI base, HttpClient http, Strictness strictness) {
+    public GitHubGraphQl(URI base, Http http, Strictness strictness) {
         this(
                 base,
                 http,
@@ -141,7 +141,7 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
      */
     public GitHubGraphQl(
             URI base,
-            HttpClient http,
+            Http http,
             Strictness strictness,
             Duration requestTimeout,
             Duration rateLimitDelay) {
@@ -194,7 +194,7 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
      * Creates a lenient GraphQL client from the instance's web address, deriving its API base:
      * {@code https://api.github.com/} for github.com, {@code <root>api/} otherwise.
      */
-    public static GitHubGraphQl forWeb(URI web, HttpClient http) {
+    public static GitHubGraphQl forWeb(URI web, Http http) {
         URI root = GitHubClient.webRoot(web);
         return new GitHubGraphQl(
                 new GitHubClient(GitHubClient.apiOf(root, "api/"), root, http, Strictness.LENIENT));
@@ -1312,14 +1312,17 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
                                             before.toArray(
                                                     java.util.concurrent.CompletableFuture[]::new))
                                     .thenRunAsync(
-                                            () -> {
-                                                permits.acquireUninterruptibly();
-                                                try {
-                                                    send(at);
-                                                } finally {
-                                                    permits.release();
-                                                }
-                                            },
+                                            // On another thread the caller's trace would be lost.
+                                            client.http()
+                                                    .carried(
+                                                            () -> {
+                                                                permits.acquireUninterruptibly();
+                                                                try {
+                                                                    send(at);
+                                                                } finally {
+                                                                    permits.release();
+                                                                }
+                                                            }),
                                             executor));
                 }
                 try {

@@ -1,0 +1,2 @@
+title: Take an Http of porelo-forge-http in place of the HttpClient in every constructor of GitHubClient and GitHubGraphQl, so an observer is told of every request by its route, with the repository, the board and the GraphQL operation and cost, also for requests side by side.
+type: changed

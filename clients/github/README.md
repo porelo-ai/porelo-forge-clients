@@ -10,13 +10,15 @@ GraphQL supplies paged review threads and their resolution, issue writes in batc
 reopen, comment), an issue's labels, sub-issues and blockers, and an organization project's board: its fields and
 their options, read and added, its items with their issues and values, adding items, setting field values and links,
 and status changes. GitHub Enterprise Server is reached only through `forWeb` and `forApi` and is not recorded;
-webhooks are outside this module. The library uses the caller's JDK `HttpClient`, Jackson and JSpecify, and never
+webhooks are outside this module. The library uses the caller's JDK `HttpClient` through
+[http](../http/README.md), Jackson and JSpecify, and never
 depends on Porelo contracts; its REST records are generated from the committed extract.
 
 ## Use
 
 ```java
-HttpClient http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
+HttpClient jdk = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
+Http http = new Http(jdk, HttpObserver.NONE);
 GitHubClient github = new GitHubClient(URI.create("https://api.github.com/"), http);
 Page<PullRequestSimple> open = github.pulls(token, "owner", "repo", "open", 1, 50);
 ```
@@ -104,6 +106,12 @@ Page<PullRequestSimple> open = github.pulls(token, "owner", "repo", "open", 1, 5
   failure says `GitHub answer exceeds <n> bytes`, with no part of the answer. The key page stops at 256 KiB. The
   caller's bound does not affect a log: `jobLogs` returns a `JobLog`, read to its end however long and keeping its
   last 1 MiB, with `cut` saying whether it was longer.
+- The `HttpObserver` of the `Http` given is told of every request, one without an answer included: its route as GitHub's
+  description names it, `/graphql`, `/{username}.keys` or, for a job log's store, `/{log}`. The client adds
+  `porelo.repository` (`owner/name`) and `porelo.board` (`owner/number`), each `unknown` when GitHub's answer does
+  not confirm it, and a GraphQL document's name and cost as `porelo.graphql.operation` and `porelo.graphql.cost`. A
+  request whose answer did not arrive carries none of them; one that names its object by node id, or several
+  repositories, carries no repository.
 - `withListener(Consumer<Exchange>)` of `GitHubClient` or `GitHubGraphQl` returns a copy that tells the listener of
   every answer it reads, REST, GraphQL and the key page alike, a 304, a refusal and an answer past its bound included:
   an `Exchange` with the method, the path without its host or query, the status, the body's bytes as read and the time from
@@ -385,7 +393,7 @@ and nothing else. A test in another repository depends on it beside the main jar
 
 ```java
 var http = new ReplayHttpClient().recording("reviewComments");
-var comments = new GitHubClient(URI.create("https://api.github.com"), http, Strictness.STRICT)
+var comments = new GitHubClient(URI.create("https://api.github.com"), new Http(http, HttpObserver.NONE), Strictness.STRICT)
         .reviewComments(token, "fixture-org", "fixture-repo", 6, 1, 50);
 ```
 

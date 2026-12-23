@@ -13,6 +13,8 @@ import org.fuin.porelo.forge.github.GitHubClient;
 import org.fuin.porelo.forge.github.GitHubException;
 import org.fuin.porelo.forge.github.GitHubGraphQl;
 import org.fuin.porelo.forge.github.Strictness;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -42,8 +44,12 @@ class RateBudgetTest {
     void aBudgetSpentAnswersTheRateLimit() throws Exception {
         try (var github = FakeGitHub.start(HandBuiltBoard.make(), CostModel.measured())) {
             github.rateLimit(2);
-            var rest = new GitHubClient(github.base(), http(), Strictness.STRICT);
-            var graphQl = new GitHubGraphQl(github.base(), http(), Strictness.STRICT);
+            var rest =
+                    new GitHubClient(
+                            github.base(), new Http(http(), HttpObserver.NONE), Strictness.STRICT);
+            var graphQl =
+                    new GitHubGraphQl(
+                            github.base(), new Http(http(), HttpObserver.NONE), Strictness.STRICT);
 
             rest.labels(TOKEN, "fake-org", "one", 1, 30);
             rest.labels(TOKEN, "fake-org", "one", 1, 30);
@@ -71,7 +77,9 @@ class RateBudgetTest {
         Board board = HandBuiltBoard.make();
         try (var github = FakeGitHub.start(board, CostModel.measured())) {
             github.rateLimit(1);
-            var rest = new GitHubClient(github.base(), http(), Strictness.STRICT);
+            var rest =
+                    new GitHubClient(
+                            github.base(), new Http(http(), HttpObserver.NONE), Strictness.STRICT);
             rest.labels(TOKEN, "fake-org", "one", 1, 30);
 
             Edits.advance(board, Duration.ofMinutes(59));

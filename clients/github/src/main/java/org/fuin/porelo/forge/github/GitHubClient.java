@@ -10,7 +10,7 @@ import java.net.ConnectException;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
-import java.net.http.HttpClient;
+import java.net.http.HttpClient.Redirect;
 import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
@@ -33,6 +33,8 @@ import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.fuin.porelo.forge.github.model.*;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.Sent;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -72,7 +74,7 @@ public final class GitHubClient implements GitHub {
 
     private final URI base;
     private final URI web;
-    private final HttpClient http;
+    private final Http http;
     private final ObjectMapper json;
     private final Duration requestTimeout;
     private final Duration rateLimitDelay;
@@ -81,7 +83,7 @@ public final class GitHubClient implements GitHub {
     private final @Nullable Consumer<Exchange> listener;
 
     /** Creates a lenient reader with an API base such as {@code https://api.github.com/}. */
-    public GitHubClient(URI base, HttpClient http) {
+    public GitHubClient(URI base, Http http) {
         this(base, http, Strictness.LENIENT);
     }
 
@@ -89,7 +91,7 @@ public final class GitHubClient implements GitHub {
      * Creates a reader for github.com's web pages beside the API; the supplied transport must never
      * follow redirects automatically.
      */
-    public GitHubClient(URI base, HttpClient http, Strictness strictness) {
+    public GitHubClient(URI base, Http http, Strictness strictness) {
         this(base, WEB, http, strictness);
     }
 
@@ -97,7 +99,7 @@ public final class GitHubClient implements GitHub {
      * Creates a reader with the web base its key pages are read from, such as {@code
      * https://github.com/}; the supplied transport must never follow redirects automatically.
      */
-    public GitHubClient(URI base, URI web, HttpClient http, Strictness strictness) {
+    public GitHubClient(URI base, URI web, Http http, Strictness strictness) {
         this(base, web, http, strictness, DEFAULT_REQUEST_TIMEOUT, DEFAULT_RATE_LIMIT_DELAY);
     }
 
@@ -111,7 +113,7 @@ public final class GitHubClient implements GitHub {
     public GitHubClient(
             URI base,
             URI web,
-            HttpClient http,
+            Http http,
             Strictness strictness,
             Duration requestTimeout,
             Duration rateLimitDelay) {
@@ -119,8 +121,8 @@ public final class GitHubClient implements GitHub {
         this.rateLimitDelay = requirePositive(rateLimitDelay, "rate-limit delay");
         this.base = root(base, "API base");
         this.web = root(web, "web base");
-        this.http = Objects.requireNonNull(http);
-        if (http.followRedirects() != HttpClient.Redirect.NEVER) {
+        this.http = Objects.requireNonNull(http, "http");
+        if (http.followRedirects() != Redirect.NEVER) {
             throw new IllegalArgumentException("The HTTP client must use Redirect.NEVER");
         }
         json = GitHubJson.mapper(strictness);
@@ -194,6 +196,11 @@ public final class GitHubClient implements GitHub {
         }
     }
 
+    /** What every request is sent through. */
+    Http http() {
+        return http;
+    }
+
     /** The deadline every request ends by, or null for none. */
     @Nullable Instant deadline() {
         return deadline;
@@ -255,7 +262,7 @@ public final class GitHubClient implements GitHub {
      * for github.com, {@code <root>api/v3/} otherwise. An address with credentials, a query or a
      * fragment is refused; the transport must never follow redirects automatically.
      */
-    public static GitHubClient forWeb(URI web, HttpClient http) {
+    public static GitHubClient forWeb(URI web, Http http) {
         URI root = webRoot(web);
         return new GitHubClient(apiOf(root, "api/v3/"), root, http, Strictness.LENIENT);
     }
@@ -288,7 +295,7 @@ public final class GitHubClient implements GitHub {
      * Enterprise Server's {@code <root>api/v3/}, deriving the web root from it; any other address,
      * or one with credentials, a query or a fragment, is refused.
      */
-    public static GitHubClient forApi(URI api, HttpClient http) {
+    public static GitHubClient forApi(URI api, Http http) {
         URI base = webRoot(api);
         URI web;
         if ("api.github.com".equalsIgnoreCase(base.getHost()) && base.getRawPath().equals("/")) {
@@ -338,7 +345,8 @@ public final class GitHubClient implements GitHub {
             String token, String owner, String repo, String state, int page, int perPage) {
         return page(
                 token,
-                repo(owner, repo) + "/pulls?state=" + segment(state) + paging(page, perPage),
+                Asked.ofRepo(GitHubRoutes.PULLS_LIST, owner, repo)
+                        .query("state=" + segment(state) + paging(page, perPage)),
                 PullRequestSimple.class);
     }
 
@@ -356,12 +364,13 @@ public final class GitHubClient implements GitHub {
             int perPage) {
         return page(
                 token,
-                repo(owner, repo)
-                        + "/pulls?state="
-                        + segment(state)
-                        + "&head="
-                        + segment(head)
-                        + paging(page, perPage),
+                Asked.ofRepo(GitHubRoutes.PULLS_LIST, owner, repo)
+                        .query(
+                                "state="
+                                        + segment(state)
+                                        + "&head="
+                                        + segment(head)
+                                        + paging(page, perPage)),
                 PullRequestSimple.class);
     }
 
@@ -371,8 +380,7 @@ public final class GitHubClient implements GitHub {
         Objects.requireNonNull(body, "body");
         return call(
                 token,
-                "POST",
-                repo(owner, repo) + "/pulls",
+                Asked.ofRepo(GitHubRoutes.PULLS_CREATE, owner, repo),
                 body,
                 json.constructType(PullRequest.class));
     }
@@ -381,8 +389,7 @@ public final class GitHubClient implements GitHub {
     public PullRequest pull(String token, String owner, String repo, long number) {
         return call(
                 token,
-                "GET",
-                pullPath(owner, repo, number),
+                Asked.ofRepo(GitHubRoutes.PULLS_GET, owner, repo, number(number)),
                 null,
                 json.constructType(PullRequest.class));
     }
@@ -395,7 +402,8 @@ public final class GitHubClient implements GitHub {
             String token, String owner, String repo, long number, int page, int perPage) {
         return page(
                 token,
-                pullPath(owner, repo, number) + "/commits?" + pageQuery(page, perPage),
+                Asked.ofRepo(GitHubRoutes.PULLS_LIST_COMMITS, owner, repo, number(number))
+                        .query(pageQuery(page, perPage)),
                 Commit.class);
     }
 
@@ -404,7 +412,8 @@ public final class GitHubClient implements GitHub {
             String token, String owner, String repo, long number, int page, int perPage) {
         return page(
                 token,
-                pullPath(owner, repo, number) + "/reviews?" + pageQuery(page, perPage),
+                Asked.ofRepo(GitHubRoutes.PULLS_LIST_REVIEWS, owner, repo, number(number))
+                        .query(pageQuery(page, perPage)),
                 PullRequestReview.class);
     }
 
@@ -414,8 +423,7 @@ public final class GitHubClient implements GitHub {
         Objects.requireNonNull(body, "body");
         return call(
                 token,
-                "POST",
-                pullPath(owner, repo, number) + "/reviews",
+                Asked.ofRepo(GitHubRoutes.PULLS_CREATE_REVIEW, owner, repo, number(number)),
                 body,
                 json.constructType(PullRequestReview.class));
     }
@@ -425,7 +433,8 @@ public final class GitHubClient implements GitHub {
             String token, String owner, String repo, long number, int page, int perPage) {
         return page(
                 token,
-                pullPath(owner, repo, number) + "/comments?" + pageQuery(page, perPage),
+                Asked.ofRepo(GitHubRoutes.PULLS_LIST_REVIEW_COMMENTS, owner, repo, number(number))
+                        .query(pageQuery(page, perPage)),
                 PullRequestReviewComment.class);
     }
 
@@ -439,8 +448,7 @@ public final class GitHubClient implements GitHub {
         Objects.requireNonNull(body, "body");
         return call(
                 token,
-                "POST",
-                pullPath(owner, repo, number) + "/comments",
+                Asked.ofRepo(GitHubRoutes.PULLS_CREATE_REVIEW_COMMENT, owner, repo, number(number)),
                 body,
                 json.constructType(PullRequestReviewComment.class));
     }
@@ -456,8 +464,12 @@ public final class GitHubClient implements GitHub {
         Objects.requireNonNull(body, "body");
         return call(
                 token,
-                "POST",
-                pullPath(owner, repo, number) + "/comments/" + positive(commentId) + "/replies",
+                Asked.ofRepo(
+                        GitHubRoutes.PULLS_CREATE_REPLY_FOR_REVIEW_COMMENT,
+                        owner,
+                        repo,
+                        number(number),
+                        number(commentId)),
                 body,
                 json.constructType(PullRequestReviewComment.class));
     }
@@ -472,15 +484,18 @@ public final class GitHubClient implements GitHub {
         Objects.requireNonNull(body, "body");
         return call(
                 token,
-                "PATCH",
-                repo(owner, repo) + "/pulls/comments/" + positive(commentId),
+                Asked.ofRepo(
+                        GitHubRoutes.PULLS_UPDATE_REVIEW_COMMENT, owner, repo, number(commentId)),
                 body,
                 json.constructType(PullRequestReviewComment.class));
     }
 
     /** Deletes an inline review comment. */
     public void deleteReviewComment(String token, String owner, String repo, long commentId) {
-        delete(token, repo(owner, repo) + "/pulls/comments/" + positive(commentId));
+        delete(
+                token,
+                Asked.ofRepo(
+                        GitHubRoutes.PULLS_DELETE_REVIEW_COMMENT, owner, repo, number(commentId)));
     }
 
     /** Lists one page of the inline comments of one review. */
@@ -494,11 +509,13 @@ public final class GitHubClient implements GitHub {
             int perPage) {
         return page(
                 token,
-                pullPath(owner, repo, number)
-                        + "/reviews/"
-                        + positive(reviewId)
-                        + "/comments?"
-                        + pageQuery(page, perPage),
+                Asked.ofRepo(
+                                GitHubRoutes.PULLS_LIST_COMMENTS_FOR_REVIEW,
+                                owner,
+                                repo,
+                                number(number),
+                                number(reviewId))
+                        .query(pageQuery(page, perPage)),
                 ReviewComment.class);
     }
 
@@ -517,12 +534,10 @@ public final class GitHubClient implements GitHub {
             int perPage) {
         return page(
                 token,
-                repo(owner, repo)
-                        + "/issues/"
-                        + positive(number)
-                        + "/comments?"
-                        + (since == null ? "" : "since=" + segment(since.toString()) + "&")
-                        + pageQuery(page, perPage),
+                Asked.ofRepo(GitHubRoutes.ISSUES_LIST_COMMENTS, owner, repo, number(number))
+                        .query(
+                                (since == null ? "" : "since=" + segment(since.toString()) + "&")
+                                        + pageQuery(page, perPage)),
                 IssueComment.class);
     }
 
@@ -533,8 +548,7 @@ public final class GitHubClient implements GitHub {
         Objects.requireNonNull(body, "body");
         return call(
                 token,
-                "POST",
-                repo(owner, repo) + "/issues/" + positive(number) + "/comments",
+                Asked.ofRepo(GitHubRoutes.ISSUES_CREATE_COMMENT, owner, repo, number(number)),
                 body,
                 json.constructType(IssueComment.class));
     }
@@ -549,15 +563,16 @@ public final class GitHubClient implements GitHub {
         Objects.requireNonNull(body, "body");
         return call(
                 token,
-                "PATCH",
-                repo(owner, repo) + "/issues/comments/" + positive(commentId),
+                Asked.ofRepo(GitHubRoutes.ISSUES_UPDATE_COMMENT, owner, repo, number(commentId)),
                 body,
                 json.constructType(IssueComment.class));
     }
 
     /** Deletes a general comment. */
     public void deleteIssueComment(String token, String owner, String repo, long commentId) {
-        delete(token, repo(owner, repo) + "/issues/comments/" + positive(commentId));
+        delete(
+                token,
+                Asked.ofRepo(GitHubRoutes.ISSUES_DELETE_COMMENT, owner, repo, number(commentId)));
     }
 
     /**
@@ -568,13 +583,12 @@ public final class GitHubClient implements GitHub {
             String token, String owner, String repo, String base, String head) {
         return call(
                 token,
-                "GET",
-                repo(owner, repo)
-                        + "/compare/"
-                        + segment(base)
-                        + "..."
-                        + segment(head)
-                        + "?page=1&per_page=1",
+                Asked.ofRepo(
+                                GitHubRoutes.REPOS_COMPARE_COMMITS,
+                                owner,
+                                repo,
+                                segment(base) + "..." + segment(head))
+                        .query("page=1&per_page=1"),
                 null,
                 json.constructType(CommitComparison.class));
     }
@@ -585,12 +599,8 @@ public final class GitHubClient implements GitHub {
         Answered<ChecksListForRef200Response> answer =
                 exchange(
                         Objects.requireNonNull(token, "token"),
-                        "GET",
-                        repo(owner, repo)
-                                + "/commits/"
-                                + segments(ref)
-                                + "/check-runs?"
-                                + pageQuery(page, perPage),
+                        Asked.ofRepo(GitHubRoutes.CHECKS_LIST_FOR_REF, owner, repo, segments(ref))
+                                .query(pageQuery(page, perPage)),
                         null,
                         json.constructType(ChecksListForRef200Response.class));
         return envelopePage(
@@ -603,8 +613,7 @@ public final class GitHubClient implements GitHub {
         Objects.requireNonNull(body, "body");
         return call(
                 token,
-                "POST",
-                repo(owner, repo) + "/check-runs",
+                Asked.ofRepo(GitHubRoutes.CHECKS_CREATE, owner, repo),
                 body,
                 json.constructType(CheckRun.class));
     }
@@ -615,8 +624,7 @@ public final class GitHubClient implements GitHub {
         Objects.requireNonNull(body, "body");
         return call(
                 token,
-                "PATCH",
-                repo(owner, repo) + "/check-runs/" + positive(checkRunId),
+                Asked.ofRepo(GitHubRoutes.CHECKS_UPDATE, owner, repo, number(checkRunId)),
                 body,
                 json.constructType(CheckRun.class));
     }
@@ -627,11 +635,8 @@ public final class GitHubClient implements GitHub {
         Answered<ActionsListWorkflowRunsForRepo200Response> answer =
                 exchange(
                         Objects.requireNonNull(token, "token"),
-                        "GET",
-                        repo(owner, repo)
-                                + "/actions/runs?head_sha="
-                                + segment(sha)
-                                + paging(page, perPage),
+                        Asked.ofRepo(GitHubRoutes.ACTIONS_LIST_WORKFLOW_RUNS_FOR_REPO, owner, repo)
+                                .query("head_sha=" + segment(sha) + paging(page, perPage)),
                         null,
                         json.constructType(ActionsListWorkflowRunsForRepo200Response.class));
         return envelopePage(
@@ -644,12 +649,12 @@ public final class GitHubClient implements GitHub {
         Answered<ActionsListJobsForWorkflowRun200Response> answer =
                 exchange(
                         Objects.requireNonNull(token, "token"),
-                        "GET",
-                        repo(owner, repo)
-                                + "/actions/runs/"
-                                + positive(runId)
-                                + "/jobs?"
-                                + pageQuery(page, perPage),
+                        Asked.ofRepo(
+                                        GitHubRoutes.ACTIONS_LIST_JOBS_FOR_WORKFLOW_RUN,
+                                        owner,
+                                        repo,
+                                        number(runId))
+                                .query(pageQuery(page, perPage)),
                         null,
                         json.constructType(ActionsListJobsForWorkflowRun200Response.class));
         return envelopePage(
@@ -660,8 +665,7 @@ public final class GitHubClient implements GitHub {
     public GitRef ref(String token, String owner, String repo, String ref) {
         return call(
                 token,
-                "GET",
-                repo(owner, repo) + "/git/ref/" + segments(ref),
+                Asked.ofRepo(GitHubRoutes.GIT_GET_REF, owner, repo, segments(ref)),
                 null,
                 json.constructType(GitRef.class));
     }
@@ -671,8 +675,7 @@ public final class GitHubClient implements GitHub {
     public UsersGetAuthenticated200Response user(String token) {
         return call(
                 token,
-                "GET",
-                "user",
+                Asked.of(GitHubRoutes.USERS_GET_AUTHENTICATED),
                 null,
                 json.constructType(UsersGetAuthenticated200Response.class));
     }
@@ -682,8 +685,7 @@ public final class GitHubClient implements GitHub {
     public OrgMembership membership(String token, String org) {
         return call(
                 token,
-                "GET",
-                "user/memberships/orgs/" + segment(org),
+                Asked.of(GitHubRoutes.ORGS_GET_MEMBERSHIP_FOR_AUTHENTICATED_USER, segment(org)),
                 null,
                 json.constructType(OrgMembership.class));
     }
@@ -693,8 +695,7 @@ public final class GitHubClient implements GitHub {
     public OrgMembership orgMembership(String token, String org, String login) {
         return call(
                 token,
-                "GET",
-                "orgs/" + segment(org) + "/memberships/" + segment(login),
+                Asked.of(GitHubRoutes.ORGS_GET_MEMBERSHIP_FOR_USER, segment(org), segment(login)),
                 null,
                 json.constructType(OrgMembership.class));
     }
@@ -709,8 +710,7 @@ public final class GitHubClient implements GitHub {
         Answered<JsonNode> answer =
                 exchange(
                         Objects.requireNonNull(token, "token"),
-                        "GET",
-                        "user",
+                        Asked.of(GitHubRoutes.USERS_GET_AUTHENTICATED),
                         null,
                         json.constructType(JsonNode.class));
         return answer.headers()
@@ -729,8 +729,7 @@ public final class GitHubClient implements GitHub {
         Answered<UsersGetAuthenticated200Response> answer =
                 exchange(
                         null,
-                        "GET",
-                        "users/" + segment(login),
+                        Asked.of(GitHubRoutes.USERS_GET_BY_USERNAME, segment(login)),
                         null,
                         json.constructType(UsersGetAuthenticated200Response.class));
         return answer.value();
@@ -740,7 +739,11 @@ public final class GitHubClient implements GitHub {
     @Override
     public ApiOverview meta() {
         Answered<ApiOverview> answer =
-                exchange(null, "GET", "meta", null, json.constructType(ApiOverview.class));
+                exchange(
+                        null,
+                        Asked.of(GitHubRoutes.META_GET),
+                        null,
+                        json.constructType(ApiOverview.class));
         return answer.value();
     }
 
@@ -748,14 +751,17 @@ public final class GitHubClient implements GitHub {
     @Override
     public Page<KeySimple> userKeys(String login, int page, int perPage) {
         return publicPage(
-                "users/" + segment(login) + "/keys?" + pageQuery(page, perPage), KeySimple.class);
+                Asked.of(GitHubRoutes.USERS_LIST_PUBLIC_KEYS_FOR_USER, segment(login))
+                        .query(pageQuery(page, perPage)),
+                KeySimple.class);
     }
 
     /** Lists one page of an account's public SSH signing keys, without a token. */
     @Override
     public Page<SshSigningKey> signingKeys(String login, int page, int perPage) {
         return publicPage(
-                "users/" + segment(login) + "/ssh_signing_keys?" + pageQuery(page, perPage),
+                Asked.of(GitHubRoutes.USERS_LIST_SSH_SIGNING_KEYS_FOR_USER, segment(login))
+                        .query(pageQuery(page, perPage)),
                 SshSigningKey.class);
     }
 
@@ -766,21 +772,21 @@ public final class GitHubClient implements GitHub {
      */
     @Override
     public List<String> plainKeys(String login) {
-        URI uri = web.resolve(segment(login) + ".keys");
+        Asked asked = Asked.of(GitHubRoutes.KEY_PAGE, segment(login));
+        URI uri = web.resolve(asked.path());
         GitHubKeyPage page = new GitHubKeyPage(rateLimitDelay);
         byte[] bytes;
         long started = System.nanoTime();
-        try {
-            // The body is read inside send, so the request timeout covers it too.
-            bytes =
-                    http.send(
-                                    HttpRequest.newBuilder(uri)
-                                            .timeout(timeout())
-                                            .header("Accept", "text/plain")
-                                            .GET()
-                                            .build(),
-                                    page)
-                            .body();
+        // The body is read inside send, so the request timeout covers it too.
+        try (Sent<byte[]> sent =
+                http.send(
+                        asked.route(),
+                        HttpRequest.newBuilder(uri)
+                                .timeout(timeout())
+                                .header("Accept", "text/plain")
+                                .GET(),
+                        page)) {
+            bytes = sent.response().body();
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw interrupted();
@@ -809,7 +815,11 @@ public final class GitHubClient implements GitHub {
 
     /** Lists one page of the authenticated account's own SSH authentication keys. */
     public Page<Key> ownKeys(String token, int page, int perPage) {
-        return page(token, "user/keys?" + pageQuery(page, perPage), Key.class);
+        return page(
+                token,
+                Asked.of(GitHubRoutes.USERS_LIST_PUBLIC_SSH_KEYS_FOR_AUTHENTICATED_USER)
+                        .query(pageQuery(page, perPage)),
+                Key.class);
     }
 
     /**
@@ -818,18 +828,30 @@ public final class GitHubClient implements GitHub {
      */
     public Key addKey(String token, UsersCreatePublicSshKeyForAuthenticatedUserRequest body) {
         Objects.requireNonNull(body, "body");
-        return call(token, "POST", "user/keys", body, json.constructType(Key.class));
+        return call(
+                token,
+                Asked.of(GitHubRoutes.USERS_CREATE_PUBLIC_SSH_KEY_FOR_AUTHENTICATED_USER),
+                body,
+                json.constructType(Key.class));
     }
 
     /** Deletes one of the authenticated account's own SSH authentication keys. */
     public void deleteKey(String token, long keyId) {
-        delete(token, "user/keys/" + positive(keyId));
+        delete(
+                token,
+                Asked.of(
+                        GitHubRoutes.USERS_DELETE_PUBLIC_SSH_KEY_FOR_AUTHENTICATED_USER,
+                        number(keyId)));
     }
 
     /** Lists one page of a repository's labels, each with its name, color and description. */
     @Override
     public Page<Label> labels(String token, String owner, String repo, int page, int perPage) {
-        return page(token, repo(owner, repo) + "/labels?" + pageQuery(page, perPage), Label.class);
+        return page(
+                token,
+                Asked.ofRepo(GitHubRoutes.ISSUES_LIST_LABELS_FOR_REPO, owner, repo)
+                        .query(pageQuery(page, perPage)),
+                Label.class);
     }
 
     /**
@@ -841,8 +863,7 @@ public final class GitHubClient implements GitHub {
         Objects.requireNonNull(label, "label");
         return call(
                 token,
-                "POST",
-                repo(owner, repo) + "/labels",
+                Asked.ofRepo(GitHubRoutes.ISSUES_CREATE_LABEL, owner, repo),
                 label,
                 json.constructType(Label.class));
     }
@@ -853,7 +874,7 @@ public final class GitHubClient implements GitHub {
      */
     @Override
     public void deleteLabel(String token, String owner, String repo, String name) {
-        delete(token, repo(owner, repo) + "/labels/" + segment(name));
+        delete(token, Asked.ofRepo(GitHubRoutes.ISSUES_DELETE_LABEL, owner, repo, segment(name)));
     }
 
     /**
@@ -867,8 +888,7 @@ public final class GitHubClient implements GitHub {
         Objects.requireNonNull(label, "label");
         return call(
                 token,
-                "PATCH",
-                repo(owner, repo) + "/labels/" + segment(name),
+                Asked.ofRepo(GitHubRoutes.ISSUES_UPDATE_LABEL, owner, repo, segment(name)),
                 label,
                 json.constructType(Label.class));
     }
@@ -880,7 +900,10 @@ public final class GitHubClient implements GitHub {
     @Override
     public List<IssueField> issueFields(String token, String org) {
         Page<IssueField> fields =
-                page(token, "orgs/" + segment(org) + "/issue-fields", IssueField.class);
+                page(
+                        token,
+                        Asked.of(GitHubRoutes.ORGS_LIST_ISSUE_FIELDS, segment(org)),
+                        IssueField.class);
         // Read unpaged, so a next page would be fields silently left out.
         if (fields.more()) {
             throw new IllegalStateException("GitHub paged the issue fields, read here unpaged");
@@ -891,7 +914,10 @@ public final class GitHubClient implements GitHub {
     /** Lists one page of the authenticated account's own SSH signing keys. */
     public Page<SshSigningKey> ownSigningKeys(String token, int page, int perPage) {
         return page(
-                token, "user/ssh_signing_keys?" + pageQuery(page, perPage), SshSigningKey.class);
+                token,
+                Asked.of(GitHubRoutes.USERS_LIST_SSH_SIGNING_KEYS_FOR_AUTHENTICATED_USER)
+                        .query(pageQuery(page, perPage)),
+                SshSigningKey.class);
     }
 
     /**
@@ -903,15 +929,18 @@ public final class GitHubClient implements GitHub {
         Objects.requireNonNull(body, "body");
         return call(
                 token,
-                "POST",
-                "user/ssh_signing_keys",
+                Asked.of(GitHubRoutes.USERS_CREATE_SSH_SIGNING_KEY_FOR_AUTHENTICATED_USER),
                 body,
                 json.constructType(SshSigningKey.class));
     }
 
     /** Deletes one of the authenticated account's own SSH signing keys. */
     public void deleteSigningKey(String token, long keyId) {
-        delete(token, "user/ssh_signing_keys/" + positive(keyId));
+        delete(
+                token,
+                Asked.of(
+                        GitHubRoutes.USERS_DELETE_SSH_SIGNING_KEY_FOR_AUTHENTICATED_USER,
+                        number(keyId)));
     }
 
     /** Lists one page of a repository's deploy keys. */
@@ -919,7 +948,10 @@ public final class GitHubClient implements GitHub {
     public Page<DeployKey> deployKeys(
             String token, String owner, String repo, int page, int perPage) {
         return page(
-                token, repo(owner, repo) + "/keys?" + pageQuery(page, perPage), DeployKey.class);
+                token,
+                Asked.ofRepo(GitHubRoutes.REPOS_LIST_DEPLOY_KEYS, owner, repo)
+                        .query(pageQuery(page, perPage)),
+                DeployKey.class);
     }
 
     /**
@@ -933,8 +965,7 @@ public final class GitHubClient implements GitHub {
         Objects.requireNonNull(body, "body");
         return call(
                 token,
-                "POST",
-                repo(owner, repo) + "/keys",
+                Asked.ofRepo(GitHubRoutes.REPOS_CREATE_DEPLOY_KEY, owner, repo),
                 body,
                 json.constructType(DeployKey.class));
     }
@@ -942,7 +973,7 @@ public final class GitHubClient implements GitHub {
     /** Deletes a repository's deploy key by its id. */
     @Override
     public void deleteDeployKey(String token, String owner, String repo, long id) {
-        delete(token, repo(owner, repo) + "/keys/" + positive(id));
+        delete(token, Asked.ofRepo(GitHubRoutes.REPOS_DELETE_DEPLOY_KEY, owner, repo, number(id)));
     }
 
     /**
@@ -952,7 +983,10 @@ public final class GitHubClient implements GitHub {
     @Override
     public Page<Commit> commits(String token, String owner, String repo, int page, int perPage) {
         return page(
-                token, repo(owner, repo) + "/commits?" + pageQuery(page, perPage), Commit.class);
+                token,
+                Asked.ofRepo(GitHubRoutes.REPOS_LIST_COMMITS, owner, repo)
+                        .query(pageQuery(page, perPage)),
+                Commit.class);
     }
 
     /**
@@ -964,7 +998,8 @@ public final class GitHubClient implements GitHub {
             String token, String owner, String repo, int page, int perPage) {
         return page(
                 token,
-                repo(owner, repo) + "/forks?" + pageQuery(page, perPage),
+                Asked.ofRepo(GitHubRoutes.REPOS_LIST_FORKS, owner, repo)
+                        .query(pageQuery(page, perPage)),
                 MinimalRepository.class);
     }
 
@@ -979,8 +1014,7 @@ public final class GitHubClient implements GitHub {
         Objects.requireNonNull(body, "body");
         return call(
                 token,
-                "POST",
-                repo(owner, repo) + "/forks",
+                Asked.ofRepo(GitHubRoutes.REPOS_CREATE_FORK, owner, repo),
                 body,
                 json.constructType(FullRepository.class));
     }
@@ -990,8 +1024,7 @@ public final class GitHubClient implements GitHub {
     public PullRequest closePull(String token, String owner, String repo, long number) {
         return call(
                 token,
-                "PATCH",
-                pullPath(owner, repo, number),
+                Asked.ofRepo(GitHubRoutes.PULLS_UPDATE, owner, repo, number(number)),
                 // The state alone, so no field left null can reach GitHub as a change.
                 Map.of("state", "closed"),
                 json.constructType(PullRequest.class));
@@ -1006,8 +1039,10 @@ public final class GitHubClient implements GitHub {
     public Page<Repository> userRepositories(String token, int page, int perPage) {
         return page(
                 token,
-                "user/repos?affiliation=owner,collaborator,organization_member&"
-                        + pageQuery(page, perPage),
+                Asked.of(GitHubRoutes.REPOS_LIST_FOR_AUTHENTICATED_USER)
+                        .query(
+                                "affiliation=owner,collaborator,organization_member&"
+                                        + pageQuery(page, perPage)),
                 Repository.class);
     }
 
@@ -1021,8 +1056,8 @@ public final class GitHubClient implements GitHub {
         Answered<AppsListReposAccessibleToInstallation200Response> answer =
                 exchange(
                         Objects.requireNonNull(installationToken, "installationToken"),
-                        "GET",
-                        "installation/repositories?" + pageQuery(page, perPage),
+                        Asked.of(GitHubRoutes.APPS_LIST_REPOS_ACCESSIBLE_TO_INSTALLATION)
+                                .query(pageQuery(page, perPage)),
                         null,
                         json.constructType(AppsListReposAccessibleToInstallation200Response.class));
         return envelopePage(
@@ -1032,7 +1067,10 @@ public final class GitHubClient implements GitHub {
     /** Reads a repository. */
     public FullRepository repository(String token, String owner, String repo) {
         return call(
-                token, "GET", repo(owner, repo), null, json.constructType(FullRepository.class));
+                token,
+                Asked.ofRepo(GitHubRoutes.REPOS_GET, owner, repo),
+                null,
+                json.constructType(FullRepository.class));
     }
 
     /** Creates a repository in an organization. */
@@ -1041,8 +1079,7 @@ public final class GitHubClient implements GitHub {
         Objects.requireNonNull(body, "body");
         return call(
                 token,
-                "POST",
-                "orgs/" + segment(org) + "/repos",
+                Asked.of(GitHubRoutes.REPOS_CREATE_IN_ORG, segment(org)),
                 body,
                 json.constructType(FullRepository.class));
     }
@@ -1054,12 +1091,12 @@ public final class GitHubClient implements GitHub {
             String token, String owner, String repo, String ref, int page, int perPage) {
         return call(
                 token,
-                "GET",
-                repo(owner, repo)
-                        + "/commits/"
-                        + segments(ref)
-                        + "/status?"
-                        + pageQuery(page, perPage),
+                Asked.ofRepo(
+                                GitHubRoutes.REPOS_GET_COMBINED_STATUS_FOR_REF,
+                                owner,
+                                repo,
+                                segments(ref))
+                        .query(pageQuery(page, perPage)),
                 null,
                 json.constructType(CombinedCommitStatus.class));
     }
@@ -1069,8 +1106,11 @@ public final class GitHubClient implements GitHub {
             String token, String owner, String repo, String username) {
         return call(
                 token,
-                "GET",
-                repo(owner, repo) + "/collaborators/" + segment(username) + "/permission",
+                Asked.ofRepo(
+                        GitHubRoutes.REPOS_GET_COLLABORATOR_PERMISSION_LEVEL,
+                        owner,
+                        repo,
+                        segment(username)),
                 null,
                 json.constructType(RepositoryCollaboratorPermission.class));
     }
@@ -1095,7 +1135,7 @@ public final class GitHubClient implements GitHub {
             int page,
             int perPage) {
         return page(
-                token, issuesPath(owner, repo, state, labels, since, page, perPage), Issue.class);
+                token, issuesAsked(owner, repo, state, labels, since, page, perPage), Issue.class);
     }
 
     /**
@@ -1117,14 +1157,14 @@ public final class GitHubClient implements GitHub {
             @Nullable String etag) {
         return conditional(
                 token,
-                issuesPath(owner, repo, state, labels, since, page, perPage),
+                issuesAsked(owner, repo, state, labels, since, page, perPage),
                 listType(Issue.class),
                 etag,
                 (List<Issue> items, HttpHeaders headers) -> new Page<>(items, nextLink(headers)));
     }
 
-    /** Builds the issue list's path, sorted by the last update, newest first. */
-    private static String issuesPath(
+    /** Asks for the issue list, sorted by the last update, newest first. */
+    private static Asked issuesAsked(
             String owner,
             String repo,
             @Nullable String state,
@@ -1132,19 +1172,18 @@ public final class GitHubClient implements GitHub {
             @Nullable Instant since,
             int page,
             int perPage) {
-        StringBuilder path = new StringBuilder(repo(owner, repo)).append("/issues?");
+        StringBuilder query = new StringBuilder();
         if (state != null) {
-            path.append("state=").append(segment(state)).append('&');
+            query.append("state=").append(segment(state)).append('&');
         }
         if (labels != null && !labels.isEmpty()) {
-            path.append("labels=").append(labelNames(labels)).append('&');
+            query.append("labels=").append(labelNames(labels)).append('&');
         }
         if (since != null) {
-            path.append("since=").append(segment(since.toString())).append('&');
+            query.append("since=").append(segment(since.toString())).append('&');
         }
-        return path.append("sort=updated&direction=desc&")
-                .append(pageQuery(page, perPage))
-                .toString();
+        query.append("sort=updated&direction=desc&").append(pageQuery(page, perPage));
+        return Asked.ofRepo(GitHubRoutes.ISSUES_LIST_FOR_REPO, owner, repo).query(query.toString());
     }
 
     /** GitHub splits the list at commas, so a name holding one would become two filters. */
@@ -1165,8 +1204,7 @@ public final class GitHubClient implements GitHub {
     public Issue issue(String token, String owner, String repo, long issueNumber) {
         return call(
                 token,
-                "GET",
-                issuePath(owner, repo, issueNumber),
+                Asked.ofRepo(GitHubRoutes.ISSUES_GET, owner, repo, number(issueNumber)),
                 null,
                 json.constructType(Issue.class));
     }
@@ -1180,8 +1218,7 @@ public final class GitHubClient implements GitHub {
         Objects.requireNonNull(body, "body");
         return call(
                 token,
-                "POST",
-                repo(owner, repo) + "/issues",
+                Asked.ofRepo(GitHubRoutes.ISSUES_CREATE, owner, repo),
                 body,
                 json.constructType(Issue.class));
     }
@@ -1196,8 +1233,7 @@ public final class GitHubClient implements GitHub {
         Objects.requireNonNull(body, "body");
         return call(
                 token,
-                "PATCH",
-                issuePath(owner, repo, issueNumber),
+                Asked.ofRepo(GitHubRoutes.ISSUES_UPDATE, owner, repo, number(issueNumber)),
                 body,
                 json.constructType(IssuesUpdate200Response.class));
     }
@@ -1210,8 +1246,7 @@ public final class GitHubClient implements GitHub {
     public Issue parentIssue(String token, String owner, String repo, long issueNumber) {
         return call(
                 token,
-                "GET",
-                issuePath(owner, repo, issueNumber) + "/parent",
+                Asked.ofRepo(GitHubRoutes.ISSUES_GET_PARENT, owner, repo, number(issueNumber)),
                 null,
                 json.constructType(Issue.class));
     }
@@ -1222,7 +1257,8 @@ public final class GitHubClient implements GitHub {
             String token, String owner, String repo, long issueNumber, int page, int perPage) {
         return page(
                 token,
-                issuePath(owner, repo, issueNumber) + "/sub_issues?" + pageQuery(page, perPage),
+                Asked.ofRepo(GitHubRoutes.ISSUES_LIST_SUB_ISSUES, owner, repo, number(issueNumber))
+                        .query(pageQuery(page, perPage)),
                 Issue.class);
     }
 
@@ -1244,8 +1280,7 @@ public final class GitHubClient implements GitHub {
             boolean replaceParent) {
         return call(
                 token,
-                "POST",
-                issuePath(owner, repo, issueNumber) + "/sub_issues",
+                Asked.ofRepo(GitHubRoutes.ISSUES_ADD_SUB_ISSUE, owner, repo, number(issueNumber)),
                 new IssuesAddSubIssueRequest(positive(subIssueId), replaceParent),
                 json.constructType(Issue.class));
     }
@@ -1261,8 +1296,8 @@ public final class GitHubClient implements GitHub {
         // GitHub's path names no sub-issue, so the delete carries it in its body.
         return call(
                 token,
-                "DELETE",
-                issuePath(owner, repo, issueNumber) + "/sub_issue",
+                Asked.ofRepo(
+                        GitHubRoutes.ISSUES_REMOVE_SUB_ISSUE, owner, repo, number(issueNumber)),
                 new IssuesRemoveSubIssueRequest(positive(subIssueId)),
                 json.constructType(Issue.class));
     }
@@ -1287,8 +1322,11 @@ public final class GitHubClient implements GitHub {
         }
         return call(
                 token,
-                "PATCH",
-                issuePath(owner, repo, issueNumber) + "/sub_issues/priority",
+                Asked.ofRepo(
+                        GitHubRoutes.ISSUES_REPRIORITIZE_SUB_ISSUE,
+                        owner,
+                        repo,
+                        number(issueNumber)),
                 new IssuesReprioritizeSubIssueRequest(
                         positive(subIssueId),
                         afterId == null ? null : positive(afterId),
@@ -1302,9 +1340,12 @@ public final class GitHubClient implements GitHub {
             String token, String owner, String repo, long issueNumber, int page, int perPage) {
         return page(
                 token,
-                issuePath(owner, repo, issueNumber)
-                        + "/dependencies/blocked_by?"
-                        + pageQuery(page, perPage),
+                Asked.ofRepo(
+                                GitHubRoutes.ISSUES_LIST_DEPENDENCIES_BLOCKED_BY,
+                                owner,
+                                repo,
+                                number(issueNumber))
+                        .query(pageQuery(page, perPage)),
                 Issue.class);
     }
 
@@ -1318,8 +1359,11 @@ public final class GitHubClient implements GitHub {
             String token, String owner, String repo, long issueNumber, long blockingIssueId) {
         return call(
                 token,
-                "POST",
-                issuePath(owner, repo, issueNumber) + "/dependencies/blocked_by",
+                Asked.ofRepo(
+                        GitHubRoutes.ISSUES_ADD_BLOCKED_BY_DEPENDENCY,
+                        owner,
+                        repo,
+                        number(issueNumber)),
                 new IssuesAddBlockedByDependencyRequest(positive(blockingIssueId)),
                 json.constructType(Issue.class));
     }
@@ -1334,10 +1378,12 @@ public final class GitHubClient implements GitHub {
             String token, String owner, String repo, long issueNumber, long blockingIssueId) {
         return call(
                 token,
-                "DELETE",
-                issuePath(owner, repo, issueNumber)
-                        + "/dependencies/blocked_by/"
-                        + positive(blockingIssueId),
+                Asked.ofRepo(
+                        GitHubRoutes.ISSUES_REMOVE_DEPENDENCY_BLOCKED_BY,
+                        owner,
+                        repo,
+                        number(issueNumber),
+                        number(blockingIssueId)),
                 null,
                 json.constructType(Issue.class));
     }
@@ -1347,9 +1393,12 @@ public final class GitHubClient implements GitHub {
             String token, String owner, String repo, long issueNumber, int page, int perPage) {
         return page(
                 token,
-                issuePath(owner, repo, issueNumber)
-                        + "/dependencies/blocking?"
-                        + pageQuery(page, perPage),
+                Asked.ofRepo(
+                                GitHubRoutes.ISSUES_LIST_DEPENDENCIES_BLOCKING,
+                                owner,
+                                repo,
+                                number(issueNumber))
+                        .query(pageQuery(page, perPage)),
                 Issue.class);
     }
 
@@ -1401,14 +1450,16 @@ public final class GitHubClient implements GitHub {
             fields.append(fields.isEmpty() ? "&fields=" : ",").append(positive(id));
         return conditional(
                 token,
-                "orgs/"
-                        + segment(org)
-                        + "/projectsV2/"
-                        + positive(projectNumber)
-                        + "/items?per_page="
-                        + positive(perPage)
-                        + fields
-                        + (after == null ? "" : "&after=" + segment(after)),
+                Asked.of(
+                                GitHubRoutes.PROJECTS_LIST_ITEMS_FOR_ORG,
+                                segment(org),
+                                number(projectNumber))
+                        .query(
+                                "per_page="
+                                        + positive(perPage)
+                                        + fields
+                                        + (after == null ? "" : "&after=" + segment(after)))
+                        .onBoard(org + "/" + projectNumber),
                 json.constructType(JsonNode.class),
                 etag,
                 (JsonNode items, HttpHeaders headers) ->
@@ -1421,20 +1472,12 @@ public final class GitHubClient implements GitHub {
      */
     private <T, R> Conditional<R> conditional(
             String token,
-            String path,
+            Asked asked,
             JavaType type,
             @Nullable String etag,
             BiFunction<T, HttpHeaders, R> value) {
         Objects.requireNonNull(token, "token");
-        HttpResponse<String> response =
-                send(
-                        token,
-                        "GET",
-                        base.resolve(path),
-                        null,
-                        true,
-                        BoundedAnswer.json(rateLimitDelay, mostAnswerBytes),
-                        etag);
+        HttpResponse<String> response = answer(token, asked, null, etag);
         HttpHeaders headers = response.headers();
         RateLimit limit = RateLimit.read(headers, Instant.now());
         // A tag that could not be sent back is not kept, so the caller's next read can be sent.
@@ -1556,10 +1599,6 @@ public final class GitHubClient implements GitHub {
         throw undecodable("GitHub's next link names no readable cursor");
     }
 
-    private static String issuePath(String owner, String repo, long issueNumber) {
-        return repo(owner, repo) + "/issues/" + positive(issueNumber);
-    }
-
     <T> T graphQl(String token, Object body, Class<T> type) {
         return graphQl(token, body, type, false);
     }
@@ -1611,8 +1650,7 @@ public final class GitHubClient implements GitHub {
         Answered<JsonNode> answer =
                 exchange(
                         Objects.requireNonNull(token, "token"),
-                        "POST",
-                        "graphql",
+                        Asked.graphQl(body),
                         body,
                         json.constructType(JsonNode.class));
         JsonNode envelope = answer.value();
@@ -1801,12 +1839,20 @@ public final class GitHubClient implements GitHub {
      */
     public JobLog jobLogs(String token, String owner, String repo, long jobId) {
         Objects.requireNonNull(token, "token");
-        URI uri = base.resolve(repo(owner, repo) + "/actions/jobs/" + positive(jobId) + "/logs");
+        Asked asked =
+                Asked.ofRepo(
+                        GitHubRoutes.ACTIONS_DOWNLOAD_JOB_LOGS_FOR_WORKFLOW_RUN,
+                        owner,
+                        repo,
+                        number(jobId));
+        URI uri = base.resolve(asked.path());
         boolean authenticate = true;
         for (int redirects = 0; redirects <= 5; redirects++) {
             BoundedAnswer answer = BoundedAnswer.log(rateLimitDelay);
-            HttpResponse<String> response =
-                    send(token, "GET", uri, null, authenticate, answer, null);
+            HttpResponse<String> response;
+            try (Sent<String> sent = send(token, asked, uri, null, authenticate, answer, null)) {
+                response = sent.response();
+            }
             if (List.of(301, 302, 303, 307, 308).contains(response.statusCode())) {
                 if (redirects == 5) {
                     throw new GitHubException(response.statusCode(), "Too many log redirects");
@@ -1838,6 +1884,7 @@ public final class GitHubClient implements GitHub {
                         throw new IllegalArgumentException();
                     }
                     authenticate = authenticate && sameOrigin(base, uri);
+                    if (!inApi(uri)) asked = Asked.LOG_STORE;
                 } catch (IllegalArgumentException ex) {
                     throw new GitHubException(response.statusCode(), "Invalid log redirect URI");
                 }
@@ -1849,23 +1896,21 @@ public final class GitHubClient implements GitHub {
         throw new GitHubException(0, "Too many log redirects");
     }
 
-    private <T> T call(
-            String token, String method, String path, @Nullable Object body, JavaType type) {
-        Answered<T> answer =
-                exchange(Objects.requireNonNull(token, "token"), method, path, body, type);
+    private <T> T call(String token, Asked asked, @Nullable Object body, JavaType type) {
+        Answered<T> answer = exchange(Objects.requireNonNull(token, "token"), asked, body, type);
         return answer.value();
     }
 
-    private <T> Page<T> page(String token, String path, Class<T> element) {
-        return listed(Objects.requireNonNull(token, "token"), path, element);
+    private <T> Page<T> page(String token, Asked asked, Class<T> element) {
+        return listed(Objects.requireNonNull(token, "token"), asked, element);
     }
 
-    private <T> Page<T> publicPage(String path, Class<T> element) {
-        return listed(null, path, element);
+    private <T> Page<T> publicPage(Asked asked, Class<T> element) {
+        return listed(null, asked, element);
     }
 
-    private <T> Page<T> listed(@Nullable String token, String path, Class<T> element) {
-        Answered<List<T>> answer = exchange(token, "GET", path, null, listType(element));
+    private <T> Page<T> listed(@Nullable String token, Asked asked, Class<T> element) {
+        Answered<List<T>> answer = exchange(token, asked, null, listType(element));
         return new Page<>(answer.value(), nextLink(answer.headers()));
     }
 
@@ -1894,15 +1939,11 @@ public final class GitHubClient implements GitHub {
 
     /** Calls the API; a null token sends none. A failure says whether the call was a write. */
     private <T> Answered<T> exchange(
-            @Nullable String token,
-            String method,
-            String path,
-            @Nullable Object body,
-            JavaType type) {
+            @Nullable String token, Asked asked, @Nullable Object body, JavaType type) {
         try {
-            return exchangeOnce(token, method, path, body, type);
+            return exchangeOnce(token, asked, body, type);
         } catch (GitHubException failure) {
-            throw failure.onWrite(writes(method, body));
+            throw failure.onWrite(writes(asked.route().method(), body));
         }
     }
 
@@ -1920,33 +1961,51 @@ public final class GitHubClient implements GitHub {
     }
 
     private <T> Answered<T> exchangeOnce(
-            @Nullable String token,
-            String method,
-            String path,
-            @Nullable Object body,
-            JavaType type) {
-        HttpResponse<String> response =
-                send(
-                        token,
-                        method,
-                        base.resolve(path),
-                        body,
-                        true,
-                        BoundedAnswer.json(rateLimitDelay, mostAnswerBytes),
-                        null);
+            @Nullable String token, Asked asked, @Nullable Object body, JavaType type) {
         List<String> credentials = credentials(token, body);
-        check(response, credentials);
-        try {
-            T value = GitHubJson.read(json, response.body(), type, credentials);
-            return new Answered<>(value, response.statusCode(), response.headers());
-        } catch (GitHubException undecodable) {
-            throw answered(
-                            response.statusCode(),
-                            undecodable,
-                            RateLimit.read(response.headers(), Instant.now()),
-                            GitHubWords.requestId(response.headers(), credentials))
-                    .malformed();
+        try (Sent<String> sent = sent(token, asked, body, null)) {
+            HttpResponse<String> response = sent.response();
+            check(response, credentials);
+            try {
+                T value = GitHubJson.read(json, response.body(), type, credentials);
+                if (value instanceof JsonNode envelope) asked.tellGraphQl(sent, envelope);
+                return new Answered<>(value, response.statusCode(), response.headers());
+            } catch (GitHubException undecodable) {
+                asked.tellUnread(sent);
+                throw answered(
+                                response.statusCode(),
+                                undecodable,
+                                RateLimit.read(response.headers(), Instant.now()),
+                                GitHubWords.requestId(response.headers(), credentials))
+                        .malformed();
+            }
         }
+    }
+
+    /** Sends a request to the API and reads its answer whole. */
+    private HttpResponse<String> answer(
+            @Nullable String token,
+            Asked asked,
+            @Nullable Object body,
+            @Nullable String ifNoneMatch) {
+        try (Sent<String> sent = sent(token, asked, body, ifNoneMatch)) {
+            return sent.response();
+        }
+    }
+
+    private Sent<String> sent(
+            @Nullable String token,
+            Asked asked,
+            @Nullable Object body,
+            @Nullable String ifNoneMatch) {
+        return send(
+                token,
+                asked,
+                base.resolve(asked.path()),
+                body,
+                true,
+                BoundedAnswer.json(rateLimitDelay, mostAnswerBytes),
+                ifNoneMatch);
     }
 
     /** The token and every credential the body carries, the longest first, to scrub messages of. */
@@ -1983,27 +2042,18 @@ public final class GitHubClient implements GitHub {
                 new GitHubWords(requestId, null, List.of()));
     }
 
-    private void delete(String token, String path) {
+    private void delete(String token, Asked asked) {
         Objects.requireNonNull(token, "token");
         try {
-            HttpResponse<String> response =
-                    send(
-                            token,
-                            "DELETE",
-                            base.resolve(path),
-                            null,
-                            true,
-                            BoundedAnswer.json(rateLimitDelay, mostAnswerBytes),
-                            null);
-            check(response, List.of(token));
+            check(answer(token, asked, null, null), List.of(token));
         } catch (GitHubException failure) {
             throw failure.onWrite(true);
         }
     }
 
-    private HttpResponse<String> send(
+    private Sent<String> send(
             @Nullable String token,
-            String method,
+            Asked asked,
             URI uri,
             @Nullable Object body,
             boolean authenticate,
@@ -2016,7 +2066,8 @@ public final class GitHubClient implements GitHub {
         if (ifNoneMatch != null && !ENTITY_TAG.matcher(ifNoneMatch).matches()) {
             throw new IllegalArgumentException("Invalid entity tag");
         }
-        HttpResponse<String> response;
+        String method = asked.route().method();
+        Sent<String> sent;
         long started = System.nanoTime();
         try {
             HttpRequest.Builder request =
@@ -2037,7 +2088,7 @@ public final class GitHubClient implements GitHub {
             } else {
                 request.method(method, HttpRequest.BodyPublishers.noBody());
             }
-            response = http.send(request.build(), answer);
+            sent = http.send(asked.route(), request, answer);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw interrupted();
@@ -2056,11 +2107,19 @@ public final class GitHubClient implements GitHub {
                     started);
         }
         GitHubException exceeded = answer.exceeded();
+        asked.tell(sent, answer.status());
         if (exceeded != null) {
+            if (answer.status() == 200) asked.tellUnread(sent);
+            sent.close();
             throw told(exceeded.malformed(), method, uri, answer.status(), answer.read(), started);
         }
-        answered(method, uri, answer.status(), answer.read(), started);
-        return response;
+        try {
+            answered(method, uri, answer.status(), answer.read(), started);
+        } catch (Error listenerFailure) {
+            sent.close();
+            throw listenerFailure;
+        }
+        return sent;
     }
 
     private static GitHubException interrupted() {
@@ -2199,20 +2258,16 @@ public final class GitHubClient implements GitHub {
         return json.getTypeFactory().constructCollectionType(List.class, element);
     }
 
-    private static String repo(String owner, String repo) {
-        return "repos/" + segment(owner) + "/" + segment(repo);
-    }
-
-    private static String pullPath(String owner, String repo, long index) {
-        return repo(owner, repo) + "/pulls/" + positive(index);
-    }
-
     private static String paging(int page, int limit) {
         return "&" + pageQuery(page, limit);
     }
 
     private static String pageQuery(int page, int limit) {
         return "page=" + positive(page) + "&per_page=" + positive(limit);
+    }
+
+    private static String number(long value) {
+        return String.valueOf(positive(value));
     }
 
     private static long positive(long value) {
@@ -2222,7 +2277,7 @@ public final class GitHubClient implements GitHub {
         return value;
     }
 
-    private static String segment(String value) {
+    static String segment(String value) {
         if (value.isBlank() || value.equals(".") || value.equals("..")) {
             throw new IllegalArgumentException(
                     "An API path or query value must not be blank or a dot segment");
@@ -2256,6 +2311,12 @@ public final class GitHubClient implements GitHub {
             throw new IllegalArgumentException(
                     "Expected an HTTP URI with a host and no user information");
         }
+    }
+
+    /** Whether a redirect stays in this API, as one of a renamed repository does. */
+    private boolean inApi(URI uri) {
+        return sameOrigin(base, uri)
+                && uri.normalize().getRawPath().startsWith(base.normalize().getRawPath());
     }
 
     private static boolean sameOrigin(URI left, URI right) {

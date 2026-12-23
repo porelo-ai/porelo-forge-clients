@@ -7,6 +7,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.net.URI;
 import java.util.Map;
 import org.fuin.porelo.forge.github.replay.ReplayHttpClient;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 import org.junit.jupiter.api.Test;
 
 class GitHubMergeCommitTest {
@@ -23,7 +25,7 @@ class GitHubMergeCommitTest {
     }
 
     private static GitHubGraphQl graphQl(ReplayHttpClient http) {
-        return new GitHubGraphQl(BASE, http, Strictness.STRICT);
+        return new GitHubGraphQl(BASE, new Http(http, HttpObserver.NONE), Strictness.STRICT);
     }
 
     // Prevents the pull request's identity from becoming part of the GraphQL document.

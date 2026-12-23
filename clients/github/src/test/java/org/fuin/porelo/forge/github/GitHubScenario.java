@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.Collection;
 import java.util.concurrent.Callable;
 import org.fuin.porelo.forge.github.model.*;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 
 /** Validates that fixtures exercise useful API data rather than empty envelopes. */
 final class GitHubScenario {
@@ -36,8 +38,11 @@ final class GitHubScenario {
         transport = new RecordingHttpClient(http);
         client =
                 new GitHubClient(
-                        GitHubFixture.BASE, GitHubFixture.WEB, transport, Strictness.LENIENT);
-        graphql = new GitHubGraphQl(GitHubFixture.BASE, transport);
+                        GitHubFixture.BASE,
+                        GitHubFixture.WEB,
+                        new Http(transport, HttpObserver.NONE),
+                        Strictness.LENIENT);
+        graphql = new GitHubGraphQl(GitHubFixture.BASE, new Http(transport, HttpObserver.NONE));
     }
 
     /** What the operations so far have made, for the next one to address. */

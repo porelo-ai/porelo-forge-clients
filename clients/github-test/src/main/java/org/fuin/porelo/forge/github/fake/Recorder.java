@@ -42,6 +42,8 @@ import org.fuin.porelo.forge.github.ProjectItemSummary;
 import org.fuin.porelo.forge.github.Strictness;
 import org.fuin.porelo.forge.github.model.Issue;
 import org.fuin.porelo.forge.github.model.Label;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -95,8 +97,12 @@ public final class Recorder {
      * @param http a transport that follows no redirects
      */
     public Recorder(URI base, HttpClient http, Strictness strictness) {
-        rest = new GitHubClient(base, http, strictness).withListener(this::told);
-        graphQl = new GitHubGraphQl(base, http, strictness).withListener(this::told);
+        rest =
+                new GitHubClient(base, new Http(http, HttpObserver.NONE), strictness)
+                        .withListener(this::told);
+        graphQl =
+                new GitHubGraphQl(base, new Http(http, HttpObserver.NONE), strictness)
+                        .withListener(this::told);
     }
 
     /** Reads the board named by the arguments and exits non-zero on any failure, saying why. */

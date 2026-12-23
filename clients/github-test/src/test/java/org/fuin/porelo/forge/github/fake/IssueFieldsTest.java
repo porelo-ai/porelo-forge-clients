@@ -19,6 +19,8 @@ import org.fuin.porelo.forge.github.model.IssuesCreateRequest;
 import org.fuin.porelo.forge.github.model.IssuesCreateRequestIssueFieldValuesInner;
 import org.fuin.porelo.forge.github.model.IssuesUpdateRequest;
 import org.fuin.porelo.forge.github.model.IssuesUpdateRequestIssueFieldValuesInner;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,8 +44,12 @@ class IssueFieldsTest {
         board = HandBuiltBoard.make();
         github = FakeGitHub.start(board, CostModel.measured());
         HttpClient http = HttpClient.newHttpClient();
-        client = new GitHubClient(github.base(), http, Strictness.STRICT);
-        graphQl = new GitHubGraphQl(github.base(), http, Strictness.STRICT);
+        client =
+                new GitHubClient(
+                        github.base(), new Http(http, HttpObserver.NONE), Strictness.STRICT);
+        graphQl =
+                new GitHubGraphQl(
+                        github.base(), new Http(http, HttpObserver.NONE), Strictness.STRICT);
     }
 
     @AfterEach

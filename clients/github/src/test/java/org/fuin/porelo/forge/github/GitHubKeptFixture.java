@@ -5,6 +5,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 
 /**
  * Makes the pull request the live check reads, which stays open between runs: labeled {@code
@@ -25,7 +27,12 @@ public final class GitHubKeptFixture {
         try (var http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
                 var fixture = GitHubFixture.environment(http)) {
             long number =
-                    ensure(fixture, new GitHubGraphQl(GitHubFixture.BASE, http, Strictness.STRICT));
+                    ensure(
+                            fixture,
+                            new GitHubGraphQl(
+                                    GitHubFixture.BASE,
+                                    new Http(http, HttpObserver.NONE),
+                                    Strictness.STRICT));
             System.out.println("kept pull request: " + number);
         }
     }

@@ -16,6 +16,8 @@ import org.fuin.porelo.forge.github.model.IssuesCreateRequestIssueFieldValuesInn
 import org.fuin.porelo.forge.github.model.IssuesUpdateRequest;
 import org.fuin.porelo.forge.github.model.IssuesUpdateRequestIssueFieldValuesInner;
 import org.fuin.porelo.forge.github.replay.ReplayHttpClient;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -37,7 +39,7 @@ class GitHubIssuesTest {
     }
 
     private static GitHubClient client(ReplayHttpClient http) {
-        return new GitHubClient(BASE, http, Strictness.STRICT);
+        return new GitHubClient(BASE, new Http(http, HttpObserver.NONE), Strictness.STRICT);
     }
 
     private static HttpRequest sent(ReplayHttpClient http) {

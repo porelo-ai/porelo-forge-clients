@@ -16,6 +16,8 @@ import org.fuin.porelo.forge.github.GitHubGraphQl.ItemChange;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ProjectItem;
 import org.fuin.porelo.forge.github.GitHubGraphQl.StateReason;
 import org.fuin.porelo.forge.github.Strictness;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -75,7 +77,11 @@ class ReadBackTest {
         graphQl =
                 new GitHubGraphQl(
                         github.base(),
-                        HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build(),
+                        new Http(
+                                HttpClient.newBuilder()
+                                        .followRedirects(HttpClient.Redirect.NEVER)
+                                        .build(),
+                                HttpObserver.NONE),
                         Strictness.STRICT);
     }
 
@@ -242,7 +248,10 @@ class ReadBackTest {
                                 Long.MAX_VALUE / 2,
                                 0.05))) {
             GitHubGraphQl.Written written =
-                    new GitHubGraphQl(other.base(), HttpClient.newHttpClient(), Strictness.STRICT)
+                    new GitHubGraphQl(
+                                    other.base(),
+                                    new Http(HttpClient.newHttpClient(), HttpObserver.NONE),
+                                    Strictness.STRICT)
                             .withRequestsSideBySide(4)
                             .changeIssuesReadBack(TOKEN, generated.projectId(), changes);
 

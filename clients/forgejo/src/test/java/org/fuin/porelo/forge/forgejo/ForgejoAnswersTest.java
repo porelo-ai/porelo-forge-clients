@@ -16,6 +16,8 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -31,7 +33,10 @@ class ForgejoAnswersTest {
         var http = new ReplayHttpClient().answer(status, headers, "{\"message\":\"refused\"}");
         var thrown =
                 org.assertj.core.api.Assertions.catchThrowableOfType(
-                        ForgejoException.class, () -> new ForgejoClient(BASE, http).user(TOKEN));
+                        ForgejoException.class,
+                        () ->
+                                new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
+                                        .user(TOKEN));
         assertThat(thrown).as("a status of %s is a failure", status).isNotNull();
         return thrown;
     }
@@ -108,7 +113,10 @@ class ForgejoAnswersTest {
         http.failure = failure;
         var thrown =
                 org.assertj.core.api.Assertions.catchThrowableOfType(
-                        ForgejoException.class, () -> new ForgejoClient(BASE, http).user(TOKEN));
+                        ForgejoException.class,
+                        () ->
+                                new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
+                                        .user(TOKEN));
         assertThat(thrown).as("%s fails the call", failure.getClass()).isNotNull();
         assertThat(thrown.getMessage())
                 .as("the message holds nothing of the transport's")
@@ -150,7 +158,10 @@ class ForgejoAnswersTest {
         var http = new ReplayHttpClient().answer(200, Map.of(), "not json");
         assertThatExceptionOfType(ForgejoException.class)
                 .as("an undecodable answer came back")
-                .isThrownBy(() -> new ForgejoClient(BASE, http).user(TOKEN))
+                .isThrownBy(
+                        () ->
+                                new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
+                                        .user(TOKEN))
                 .satisfies(
                         ex ->
                                 assertThat(ex.delivery())
@@ -185,12 +196,16 @@ class ForgejoAnswersTest {
                                 true),
                         new Case("a full page and nothing else", Map.of(), true))) {
             var http = new ReplayHttpClient().answer(200, c.headers(), one);
-            var page = new ForgejoClient(BASE, http).ownKeys(TOKEN, 1, 1);
+            var page =
+                    new ForgejoClient(BASE, new Http(http, HttpObserver.NONE)).ownKeys(TOKEN, 1, 1);
             assertThat(page.more()).as(c.why()).isEqualTo(c.more());
             assertThat(page.items()).as("the page keeps its item").hasSize(1);
         }
         var shortPage = new ReplayHttpClient().answer(200, Map.of(), one);
-        assertThat(new ForgejoClient(BASE, shortPage).ownKeys(TOKEN, 1, 2).more())
+        assertThat(
+                        new ForgejoClient(BASE, new Http(shortPage, HttpObserver.NONE))
+                                .ownKeys(TOKEN, 1, 2)
+                                .more())
                 .as("a short page and nothing else is the last one")
                 .isFalse();
     }
@@ -203,7 +218,7 @@ class ForgejoAnswersTest {
                 new ReplayHttpClient()
                         .answer(200, Map.of(), keys(30, 1))
                         .answer(200, Map.of(), keys(10, 31));
-        var client = new ForgejoClient(BASE, http);
+        var client = new ForgejoClient(BASE, new Http(http, HttpObserver.NONE));
         int read = 0;
         int page = 1;
         for (boolean more = true; more; page++) {
@@ -224,7 +239,7 @@ class ForgejoAnswersTest {
                         .answer(200, Map.of(), keys(30, 1))
                         .answer(200, Map.of(), keys(30, 31))
                         .answer(200, Map.of(), "[]");
-        var client = new ForgejoClient(BASE, http);
+        var client = new ForgejoClient(BASE, new Http(http, HttpObserver.NONE));
         int read = 0;
         int page = 1;
         for (boolean more = true; more; page++) {
@@ -248,23 +263,35 @@ class ForgejoAnswersTest {
         var more =
                 new ReplayHttpClient()
                         .answer(200, Map.of(), "{\"total_count\":2,\"workflow_runs\":[]}");
-        assertThat(new ForgejoClient(BASE, more).runs(TOKEN, "o", "r", "abc", 1, 1).more())
+        assertThat(
+                        new ForgejoClient(BASE, new Http(more, HttpObserver.NONE))
+                                .runs(TOKEN, "o", "r", "abc", 1, 1)
+                                .more())
                 .as("two runs at one per page continue")
                 .isTrue();
         var whole =
                 new ReplayHttpClient()
                         .answer(200, Map.of(), "{\"total_count\":1,\"workflow_runs\":[]}");
-        assertThat(new ForgejoClient(BASE, whole).runs(TOKEN, "o", "r", "abc", 1, 1).more())
+        assertThat(
+                        new ForgejoClient(BASE, new Http(whole, HttpObserver.NONE))
+                                .runs(TOKEN, "o", "r", "abc", 1, 1)
+                                .more())
                 .as("one run at one per page ends")
                 .isFalse();
         var uncounted =
                 new ReplayHttpClient().answer(200, Map.of(), "{\"workflow_runs\":[{\"id\":1}]}");
-        assertThat(new ForgejoClient(BASE, uncounted).runs(TOKEN, "o", "r", "abc", 1, 1).more())
+        assertThat(
+                        new ForgejoClient(BASE, new Http(uncounted, HttpObserver.NONE))
+                                .runs(TOKEN, "o", "r", "abc", 1, 1)
+                                .more())
                 .as("a full page of runs without a count or a header may continue")
                 .isTrue();
         var shortRuns =
                 new ReplayHttpClient().answer(200, Map.of(), "{\"workflow_runs\":[{\"id\":1}]}");
-        assertThat(new ForgejoClient(BASE, shortRuns).runs(TOKEN, "o", "r", "abc", 1, 2).more())
+        assertThat(
+                        new ForgejoClient(BASE, new Http(shortRuns, HttpObserver.NONE))
+                                .runs(TOKEN, "o", "r", "abc", 1, 2)
+                                .more())
                 .as("a short page of runs without a count or a header ends")
                 .isFalse();
     }
@@ -276,7 +303,10 @@ class ForgejoAnswersTest {
         int large = 24 * 1024 * 1024;
         String body = "[" + " ".repeat(large) + "]";
         var http = new ReplayHttpClient().answer(200, Map.of(), body);
-        assertThat(new ForgejoClient(BASE, http).ownKeys(TOKEN, 1, 1).items())
+        assertThat(
+                        new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
+                                .ownKeys(TOKEN, 1, 1)
+                                .items())
                 .as("an answer over 16 MiB is read")
                 .isEmpty();
         assertThat(http.delivered.getFirst()).as("to its end").isEqualTo(body.length());
@@ -289,7 +319,9 @@ class ForgejoAnswersTest {
         int bound = 32 * 1024 * 1024;
         String body = " ".repeat(33 * 1024 * 1024) + "[]";
         var http = new ReplayHttpClient().answer(200, Map.of(), body);
-        var bounded = new ForgejoClient(BASE, http).withMostAnswerBytes(bound);
+        var bounded =
+                new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
+                        .withMostAnswerBytes(bound);
         var client = withDeadline ? bounded.within(Instant.MAX) : bounded;
 
         assertThatExceptionOfType(ForgejoException.class)
@@ -317,7 +349,7 @@ class ForgejoAnswersTest {
         for (int i = 0; i < 4; i++) {
             http.answer(200, Map.of(), body);
         }
-        var original = new ForgejoClient(BASE, http);
+        var original = new ForgejoClient(BASE, new Http(http, HttpObserver.NONE));
         var bounded = original.withMostAnswerBytes(bytes - 1);
         var exact = bounded.withMostAnswerBytes(bytes);
         var restored = bounded.withMostAnswerBytes(ForgejoClient.DEFAULT_MOST_ANSWER_BYTES);
@@ -342,7 +374,8 @@ class ForgejoAnswersTest {
     void aDeleteAnswerUsesTheCallersBound() {
         String body = " []";
         var http = new ReplayHttpClient().answer(200, Map.of(), body);
-        var client = new ForgejoClient(BASE, http).withMostAnswerBytes(2);
+        var client =
+                new ForgejoClient(BASE, new Http(http, HttpObserver.NONE)).withMostAnswerBytes(2);
 
         assertThatExceptionOfType(ForgejoException.class)
                 .as("a delete also stops reading past the bound")
@@ -353,7 +386,7 @@ class ForgejoAnswersTest {
     // Prevents an invalid bound from disabling the guard or overflowing an array size.
     @Test
     void anAnswerBoundOutsideTheArrayRangeIsRefused() {
-        var client = new ForgejoClient(BASE, new ReplayHttpClient());
+        var client = new ForgejoClient(BASE, new Http(new ReplayHttpClient(), HttpObserver.NONE));
         for (int bound : List.of(0, -1, ForgejoClient.DEFAULT_MOST_ANSWER_BYTES + 1)) {
             assertThatExceptionOfType(IllegalArgumentException.class)
                     .as("%s is outside the supported byte range", bound)
@@ -368,7 +401,9 @@ class ForgejoAnswersTest {
         String body = "discarded" + end;
         var http = new ReplayHttpClient().answer(200, Map.of(), body);
         var read =
-                new ForgejoClient(BASE, http).withMostAnswerBytes(32).jobLogs(TOKEN, "o", "r", 1);
+                new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
+                        .withMostAnswerBytes(32)
+                        .jobLogs(TOKEN, "o", "r", 1);
 
         assertThat(http.delivered.getFirst())
                 .as("the log is read to its end")
@@ -384,7 +419,10 @@ class ForgejoAnswersTest {
         var http = new ReplayHttpClient().answer(429, Map.of("retry-after", List.of("3")), over);
         assertThatExceptionOfType(ForgejoException.class)
                 .as("one error answer past its bound")
-                .isThrownBy(() -> new ForgejoClient(BASE, http).user(TOKEN))
+                .isThrownBy(
+                        () ->
+                                new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
+                                        .user(TOKEN))
                 .withMessage("Forgejo answer exceeds " + BoundedAnswer.ERROR_BYTES + " bytes")
                 .satisfies(
                         ex -> {
@@ -407,7 +445,10 @@ class ForgejoAnswersTest {
                                 exact + " ".repeat(BoundedAnswer.ERROR_BYTES - exact.length()));
         assertThatExceptionOfType(ForgejoException.class)
                 .as("an error answer exactly at its bound is read")
-                .isThrownBy(() -> new ForgejoClient(BASE, within).user(TOKEN))
+                .isThrownBy(
+                        () ->
+                                new ForgejoClient(BASE, new Http(within, HttpObserver.NONE))
+                                        .user(TOKEN))
                 .withMessage("refused");
     }
 
@@ -420,7 +461,10 @@ class ForgejoAnswersTest {
                         .answer(403, Map.of(), " ".repeat(BoundedAnswer.ERROR_BYTES + several));
         assertThatExceptionOfType(ForgejoException.class)
                 .as("an error answer several buffers past its bound")
-                .isThrownBy(() -> new ForgejoClient(BASE, error).user(TOKEN));
+                .isThrownBy(
+                        () ->
+                                new ForgejoClient(BASE, new Http(error, HttpObserver.NONE))
+                                        .user(TOKEN));
         assertThat(error.delivered.getFirst())
                 .as("an error answer stops at the crossing buffer")
                 .isLessThanOrEqualTo(BoundedAnswer.ERROR_BYTES + ReplayHttpClient.Chunks.SIZE);
@@ -428,7 +472,8 @@ class ForgejoAnswersTest {
 
     private static JobLog log(String text) {
         var http = new ReplayHttpClient().answer(200, Map.of(), text);
-        return new ForgejoClient(BASE, http).jobLogs(TOKEN, "o", "r", 1);
+        return new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
+                .jobLogs(TOKEN, "o", "r", 1);
     }
 
     // Prevents a build's failure at the end of a long log from being lost, or a whole log from
@@ -455,7 +500,9 @@ class ForgejoAnswersTest {
         String end = "e".repeat(BoundedAnswer.LOG_TAIL_BYTES - 8) + "fin-mark";
         String text = "x".repeat(96 * 1024 * 1024) + end;
         var http = new ReplayHttpClient().answer(200, Map.of(), text);
-        var read = new ForgejoClient(BASE, http).jobLogs(TOKEN, "o", "r", 1);
+        var read =
+                new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
+                        .jobLogs(TOKEN, "o", "r", 1);
         assertThat(http.delivered.getFirst()).as("the whole log was read").isEqualTo(text.length());
         assertThat(read.text()).as("its last mebibyte").isEqualTo(end);
         assertThat(read.cut()).as("and it says it was longer").isTrue();
@@ -465,7 +512,10 @@ class ForgejoAnswersTest {
         var http = new ReplayHttpClient().answer(status, Map.of(), body);
         var thrown =
                 org.assertj.core.api.Assertions.catchThrowableOfType(
-                        ForgejoException.class, () -> new ForgejoClient(BASE, http).user(TOKEN));
+                        ForgejoException.class,
+                        () ->
+                                new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
+                                        .user(TOKEN));
         assertThat(thrown).as("a status of %s is a failure", status).isNotNull();
         return thrown;
     }

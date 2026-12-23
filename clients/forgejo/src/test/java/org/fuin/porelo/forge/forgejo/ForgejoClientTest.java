@@ -8,6 +8,8 @@ import java.net.http.HttpClient;
 import java.util.List;
 import java.util.Map;
 import org.fuin.porelo.forge.forgejo.model.EditLabelOption;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -33,7 +35,7 @@ class ForgejoClientTest {
         var http =
                 new ReplayHttpClient()
                         .answer(200, Map.of(), body.replace("\"key\"", "\"renamed_key\""));
-        var client = new ForgejoClient(BASE, http, Strictness.STRICT);
+        var client = new ForgejoClient(BASE, new Http(http, HttpObserver.NONE), Strictness.STRICT);
         assertThatExceptionOfType(ForgejoException.class)
                 .as("strict key reads must identify the renamed key field")
                 .isThrownBy(
@@ -52,7 +54,7 @@ class ForgejoClientTest {
                                     Map.of(),
                                     "{\"can_read\":true,\"can_write\":false,\"can_create_repository\":false,\"is_admin\":false}");
             var permissions =
-                    new ForgejoClient(BASE, http, strictness)
+                    new ForgejoClient(BASE, new Http(http, HttpObserver.NONE), strictness)
                             .organizationPermissions(TOKEN, "fixture-reviewer", "review-org");
             assertThat(permissions.canRead())
                     .as("known permissions remain readable in %s", strictness)
@@ -77,7 +79,10 @@ class ForgejoClientTest {
                                 Map.of("Location", List.of(BASE.resolve("logs").toString())),
                                 "")
                         .answer(200, Map.of(), "done");
-        assertThat(new ForgejoClient(BASE, http).jobLogs(TOKEN, "owner", "repo", 1).text())
+        assertThat(
+                        new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
+                                .jobLogs(TOKEN, "owner", "repo", 1)
+                                .text())
                 .as("a return to the API still delivers the log")
                 .isEqualTo("done");
         assertThat(http.requests).as("the complete redirect chain was followed").hasSize(3);
@@ -106,7 +111,9 @@ class ForgejoClientTest {
                 .as("every HTTPS hop establishes a transport security floor")
                 .isThrownBy(
                         () ->
-                                new ForgejoClient(URI.create("http://example.org/api/v1/"), http)
+                                new ForgejoClient(
+                                                URI.create("http://example.org/api/v1/"),
+                                                new Http(http, HttpObserver.NONE))
                                         .jobLogs(TOKEN, "owner", "repo", 1));
         assertThat(http.requests).as("the cleartext destination is never contacted").hasSize(2);
     }
@@ -120,7 +127,7 @@ class ForgejoClientTest {
                 .as("a dot segment cannot identify a branch")
                 .isThrownBy(
                         () ->
-                                new ForgejoClient(BASE, http)
+                                new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
                                         .branch(TOKEN, "owner", "repo", segment));
         assertThat(http.requests).as("invalid paths cause no I/O").isEmpty();
     }
@@ -134,7 +141,10 @@ class ForgejoClientTest {
                     .as("null account entries violate the list contract in %s", strictness)
                     .isThrownBy(
                             () ->
-                                    new ForgejoClient(BASE, http, strictness)
+                                    new ForgejoClient(
+                                                    BASE,
+                                                    new Http(http, HttpObserver.NONE),
+                                                    strictness)
                                             .organizations(TOKEN, 1, 10));
         }
     }
@@ -154,7 +164,10 @@ class ForgejoClientTest {
                     .as("a null run inside the run list violates its contract in %s", strictness)
                     .isThrownBy(
                             () ->
-                                    new ForgejoClient(BASE, http, strictness)
+                                    new ForgejoClient(
+                                                    BASE,
+                                                    new Http(http, HttpObserver.NONE),
+                                                    strictness)
                                             .runs(TOKEN, "owner", "repo", "abc", 1, 10))
                     .withMessageContaining("non-null");
         }
@@ -164,7 +177,7 @@ class ForgejoClientTest {
     @Test
     void nullRequestBodiesFailBeforeAnyIo() {
         var http = new ReplayHttpClient();
-        var client = new ForgejoClient(BASE, http);
+        var client = new ForgejoClient(BASE, new Http(http, HttpObserver.NONE));
         List<Runnable> calls =
                 List.of(
                         () -> client.createPull(TOKEN, "owner", "repo", null),
@@ -191,7 +204,8 @@ class ForgejoClientTest {
     void generalCommentsWithoutATimeSendNoFilter() {
         var http = new ReplayHttpClient().answer(200, Map.of(), "[]");
 
-        new ForgejoClient(BASE, http).issueComments(TOKEN, "owner", "repo", 1, null);
+        new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
+                .issueComments(TOKEN, "owner", "repo", 1, null);
 
         assertThat(http.requests.getFirst().uri().getRawQuery())
                 .as("no since is sent without a time")
@@ -207,7 +221,7 @@ class ForgejoClientTest {
                                 200,
                                 Map.of(),
                                 "{\"total_count\":1,\"workflow_runs\":[{\"renamed_commit_sha\":\"abc\"}]}");
-        var client = new ForgejoClient(BASE, http, Strictness.STRICT);
+        var client = new ForgejoClient(BASE, new Http(http, HttpObserver.NONE), Strictness.STRICT);
         assertThatExceptionOfType(ForgejoException.class)
                 .as(
                         "API drift must fail by the renamed field rather than silently losing build identity")
@@ -224,7 +238,7 @@ class ForgejoClientTest {
                                 200,
                                 Map.of(),
                                 "{\"id\":7,\"new_field\":true,\"created\":\"2026-01-01T00:00:00Z\"}");
-        var user = new ForgejoClient(BASE, http).user(TOKEN);
+        var user = new ForgejoClient(BASE, new Http(http, HttpObserver.NONE)).user(TOKEN);
         assertThat(user.id())
                 .as("known identity survives additions within an API version")
                 .isEqualTo(7L);
@@ -246,7 +260,10 @@ class ForgejoClientTest {
                 new ReplayHttpClient()
                         .answer(302, Map.of("Location", List.of(location)), "")
                         .answer(200, Map.of(), "finished");
-        var client = new ForgejoClient(URI.create("http://example.org/api/v1/"), http);
+        var client =
+                new ForgejoClient(
+                        URI.create("http://example.org/api/v1/"),
+                        new Http(http, HttpObserver.NONE));
         assertThat(client.jobLogs(TOKEN, "owner", "repo", 1).text())
                 .as("redirected log content is returned")
                 .isEqualTo("finished");
@@ -273,7 +290,10 @@ class ForgejoClientTest {
         assertThatExceptionOfType(ForgejoException.class)
                 .as(
                         "stripping headers is insufficient when a redirect reflects the access token in its URL")
-                .isThrownBy(() -> new ForgejoClient(BASE, http).jobLogs(TOKEN, "owner", "repo", 1))
+                .isThrownBy(
+                        () ->
+                                new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
+                                        .jobLogs(TOKEN, "owner", "repo", 1))
                 .withMessageNotContaining(TOKEN);
         assertThat(http.requests)
                 .as("no request may carry the token in a URL to another origin")
@@ -302,7 +322,7 @@ class ForgejoClientTest {
                         "API diagnostics must not copy a webhook signing key from the request into an exception")
                 .isThrownBy(
                         () ->
-                                new ForgejoClient(BASE, http)
+                                new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
                                         .createHook(TOKEN, "owner", "repo", body))
                 .withMessageNotContaining(hookSecret)
                 .withNoCause();
@@ -315,7 +335,8 @@ class ForgejoClientTest {
                 new ReplayHttpClient()
                         .answer(307, Map.of("location", List.of("/download/log")), "")
                         .answer(200, Map.of(), "done");
-        new ForgejoClient(BASE, http).jobLogs(TOKEN, "owner", "repo", 1);
+        new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
+                .jobLogs(TOKEN, "owner", "repo", 1);
         assertThat(http.requests.getLast().headers().firstValue("Authorization"))
                 .as("private log storage on the same origin still needs authentication")
                 .contains("token " + TOKEN);
@@ -328,7 +349,7 @@ class ForgejoClientTest {
         http.redirects = HttpClient.Redirect.ALWAYS;
         assertThatExceptionOfType(IllegalArgumentException.class)
                 .as("automatic redirects bypass the token boundary")
-                .isThrownBy(() -> new ForgejoClient(BASE, http))
+                .isThrownBy(() -> new ForgejoClient(BASE, new Http(http, HttpObserver.NONE)))
                 .withMessageContaining("Redirect.NEVER");
     }
 
@@ -340,7 +361,10 @@ class ForgejoClientTest {
                         .answer(403, Map.of(), "{\"message\":\"refused " + TOKEN + "\"}");
         assertThatExceptionOfType(ForgejoException.class)
                 .as("a reflected token must not enter exception messages or causes")
-                .isThrownBy(() -> new ForgejoClient(BASE, http).user(TOKEN))
+                .isThrownBy(
+                        () ->
+                                new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
+                                        .user(TOKEN))
                 .withMessage("refused [redacted]")
                 .withNoCause()
                 .satisfies(
@@ -354,7 +378,8 @@ class ForgejoClientTest {
     @Test
     void branchNamesCannotChangeTheRequestOriginOrPathStructure() {
         var http = new ReplayHttpClient().answer(200, Map.of(), "{}");
-        new ForgejoClient(BASE, http).branch(TOKEN, "owner", "repo", "feature/a?x=1");
+        new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
+                .branch(TOKEN, "owner", "repo", "feature/a?x=1");
         assertThat(http.requests.getFirst().uri().getRawPath())
                 .as("each part of a branch name is one encoded path segment")
                 .isEqualTo("/api/v1/repos/owner/repo/branches/feature/a%3Fx%3D1");
@@ -362,7 +387,9 @@ class ForgejoClientTest {
                 .as("a dot part would climb out of the branches")
                 .isThrownBy(
                         () ->
-                                new ForgejoClient(BASE, new ReplayHttpClient())
+                                new ForgejoClient(
+                                                BASE,
+                                                new Http(new ReplayHttpClient(), HttpObserver.NONE))
                                         .branch(TOKEN, "owner", "repo", "../feature"));
     }
 
@@ -370,7 +397,9 @@ class ForgejoClientTest {
     @Test
     void thePlainKeyPageIsReadWithoutAToken() throws Exception {
         var http = new ReplayHttpClient().recording("plainKeys");
-        assertThat(new ForgejoClient(BASE, http).plainKeys("fixture-reviewer"))
+        assertThat(
+                        new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
+                                .plainKeys("fixture-reviewer"))
                 .as("the recorded page lists exactly the seeded key, without its comment")
                 .containsExactly(SEEDED_KEY);
         assertThat(http.requests.getFirst().uri().getRawPath())
@@ -388,7 +417,10 @@ class ForgejoClientTest {
             var http = new ReplayHttpClient().answer(status, Map.of(), "Not found");
             assertThatExceptionOfType(ForgejoException.class)
                     .as("status %s is an error, not an empty key list", status)
-                    .isThrownBy(() -> new ForgejoClient(BASE, http).plainKeys("fixture-reviewer"))
+                    .isThrownBy(
+                            () ->
+                                    new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
+                                            .plainKeys("fixture-reviewer"))
                     .satisfies(
                             ex ->
                                     assertThat(ex.status())
@@ -403,7 +435,10 @@ class ForgejoClientTest {
                         .answer(200, Map.of("content-type", List.of("text/html")), "<html>");
         assertThatExceptionOfType(ForgejoException.class)
                 .as("a page that is not plain text is refused")
-                .isThrownBy(() -> new ForgejoClient(BASE, html).plainKeys("fixture-reviewer"));
+                .isThrownBy(
+                        () ->
+                                new ForgejoClient(BASE, new Http(html, HttpObserver.NONE))
+                                        .plainKeys("fixture-reviewer"));
         assertThat(html.delivered)
                 .as("a page that is not plain text is not read")
                 .containsExactly(0);
@@ -417,7 +452,9 @@ class ForgejoClientTest {
                         .answer(503, Map.of(), "busy")
                         .answer(200, Map.of("content-type", List.of("text/plain")), SEEDED_KEY);
         http.retrying = true;
-        assertThat(new ForgejoClient(BASE, http).plainKeys("fixture-reviewer"))
+        assertThat(
+                        new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
+                                .plainKeys("fixture-reviewer"))
                 .as("the retried answer is read")
                 .containsExactly(SEEDED_KEY);
     }
@@ -429,7 +466,9 @@ class ForgejoClientTest {
         var http =
                 new ReplayHttpClient()
                         .answer(200, Map.of("content-type", List.of("text/plain")), SEEDED_KEY);
-        new ForgejoClient(URI.create("https://example.org/forgejo/api/v1/"), http)
+        new ForgejoClient(
+                        URI.create("https://example.org/forgejo/api/v1/"),
+                        new Http(http, HttpObserver.NONE))
                 .plainKeys("a/../b");
         assertThat(http.requests.getFirst().uri().getRawPath())
                 .as("the page is beside the API under the same sub-path, the login one segment")
@@ -439,7 +478,9 @@ class ForgejoClientTest {
                 .as("a base that is not the API's cannot locate the web root")
                 .isThrownBy(
                         () ->
-                                new ForgejoClient(URI.create("https://example.org/api/"), other)
+                                new ForgejoClient(
+                                                URI.create("https://example.org/api/"),
+                                                new Http(other, HttpObserver.NONE))
                                         .plainKeys("fixture-reviewer"));
         assertThat(other.requests).as("nothing is sent from such a base").isEmpty();
     }
@@ -450,13 +491,18 @@ class ForgejoClientTest {
     void theKeyPageIsBoundedAndMustBePlainText() {
         var plain = Map.of("content-type", List.of("text/plain; charset=utf-8"));
         var atBound = new ReplayHttpClient().answer(200, plain, "a".repeat(PLAIN_KEYS_BOUND));
-        assertThat(new ForgejoClient(BASE, atBound).plainKeys("fixture-reviewer"))
+        assertThat(
+                        new ForgejoClient(BASE, new Http(atBound, HttpObserver.NONE))
+                                .plainKeys("fixture-reviewer"))
                 .as("a page of exactly the bound is read")
                 .containsExactly("a".repeat(PLAIN_KEYS_BOUND));
         var oneOver = new ReplayHttpClient().answer(200, plain, "a".repeat(PLAIN_KEYS_BOUND + 1));
         assertThatExceptionOfType(ForgejoException.class)
                 .as("one byte over the bound is refused")
-                .isThrownBy(() -> new ForgejoClient(BASE, oneOver).plainKeys("fixture-reviewer"))
+                .isThrownBy(
+                        () ->
+                                new ForgejoClient(BASE, new Http(oneOver, HttpObserver.NONE))
+                                        .plainKeys("fixture-reviewer"))
                 .withMessageContaining("bound");
         var overBound =
                 new ReplayHttpClient()
@@ -466,7 +512,10 @@ class ForgejoClientTest {
                                 "a".repeat(PLAIN_KEYS_BOUND + 3 * ReplayHttpClient.Chunks.SIZE));
         assertThatExceptionOfType(ForgejoException.class)
                 .as("a page several buffers over the bound is refused")
-                .isThrownBy(() -> new ForgejoClient(BASE, overBound).plainKeys("fixture-reviewer"))
+                .isThrownBy(
+                        () ->
+                                new ForgejoClient(BASE, new Http(overBound, HttpObserver.NONE))
+                                        .plainKeys("fixture-reviewer"))
                 .withMessageContaining("bound")
                 .satisfies(
                         ex ->
@@ -481,7 +530,10 @@ class ForgejoClientTest {
                         .answer(200, Map.of("content-type", List.of("text/plain+xml")), SEEDED_KEY);
         assertThatExceptionOfType(ForgejoException.class)
                 .as("a media type that only starts like text/plain is refused")
-                .isThrownBy(() -> new ForgejoClient(BASE, xml).plainKeys("fixture-reviewer"))
+                .isThrownBy(
+                        () ->
+                                new ForgejoClient(BASE, new Http(xml, HttpObserver.NONE))
+                                        .plainKeys("fixture-reviewer"))
                 .withMessageContaining("plain text")
                 .satisfies(
                         ex ->
@@ -506,7 +558,9 @@ class ForgejoClientTest {
                                         List.of("51")),
                                 "[]");
 
-        var page = new ForgejoClient(BASE, http).pullCommits(TOKEN, "owner", "repo", 7, 1, 100);
+        var page =
+                new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
+                        .pullCommits(TOKEN, "owner", "repo", 7, 1, 100);
 
         assertThat(page.more()).as("Forgejo says more follows").isTrue();
         assertThat(page.total()).as("the whole list is counted").isEqualTo(51L);
@@ -519,7 +573,7 @@ class ForgejoClientTest {
         var http = new ReplayHttpClient().recording("pullCommits");
 
         var commits =
-                new ForgejoClient(BASE, http, strictness)
+                new ForgejoClient(BASE, new Http(http, HttpObserver.NONE), strictness)
                         .pullCommits(TOKEN, "owner", "repo", 1, 1, 50)
                         .items();
 
@@ -549,7 +603,7 @@ class ForgejoClientTest {
         var http =
                 new ReplayHttpClient()
                         .answer(200, Map.of(), body.replace("\"verified\"", "\"verdict\""));
-        var client = new ForgejoClient(BASE, http, Strictness.STRICT);
+        var client = new ForgejoClient(BASE, new Http(http, HttpObserver.NONE), Strictness.STRICT);
 
         assertThatExceptionOfType(ForgejoException.class)
                 .as("the read fails rather than losing the verdict")
@@ -566,7 +620,8 @@ class ForgejoClientTest {
         var http = new ReplayHttpClient().answer(200, Map.of(), label);
         // Color, description, exclusive, archived and name, as the record orders them.
         var change = new EditLabelOption("#b60205", null, null, null, "defect");
-        new ForgejoClient(BASE, http).updateLabel(TOKEN, "o", "r", 7, change);
+        new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
+                .updateLabel(TOKEN, "o", "r", 7, change);
         assertThat(http.requests.getFirst().uri().getRawPath())
                 .as("the label by its id")
                 .isEqualTo("/api/v1/repos/o/r/labels/7");
@@ -578,7 +633,7 @@ class ForgejoClientTest {
                     .as("the id %s", id)
                     .isThrownBy(
                             () ->
-                                    new ForgejoClient(BASE, other)
+                                    new ForgejoClient(BASE, new Http(other, HttpObserver.NONE))
                                             .updateLabel(TOKEN, "o", "r", id, change));
         }
         assertThat(other.requests).as("nothing was sent").isEmpty();
@@ -602,7 +657,9 @@ class ForgejoClientTest {
                                 Map.of("x-hasmore", List.of("true"), "x-total-count", List.of("5")),
                                 "[" + told + "," + untold + "]");
 
-        var page = new ForgejoClient(BASE, http, strictness).userRepositories(TOKEN, 2, 2);
+        var page =
+                new ForgejoClient(BASE, new Http(http, HttpObserver.NONE), strictness)
+                        .userRepositories(TOKEN, 2, 2);
 
         var sent = http.requests.getFirst();
         assertThat(sent.method()).as("a read").isEqualTo("GET");

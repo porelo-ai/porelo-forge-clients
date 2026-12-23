@@ -18,6 +18,8 @@ import org.fuin.porelo.forge.github.GitHubGraphQl.ItemStamp;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ProjectField;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ProjectItem;
 import org.fuin.porelo.forge.github.Strictness;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -37,7 +39,10 @@ class RealSizeBoardTest {
                         "fake-org", 1, BoardShape.real(), 7, Clock.fixed(START, ZoneOffset.UTC));
         try (var github = FakeGitHub.start(board, CostModel.measured())) {
             var graphQl =
-                    new GitHubGraphQl(github.base(), HttpClient.newHttpClient(), Strictness.STRICT);
+                    new GitHubGraphQl(
+                            github.base(),
+                            new Http(HttpClient.newHttpClient(), HttpObserver.NONE),
+                            Strictness.STRICT);
 
             List<ProjectItem> items = new ArrayList<>();
             String after = null;

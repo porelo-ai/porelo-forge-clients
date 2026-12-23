@@ -8,6 +8,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
 import java.util.List;
 import org.fuin.porelo.forge.github.replay.ReplayHttpClient;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -27,12 +29,16 @@ class GitHubBoardStepsRecordingTest {
     }
 
     private static GitHubGraphQl graphql(ReplayHttpClient http) {
-        return new GitHubGraphQl(GitHubRecordingTest.BASE, http, Strictness.STRICT);
+        return new GitHubGraphQl(
+                GitHubRecordingTest.BASE, new Http(http, HttpObserver.NONE), Strictness.STRICT);
     }
 
     private static GitHubClient client(ReplayHttpClient http) {
         return new GitHubClient(
-                GitHubRecordingTest.BASE, GitHubRecordingTest.BASE, http, Strictness.STRICT);
+                GitHubRecordingTest.BASE,
+                GitHubRecordingTest.BASE,
+                new Http(http, HttpObserver.NONE),
+                Strictness.STRICT);
     }
 
     private static JsonNode sent(ReplayHttpClient http) throws Exception {

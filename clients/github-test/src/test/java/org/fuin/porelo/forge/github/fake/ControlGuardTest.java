@@ -6,6 +6,8 @@ import java.net.http.HttpClient;
 import java.util.Map;
 import org.fuin.porelo.forge.github.GitHubClient;
 import org.fuin.porelo.forge.github.Strictness;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -60,7 +62,10 @@ class ControlGuardTest {
     void theJdksClientAndTheGitHubClientStillPass() throws Exception {
         try (var github = FakeGitHub.start(HandBuiltBoard.make(), CostModel.measured())) {
             var client =
-                    new GitHubClient(github.base(), HttpClient.newHttpClient(), Strictness.STRICT);
+                    new GitHubClient(
+                            github.base(),
+                            new Http(HttpClient.newHttpClient(), HttpObserver.NONE),
+                            Strictness.STRICT);
             client.labels("synthetic-access-token", "fake-org", "one", 1, 30);
 
             assertThat(Raw.send(github, "GET", "/_fake/served", "").statusCode()).isEqualTo(200);

@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import java.util.List;
 import java.util.Map;
 import org.fuin.porelo.forge.github.replay.ReplayHttpClient;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 import org.junit.jupiter.api.Test;
 
 class GitHubMetaTest {
@@ -21,7 +23,12 @@ class GitHubMetaTest {
                 GitHubJson.mapper(Strictness.STRICT)
                         .readTree(GitHubRecordingTest.recording("meta").path("body").asText());
 
-        var meta = new GitHubClient(GitHubRecordingTest.BASE, http, Strictness.STRICT).meta();
+        var meta =
+                new GitHubClient(
+                                GitHubRecordingTest.BASE,
+                                new Http(http, HttpObserver.NONE),
+                                Strictness.STRICT)
+                        .meta();
 
         assertThat(meta.sshKeys())
                 .as("every recorded host key, whole")
@@ -56,7 +63,12 @@ class GitHubMetaTest {
                 new ReplayHttpClient()
                         .answer(200, JSON_TYPE, "{\"verifiable_password_authentication\":true}");
 
-        var meta = new GitHubClient(GitHubRecordingTest.BASE, http, Strictness.STRICT).meta();
+        var meta =
+                new GitHubClient(
+                                GitHubRecordingTest.BASE,
+                                new Http(http, HttpObserver.NONE),
+                                Strictness.STRICT)
+                        .meta();
 
         assertThat(meta.sshKeys()).as("no host keys named").isNull();
         assertThat(meta.sshKeyFingerprints()).as("no fingerprints named").isNull();
@@ -74,12 +86,22 @@ class GitHubMetaTest {
         var lost = new ReplayHttpClient().answer(new ReplayHttpClient.Answer(0, Map.of(), ""));
 
         assertThatExceptionOfType(GitHubException.class)
-                .isThrownBy(() -> new GitHubClient(GitHubRecordingTest.BASE, limited).meta())
+                .isThrownBy(
+                        () ->
+                                new GitHubClient(
+                                                GitHubRecordingTest.BASE,
+                                                new Http(limited, HttpObserver.NONE))
+                                        .meta())
                 .satisfies(
                         failure -> assertThat(failure.kind()).isEqualTo(FailureKind.RATE_LIMITED))
                 .withMessageContaining("rate limit");
         assertThatExceptionOfType(GitHubException.class)
-                .isThrownBy(() -> new GitHubClient(GitHubRecordingTest.BASE, lost).meta())
+                .isThrownBy(
+                        () ->
+                                new GitHubClient(
+                                                GitHubRecordingTest.BASE,
+                                                new Http(lost, HttpObserver.NONE))
+                                        .meta())
                 .satisfies(
                         failure -> assertThat(failure.kind()).isEqualTo(FailureKind.UNAVAILABLE));
     }

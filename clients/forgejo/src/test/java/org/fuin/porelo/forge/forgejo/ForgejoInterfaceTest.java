@@ -14,6 +14,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import org.fuin.porelo.forge.forgejo.model.CreateIssueCommentOption;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -29,7 +31,8 @@ class ForgejoInterfaceTest {
     private static ForgejoException readFailing(int status, String body) {
         var http = new ReplayHttpClient().answer(status, JSON, body);
         return catchThrowableOfType(
-                ForgejoException.class, () -> new ForgejoClient(BASE, http).user(TOKEN));
+                ForgejoException.class,
+                () -> new ForgejoClient(BASE, new Http(http, HttpObserver.NONE)).user(TOKEN));
     }
 
     // Prevents a caller from having to read Forgejo's statuses and words to know what happened.
@@ -69,7 +72,9 @@ class ForgejoInterfaceTest {
         var failure =
                 catchThrowableOfType(
                         ForgejoException.class,
-                        () -> new ForgejoClient(BASE, http).deleteIssueComment(TOKEN, "o", "r", 1));
+                        () ->
+                                new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
+                                        .deleteIssueComment(TOKEN, "o", "r", 1));
 
         assertThat(failure.kind())
                 .as("a delete answered 500 may have been taken")
@@ -84,7 +89,9 @@ class ForgejoInterfaceTest {
         var failure =
                 catchThrowableOfType(
                         ForgejoException.class,
-                        () -> new ForgejoClient(BASE, http).user("bad token"));
+                        () ->
+                                new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
+                                        .user("bad token"));
 
         assertThat(failure.kind())
                 .as("a token with a space is refused")
@@ -151,7 +158,7 @@ class ForgejoInterfaceTest {
     @Test
     void aDeadlineCutsEachRequestsTimeoutAndSendsNothingOnceItPassed() {
         var http = new ReplayHttpClient().answer(200, JSON, "{\"login\":\"x\",\"id\":1}");
-        Forgejo client = new ForgejoClient(BASE, http);
+        Forgejo client = new ForgejoClient(BASE, new Http(http, HttpObserver.NONE));
 
         var late =
                 catchThrowableOfType(
@@ -174,16 +181,22 @@ class ForgejoInterfaceTest {
         var http = new ReplayHttpClient();
         var web = URI.create("https://example.org/forgejo/");
 
-        assertThat(ForgejoClient.forWeb(URI.create("https://example.org/forgejo"), http).webRoot())
+        assertThat(
+                        ForgejoClient.forWeb(
+                                        URI.create("https://example.org/forgejo"),
+                                        new Http(http, HttpObserver.NONE))
+                                .webRoot())
                 .as("the web root keeps its path")
                 .isEqualTo(web);
-        assertThat(ForgejoClient.forApi(BASE, http).webRoot())
+        assertThat(ForgejoClient.forApi(BASE, new Http(http, HttpObserver.NONE)).webRoot())
                 .as("the API lies at api/v1 below the web root")
                 .isEqualTo(web);
-        assertThat(ForgejoClient.forWeb(web, http).authorizeEndpoint())
+        assertThat(ForgejoClient.forWeb(web, new Http(http, HttpObserver.NONE)).authorizeEndpoint())
                 .as("sign-in lies below the web root")
                 .isEqualTo(URI.create("https://example.org/forgejo/login/oauth/authorize"));
-        assertThat(ForgejoClient.forWeb(web, http).accessTokenEndpoint())
+        assertThat(
+                        ForgejoClient.forWeb(web, new Http(http, HttpObserver.NONE))
+                                .accessTokenEndpoint())
                 .as("the token endpoint lies below the web root")
                 .isEqualTo(URI.create("https://example.org/forgejo/login/oauth/access_token"));
     }
@@ -201,13 +214,17 @@ class ForgejoInterfaceTest {
 
         assertThatExceptionOfType(IllegalArgumentException.class)
                 .as("%s is no API address", address)
-                .isThrownBy(() -> ForgejoClient.forApi(URI.create(address), http));
+                .isThrownBy(
+                        () ->
+                                ForgejoClient.forApi(
+                                        URI.create(address), new Http(http, HttpObserver.NONE)));
         assertThatExceptionOfType(IllegalArgumentException.class)
                 .as("%s is no web address", address)
                 .isThrownBy(
                         () ->
                                 ForgejoClient.forWeb(
-                                        URI.create(address.replace("api/v1/", "")), http));
+                                        URI.create(address.replace("api/v1/", "")),
+                                        new Http(http, HttpObserver.NONE)));
     }
 
     // Prevents an empty page that says more follows from being taken for the list's end.
@@ -227,7 +244,7 @@ class ForgejoInterfaceTest {
                 catchThrowableOfType(
                         ForgejoException.class,
                         () ->
-                                new ForgejoClient(BASE, http)
+                                new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
                                         .within(Instant.now().minusSeconds(1))
                                         .within(Instant.now().plusSeconds(60))
                                         .user(TOKEN));
@@ -243,7 +260,10 @@ class ForgejoInterfaceTest {
 
         assertThatExceptionOfType(IllegalArgumentException.class)
                 .as("a tail cannot be negative")
-                .isThrownBy(() -> new ForgejoClient(BASE, http).jobLogs(TOKEN, "o", "r", 1, -1));
+                .isThrownBy(
+                        () ->
+                                new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
+                                        .jobLogs(TOKEN, "o", "r", 1, -1));
         assertThat(http.requests).as("nothing reaches Forgejo").isEmpty();
     }
 
@@ -267,7 +287,7 @@ class ForgejoInterfaceTest {
                     case 0 -> new ReplayHttpClient().lost(new IOException("Lost before an answer"));
                     default -> new ReplayHttpClient().answer(status, JSON, "{\"message\":\"No\"}");
                 };
-        Forgejo forgejo = new ForgejoClient(BASE, http);
+        Forgejo forgejo = new ForgejoClient(BASE, new Http(http, HttpObserver.NONE));
 
         var failure =
                 catchThrowableOfType(

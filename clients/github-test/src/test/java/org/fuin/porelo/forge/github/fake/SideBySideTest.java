@@ -15,6 +15,8 @@ import org.fuin.porelo.forge.github.GitHubGraphQl;
 import org.fuin.porelo.forge.github.GitHubGraphQl.FieldValue;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ItemChange;
 import org.fuin.porelo.forge.github.Strictness;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 import org.junit.jupiter.api.Test;
 
 /** changeIssues side by side, as the fake's charged time shows it. */
@@ -46,7 +48,10 @@ class SideBySideTest {
     }
 
     private static GitHubGraphQl client(FakeGitHub github, int sideBySide) {
-        return new GitHubGraphQl(github.base(), HttpClient.newHttpClient(), Strictness.STRICT)
+        return new GitHubGraphQl(
+                        github.base(),
+                        new Http(HttpClient.newHttpClient(), HttpObserver.NONE),
+                        Strictness.STRICT)
                 .withRequestsSideBySide(sideBySide);
     }
 
@@ -110,7 +115,10 @@ class SideBySideTest {
         Board board = board();
         try (var github = start(board)) {
             var graphQl =
-                    new GitHubGraphQl(github.base(), HttpClient.newHttpClient(), Strictness.STRICT);
+                    new GitHubGraphQl(
+                            github.base(),
+                            new Http(HttpClient.newHttpClient(), HttpObserver.NONE),
+                            Strictness.STRICT);
 
             graphQl.changeIssues(TOKEN, board.projectId(), values(board, "Rank", 0, 24));
 

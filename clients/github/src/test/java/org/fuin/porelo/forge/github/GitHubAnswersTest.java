@@ -19,6 +19,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.fuin.porelo.forge.github.replay.ReplayHttpClient;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -35,7 +37,9 @@ class GitHubAnswersTest {
         var thrown =
                 org.assertj.core.api.Assertions.catchThrowableOfType(
                         GitHubException.class,
-                        () -> new GitHubClient(BASE, http).ownKeys(TOKEN, 1, 1));
+                        () ->
+                                new GitHubClient(BASE, new Http(http, HttpObserver.NONE))
+                                        .ownKeys(TOKEN, 1, 1));
         assertThat(thrown).as("a status of %s is a failure", status).isNotNull();
         return thrown;
     }
@@ -83,7 +87,10 @@ class GitHubAnswersTest {
                         "{\"message\":\"You have exceeded a secondary Rate Limit\"}");
         assertThatExceptionOfType(GitHubException.class)
                 .as("a message naming a rate limit")
-                .isThrownBy(() -> new GitHubClient(BASE, named).ownKeys(TOKEN, 1, 1))
+                .isThrownBy(
+                        () ->
+                                new GitHubClient(BASE, new Http(named, HttpObserver.NONE))
+                                        .ownKeys(TOKEN, 1, 1))
                 .satisfies(ex -> assertThat(ex.rateLimited()).as("makes it a limit").isTrue());
     }
 
@@ -120,7 +127,7 @@ class GitHubAnswersTest {
                 .as("GraphQL's limit")
                 .isThrownBy(
                         () ->
-                                new GitHubClient(BASE, limited)
+                                new GitHubClient(BASE, new Http(limited, HttpObserver.NONE))
                                         .graphQl(
                                                 TOKEN,
                                                 java.util.Map.of("query", "q"),
@@ -136,7 +143,7 @@ class GitHubAnswersTest {
                 .as("one mutation past the limit on new content a minute")
                 .isThrownBy(
                         () ->
-                                new GitHubClient(BASE, tooQuickly)
+                                new GitHubClient(BASE, new Http(tooQuickly, HttpObserver.NONE))
                                         .graphQl(
                                                 TOKEN,
                                                 java.util.Map.of("query", "q"),
@@ -153,7 +160,7 @@ class GitHubAnswersTest {
                 .as("another GraphQL failure")
                 .isThrownBy(
                         () ->
-                                new GitHubClient(BASE, other)
+                                new GitHubClient(BASE, new Http(other, HttpObserver.NONE))
                                         .graphQl(
                                                 TOKEN,
                                                 java.util.Map.of("query", "q"),
@@ -219,7 +226,9 @@ class GitHubAnswersTest {
         var thrown =
                 org.assertj.core.api.Assertions.catchThrowableOfType(
                         GitHubException.class,
-                        () -> new GitHubClient(BASE, http).ownKeys(TOKEN, 1, 1));
+                        () ->
+                                new GitHubClient(BASE, new Http(http, HttpObserver.NONE))
+                                        .ownKeys(TOKEN, 1, 1));
         assertThat(thrown).as("%s fails the call", failure.getClass()).isNotNull();
         assertThat(thrown.getMessage())
                 .as("the message holds nothing of the transport's")
@@ -262,7 +271,10 @@ class GitHubAnswersTest {
         var http = new ChunkedTransport(203, Map.of(), "not json");
         assertThatExceptionOfType(GitHubException.class)
                 .as("an undecodable answer came back")
-                .isThrownBy(() -> new GitHubClient(BASE, http).ownKeys(TOKEN, 1, 1))
+                .isThrownBy(
+                        () ->
+                                new GitHubClient(BASE, new Http(http, HttpObserver.NONE))
+                                        .ownKeys(TOKEN, 1, 1))
                 .satisfies(
                         ex -> {
                             assertThat(ex.delivery())
@@ -285,7 +297,7 @@ class GitHubAnswersTest {
                 .as("valid JSON that is not the record asked for")
                 .isThrownBy(
                         () ->
-                                new GitHubClient(BASE, http)
+                                new GitHubClient(BASE, new Http(http, HttpObserver.NONE))
                                         .graphQl(TOKEN, Map.of("query", "q"), Integer.class))
                 .satisfies(
                         ex -> {
@@ -306,7 +318,7 @@ class GitHubAnswersTest {
                 .as("broken JSON came back")
                 .isThrownBy(
                         () ->
-                                new GitHubClient(BASE, http)
+                                new GitHubClient(BASE, new Http(http, HttpObserver.NONE))
                                         .issuesIfChanged(
                                                 TOKEN, "o", "r", null, null, null, 1, 10, null))
                 .satisfies(
@@ -328,7 +340,7 @@ class GitHubAnswersTest {
                 .as("an object where the items' list belongs")
                 .isThrownBy(
                         () ->
-                                new GitHubClient(BASE, http)
+                                new GitHubClient(BASE, new Http(http, HttpObserver.NONE))
                                         .projectItemsIfChanged(TOKEN, "o", 1, null, 10, null))
                 .satisfies(
                         ex -> {
@@ -347,16 +359,25 @@ class GitHubAnswersTest {
         String one = "[{\"id\":1,\"key\":\"k\",\"created_at\":\"2026-01-01T00:00:00Z\"}]";
         String next = "<https://example.org/user/keys?page=2>; rel=\"next\", <x>; rel=\"last\"";
         var linked = new ChunkedTransport(200, Map.of("link", List.of(next)), one);
-        assertThat(new GitHubClient(BASE, linked).userKeys("octocat", 1, 1).more())
+        assertThat(
+                        new GitHubClient(BASE, new Http(linked, HttpObserver.NONE))
+                                .userKeys("octocat", 1, 1)
+                                .more())
                 .as("a next link continues")
                 .isTrue();
         String last = "<https://example.org/user/keys?page=1>; rel=\"first\"";
         var ended = new ChunkedTransport(200, Map.of("link", List.of(last)), one);
-        assertThat(new GitHubClient(BASE, ended).userKeys("octocat", 2, 1).more())
+        assertThat(
+                        new GitHubClient(BASE, new Http(ended, HttpObserver.NONE))
+                                .userKeys("octocat", 2, 1)
+                                .more())
                 .as("a link without next ends")
                 .isFalse();
         var full = new ChunkedTransport(200, Map.of(), one);
-        assertThat(new GitHubClient(BASE, full).userKeys("octocat", 1, 1).more())
+        assertThat(
+                        new GitHubClient(BASE, new Http(full, HttpObserver.NONE))
+                                .userKeys("octocat", 1, 1)
+                                .more())
                 .as("a full page without a next link is the last")
                 .isFalse();
     }
@@ -365,11 +386,17 @@ class GitHubAnswersTest {
     @Test
     void anEnvelopeCountsItsOwnEnd() {
         var more = new ChunkedTransport(200, Map.of(), "{\"total_count\":2,\"workflow_runs\":[]}");
-        assertThat(new GitHubClient(BASE, more).runs(TOKEN, "o", "r", "abc", 1, 1).more())
+        assertThat(
+                        new GitHubClient(BASE, new Http(more, HttpObserver.NONE))
+                                .runs(TOKEN, "o", "r", "abc", 1, 1)
+                                .more())
                 .as("two runs at one per page continue")
                 .isTrue();
         var whole = new ChunkedTransport(200, Map.of(), "{\"total_count\":1,\"workflow_runs\":[]}");
-        assertThat(new GitHubClient(BASE, whole).runs(TOKEN, "o", "r", "abc", 1, 1).more())
+        assertThat(
+                        new GitHubClient(BASE, new Http(whole, HttpObserver.NONE))
+                                .runs(TOKEN, "o", "r", "abc", 1, 1)
+                                .more())
                 .as("one run at one per page ends")
                 .isFalse();
     }
@@ -381,7 +408,10 @@ class GitHubAnswersTest {
         int large = 24 * 1024 * 1024;
         String body = "[" + " ".repeat(large) + "]";
         var http = new ChunkedTransport(200, Map.of(), body);
-        assertThat(new GitHubClient(BASE, http).ownKeys(TOKEN, 1, 1).items())
+        assertThat(
+                        new GitHubClient(BASE, new Http(http, HttpObserver.NONE))
+                                .ownKeys(TOKEN, 1, 1)
+                                .items())
                 .as("an answer over 16 MiB is read")
                 .isEmpty();
         assertThat(http.delivered).as("to its end").isEqualTo(body.length());
@@ -394,7 +424,9 @@ class GitHubAnswersTest {
         int bound = 32 * 1024 * 1024;
         String body = " ".repeat(33 * 1024 * 1024) + "[]";
         var http = new ChunkedTransport(200, Map.of(), body);
-        var bounded = new GitHubClient(BASE, http).withMostAnswerBytes(bound);
+        var bounded =
+                new GitHubClient(BASE, new Http(http, HttpObserver.NONE))
+                        .withMostAnswerBytes(bound);
         var client = withDeadline ? bounded.within(Instant.MAX) : bounded;
 
         assertThatExceptionOfType(GitHubException.class)
@@ -426,7 +458,7 @@ class GitHubAnswersTest {
         for (int i = 0; i < 4; i++) {
             http.answer(200, Map.of(), body);
         }
-        var original = new GitHubClient(BASE, http);
+        var original = new GitHubClient(BASE, new Http(http, HttpObserver.NONE));
         var bounded = original.withMostAnswerBytes(bytes - 1);
         var exact = bounded.withMostAnswerBytes(bytes);
         var restored = bounded.withMostAnswerBytes(GitHubClient.DEFAULT_MOST_ANSWER_BYTES);
@@ -451,7 +483,8 @@ class GitHubAnswersTest {
     void aDeleteAnswerUsesTheCallersBound() {
         String body = " []";
         var http = new ChunkedTransport(200, Map.of(), body);
-        var client = new GitHubClient(BASE, http).withMostAnswerBytes(2);
+        var client =
+                new GitHubClient(BASE, new Http(http, HttpObserver.NONE)).withMostAnswerBytes(2);
 
         assertThatExceptionOfType(GitHubException.class)
                 .as("a delete also stops reading past the bound")
@@ -463,7 +496,8 @@ class GitHubAnswersTest {
     @Test
     void aConditionalAnswerUsesTheCallersBound() {
         var http = new ChunkedTransport(200, Map.of(), " []");
-        var client = new GitHubClient(BASE, http).withMostAnswerBytes(2);
+        var client =
+                new GitHubClient(BASE, new Http(http, HttpObserver.NONE)).withMostAnswerBytes(2);
 
         assertThatExceptionOfType(GitHubException.class)
                 .as("a conditional read also stops reading past the bound")
@@ -477,7 +511,10 @@ class GitHubAnswersTest {
     // Prevents an invalid bound from disabling the guard or overflowing an array size.
     @Test
     void anAnswerBoundOutsideTheArrayRangeIsRefused() {
-        var client = new GitHubClient(BASE, new ChunkedTransport(200, Map.of(), "[]"));
+        var client =
+                new GitHubClient(
+                        BASE,
+                        new Http(new ChunkedTransport(200, Map.of(), "[]"), HttpObserver.NONE));
         for (int bound : List.of(0, -1, GitHubClient.DEFAULT_MOST_ANSWER_BYTES + 1)) {
             assertThatExceptionOfType(IllegalArgumentException.class)
                     .as("%s is outside the supported byte range", bound)
@@ -491,7 +528,10 @@ class GitHubAnswersTest {
         String end = "e".repeat(BoundedAnswer.LOG_TAIL_BYTES - 8) + "fin-mark";
         String body = "discarded" + end;
         var http = new ChunkedTransport(200, Map.of(), body);
-        var read = new GitHubClient(BASE, http).withMostAnswerBytes(32).jobLogs(TOKEN, "o", "r", 1);
+        var read =
+                new GitHubClient(BASE, new Http(http, HttpObserver.NONE))
+                        .withMostAnswerBytes(32)
+                        .jobLogs(TOKEN, "o", "r", 1);
 
         assertThat(http.delivered).as("the log is read to its end").isEqualTo(body.length());
         assertThat(read.text()).as("its last mebibyte is kept").isEqualTo(end);
@@ -505,7 +545,9 @@ class GitHubAnswersTest {
         int bound = 32 * 1024 * 1024;
         String body = " ".repeat(33 * 1024 * 1024) + "[]";
         var http = new ChunkedTransport(200, Map.of(), body);
-        var bounded = new GitHubGraphQl(BASE, http).withMostAnswerBytes(bound);
+        var bounded =
+                new GitHubGraphQl(BASE, new Http(http, HttpObserver.NONE))
+                        .withMostAnswerBytes(bound);
         var client = withDeadline ? bounded.within(Instant.MAX) : bounded;
 
         assertThatExceptionOfType(GitHubException.class)
@@ -527,7 +569,10 @@ class GitHubAnswersTest {
     // Prevents the GraphQL wrapper from accepting a bound the REST client refuses.
     @Test
     void aGraphQlAnswerBoundOutsideTheArrayRangeIsRefused() {
-        var client = new GitHubGraphQl(BASE, new ChunkedTransport(200, Map.of(), "[]"));
+        var client =
+                new GitHubGraphQl(
+                        BASE,
+                        new Http(new ChunkedTransport(200, Map.of(), "[]"), HttpObserver.NONE));
         for (int bound : List.of(0, -1, GitHubClient.DEFAULT_MOST_ANSWER_BYTES + 1)) {
             assertThatExceptionOfType(IllegalArgumentException.class)
                     .as("%s is outside the supported byte range", bound)
@@ -539,7 +584,8 @@ class GitHubAnswersTest {
     @Test
     void changingTheGraphQlAnswerBoundKeepsTheDeadline() {
         var http = new ChunkedTransport(200, Map.of(), "[]");
-        GitHubThreads client = new GitHubGraphQl(BASE, http).within(Instant.MIN);
+        GitHubThreads client =
+                new GitHubGraphQl(BASE, new Http(http, HttpObserver.NONE)).within(Instant.MIN);
 
         assertThatExceptionOfType(GitHubException.class)
                 .as("the passed deadline still prevents sending")
@@ -559,7 +605,8 @@ class GitHubAnswersTest {
     @Test
     void theProjectInterfaceKeepsTheDeadlineThroughTheAnswerBound() {
         var http = new ChunkedTransport(200, Map.of(), "[]");
-        GitHubProjects client = new GitHubGraphQl(BASE, http).within(Instant.MIN);
+        GitHubProjects client =
+                new GitHubGraphQl(BASE, new Http(http, HttpObserver.NONE)).within(Instant.MIN);
 
         assertThatExceptionOfType(GitHubException.class)
                 .as("the passed deadline still prevents sending")
@@ -579,7 +626,10 @@ class GitHubAnswersTest {
         var http = new ChunkedTransport(429, Map.of("retry-after", List.of("3")), over);
         assertThatExceptionOfType(GitHubException.class)
                 .as("one error answer past its bound")
-                .isThrownBy(() -> new GitHubClient(BASE, http).ownKeys(TOKEN, 1, 1))
+                .isThrownBy(
+                        () ->
+                                new GitHubClient(BASE, new Http(http, HttpObserver.NONE))
+                                        .ownKeys(TOKEN, 1, 1))
                 .withMessage("GitHub answer exceeds " + BoundedAnswer.ERROR_BYTES + " bytes")
                 .satisfies(
                         ex -> {
@@ -601,7 +651,10 @@ class GitHubAnswersTest {
                         exact + " ".repeat(BoundedAnswer.ERROR_BYTES - exact.length()));
         assertThatExceptionOfType(GitHubException.class)
                 .as("an error answer exactly at its bound is read")
-                .isThrownBy(() -> new GitHubClient(BASE, within).ownKeys(TOKEN, 1, 1))
+                .isThrownBy(
+                        () ->
+                                new GitHubClient(BASE, new Http(within, HttpObserver.NONE))
+                                        .ownKeys(TOKEN, 1, 1))
                 .withMessage("refused");
     }
 
@@ -614,7 +667,10 @@ class GitHubAnswersTest {
                         403, Map.of(), " ".repeat(BoundedAnswer.ERROR_BYTES + several));
         assertThatExceptionOfType(GitHubException.class)
                 .as("an error answer several buffers past its bound")
-                .isThrownBy(() -> new GitHubClient(BASE, error).ownKeys(TOKEN, 1, 1));
+                .isThrownBy(
+                        () ->
+                                new GitHubClient(BASE, new Http(error, HttpObserver.NONE))
+                                        .ownKeys(TOKEN, 1, 1));
         assertThat(error.delivered)
                 .as("an error answer stops at the crossing buffer")
                 .isLessThanOrEqualTo(BoundedAnswer.ERROR_BYTES + ChunkedTransport.SIZE);
@@ -622,7 +678,8 @@ class GitHubAnswersTest {
 
     private static JobLog log(String text) {
         var http = new ChunkedTransport(200, Map.of(), text);
-        return new GitHubClient(BASE, http).jobLogs(TOKEN, "o", "r", 1);
+        return new GitHubClient(BASE, new Http(http, HttpObserver.NONE))
+                .jobLogs(TOKEN, "o", "r", 1);
     }
 
     // Prevents a build's failure at the end of a long log from being lost, or a whole log from
@@ -649,7 +706,9 @@ class GitHubAnswersTest {
         String end = "e".repeat(BoundedAnswer.LOG_TAIL_BYTES - 8) + "fin-mark";
         String text = "x".repeat(96 * 1024 * 1024) + end;
         var http = new ChunkedTransport(200, Map.of(), text);
-        var read = new GitHubClient(BASE, http).jobLogs(TOKEN, "o", "r", 1);
+        var read =
+                new GitHubClient(BASE, new Http(http, HttpObserver.NONE))
+                        .jobLogs(TOKEN, "o", "r", 1);
         assertThat(http.delivered).as("the whole log was read").isEqualTo(text.length());
         assertThat(read.text()).as("its last mebibyte").isEqualTo(end);
         assertThat(read.cut()).as("and it says it was longer").isTrue();
@@ -663,7 +722,9 @@ class GitHubAnswersTest {
         var thrown =
                 org.assertj.core.api.Assertions.catchThrowableOfType(
                         GitHubException.class,
-                        () -> new GitHubClient(BASE, http).ownKeys(TOKEN, 1, 1));
+                        () ->
+                                new GitHubClient(BASE, new Http(http, HttpObserver.NONE))
+                                        .ownKeys(TOKEN, 1, 1));
         assertThat(thrown).as("a status of %s is a failure", status).isNotNull();
         return thrown;
     }
@@ -674,7 +735,7 @@ class GitHubAnswersTest {
                 org.assertj.core.api.Assertions.catchThrowableOfType(
                         GitHubException.class,
                         () ->
-                                new GitHubClient(BASE, http)
+                                new GitHubClient(BASE, new Http(http, HttpObserver.NONE))
                                         .graphQl(TOKEN, Map.of("query", "q"), Object.class));
         assertThat(thrown).as("GraphQL errors are a failure").isNotNull();
         return thrown;
@@ -768,7 +829,7 @@ class GitHubAnswersTest {
                 .as("an answer that cannot be decoded")
                 .isThrownBy(
                         () ->
-                                new GitHubClient(BASE, undecodable)
+                                new GitHubClient(BASE, new Http(undecodable, HttpObserver.NONE))
                                         .graphQl(TOKEN, Map.of("query", "q"), Integer.class))
                 .satisfies(
                         ex -> {
@@ -824,7 +885,7 @@ class GitHubAnswersTest {
                 catchThrowableOfType(
                         GitHubException.class,
                         () ->
-                                new GitHubClient(BASE, http)
+                                new GitHubClient(BASE, new Http(http, HttpObserver.NONE))
                                         .graphQl(TOKEN, Map.of("query", query), Object.class));
         assertThat(thrown).as("GraphQL errors are a failure").isNotNull();
         return thrown;
@@ -890,7 +951,10 @@ class GitHubAnswersTest {
                 catchThrowableOfType(
                         GitHubException.class,
                         () ->
-                                new GitHubGraphQl(GitHubRecordingTest.BASE, http, Strictness.STRICT)
+                                new GitHubGraphQl(
+                                                GitHubRecordingTest.BASE,
+                                                new Http(http, HttpObserver.NONE),
+                                                Strictness.STRICT)
                                         .resolveReviewThread(GitHubRecordingTest.TOKEN, thread));
 
         assertThat(refused).as("GitHub refused the resolve").isNotNull();
@@ -968,7 +1032,9 @@ class GitHubAnswersTest {
         assertThatExceptionOfType(GitHubException.class)
                 .as("a GraphQL answer the reader cannot read")
                 .isThrownBy(
-                        () -> new GitHubGraphQl(BASE, unreadable).mergeCommit(TOKEN, "o", "r", 7))
+                        () ->
+                                new GitHubGraphQl(BASE, new Http(unreadable, HttpObserver.NONE))
+                                        .mergeCommit(TOKEN, "o", "r", 7))
                 .satisfies(
                         ex -> {
                             assertThat(ex.requestId())
@@ -987,7 +1053,10 @@ class GitHubAnswersTest {
                         203, Map.of("x-github-request-id", List.of(REQUEST_ID)), "not json");
         assertThatExceptionOfType(GitHubException.class)
                 .as("a REST answer that cannot be decoded")
-                .isThrownBy(() -> new GitHubClient(BASE, undecodable).ownKeys(TOKEN, 1, 1))
+                .isThrownBy(
+                        () ->
+                                new GitHubClient(BASE, new Http(undecodable, HttpObserver.NONE))
+                                        .ownKeys(TOKEN, 1, 1))
                 .satisfies(
                         ex -> {
                             assertThat(ex.requestId())
@@ -1002,7 +1071,10 @@ class GitHubAnswersTest {
                         "{\"message\":\"" + " ".repeat(BoundedAnswer.ERROR_BYTES) + "\"}");
         assertThatExceptionOfType(GitHubException.class)
                 .as("an error answer past its bound")
-                .isThrownBy(() -> new GitHubClient(BASE, oversized).ownKeys(TOKEN, 1, 1))
+                .isThrownBy(
+                        () ->
+                                new GitHubClient(BASE, new Http(oversized, HttpObserver.NONE))
+                                        .ownKeys(TOKEN, 1, 1))
                 .satisfies(
                         ex -> {
                             assertThat(ex.requestId())

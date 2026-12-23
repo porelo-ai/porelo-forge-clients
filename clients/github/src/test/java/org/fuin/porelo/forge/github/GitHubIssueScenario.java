@@ -30,6 +30,8 @@ import org.fuin.porelo.forge.github.model.Label;
 import org.fuin.porelo.forge.github.model.PublicUser;
 import org.fuin.porelo.forge.github.model.PullRequest;
 import org.fuin.porelo.forge.github.model.PullsCreateRequest;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -120,10 +122,18 @@ final class GitHubIssueScenario implements AutoCloseable {
         transport = new RecordingHttpClient(http);
         client =
                 new GitHubClient(
-                        GitHubFixture.BASE, GitHubFixture.WEB, transport, Strictness.LENIENT);
-        graphql = new GitHubGraphQl(GitHubFixture.BASE, transport);
-        setup = new GitHubClient(GitHubFixture.BASE, GitHubFixture.WEB, http, Strictness.LENIENT);
-        setupGraphql = new GitHubGraphQl(GitHubFixture.BASE, http);
+                        GitHubFixture.BASE,
+                        GitHubFixture.WEB,
+                        new Http(transport, HttpObserver.NONE),
+                        Strictness.LENIENT);
+        graphql = new GitHubGraphQl(GitHubFixture.BASE, new Http(transport, HttpObserver.NONE));
+        setup =
+                new GitHubClient(
+                        GitHubFixture.BASE,
+                        GitHubFixture.WEB,
+                        new Http(http, HttpObserver.NONE),
+                        Strictness.LENIENT);
+        setupGraphql = new GitHubGraphQl(GitHubFixture.BASE, new Http(http, HttpObserver.NONE));
     }
 
     private GitHubIssueOperations.Context context() {

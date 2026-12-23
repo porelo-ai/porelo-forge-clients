@@ -8,7 +8,7 @@ import java.io.IOException;
 import java.net.ConnectException;
 import java.net.URI;
 import java.net.URLEncoder;
-import java.net.http.HttpClient;
+import java.net.http.HttpClient.Redirect;
 import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
@@ -24,15 +24,19 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 import org.fuin.porelo.forge.forgejo.model.*;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.Route;
+import org.fuin.porelo.forge.http.Sent;
 import org.jspecify.annotations.Nullable;
 
 /**
  * Synchronous Forgejo 17 API calls. The caller owns the transport and supplies a token per call.
  *
- * <p>An instance is immutable: one may serve several threads at once, as long as the {@code
- * HttpClient} it was given can, which the JDK's can.
+ * <p>An instance is immutable: one may serve several threads at once, as long as the client in the
+ * {@link Http} it was given can, which the JDK's can.
  */
 public final class ForgejoClient implements Forgejo {
+    static final String REPOSITORY = "porelo.repository";
     private static final int MAX_PLAIN_KEYS_BYTES = 256 * 1024;
     private static final Pattern NEXT_LINK =
             Pattern.compile("rel=\"?next\"?(\\s|;|,|$)", Pattern.CASE_INSENSITIVE);
@@ -49,7 +53,7 @@ public final class ForgejoClient implements Forgejo {
     public static final int DEFAULT_MOST_ANSWER_BYTES = BoundedBytes.MOST;
 
     private final URI base;
-    private final HttpClient http;
+    private final Http http;
     private final ObjectMapper json;
     private final Duration requestTimeout;
     private final Duration rateLimitDelay;
@@ -57,12 +61,12 @@ public final class ForgejoClient implements Forgejo {
     private final @Nullable Instant deadline;
 
     /** Creates a lenient reader with an API base such as {@code https://example.org/api/v1/}. */
-    public ForgejoClient(URI base, HttpClient http) {
+    public ForgejoClient(URI base, Http http) {
         this(base, http, Strictness.LENIENT);
     }
 
     /** Creates a reader; the supplied transport must never follow redirects automatically. */
-    public ForgejoClient(URI base, HttpClient http, Strictness strictness) {
+    public ForgejoClient(URI base, Http http, Strictness strictness) {
         this(base, http, strictness, DEFAULT_REQUEST_TIMEOUT, DEFAULT_RATE_LIMIT_DELAY);
     }
 
@@ -75,7 +79,7 @@ public final class ForgejoClient implements Forgejo {
      */
     public ForgejoClient(
             URI base,
-            HttpClient http,
+            Http http,
             Strictness strictness,
             Duration requestTimeout,
             Duration rateLimitDelay) {
@@ -87,7 +91,7 @@ public final class ForgejoClient implements Forgejo {
         }
         this.base = URI.create(base.toASCIIString().replaceAll("/+$", "") + "/");
         this.http = Objects.requireNonNull(http);
-        if (http.followRedirects() != HttpClient.Redirect.NEVER) {
+        if (http.followRedirects() != Redirect.NEVER) {
             throw new IllegalArgumentException("The HTTP client must use Redirect.NEVER");
         }
         json = ForgejoJson.mapper(strictness);
@@ -155,7 +159,7 @@ public final class ForgejoClient implements Forgejo {
      * credentials, a query or a fragment is refused; the transport must never follow redirects
      * automatically.
      */
-    public static ForgejoClient forWeb(URI web, HttpClient http) {
+    public static ForgejoClient forWeb(URI web, Http http) {
         String scheme = web.getScheme();
         if (!web.isAbsolute()
                 || !("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme))
@@ -175,7 +179,7 @@ public final class ForgejoClient implements Forgejo {
      * Creates a lenient client from an API address, {@code <root>api/v1/}; any other address, or
      * one with credentials, a query or a fragment, is refused.
      */
-    public static ForgejoClient forApi(URI api, HttpClient http) {
+    public static ForgejoClient forApi(URI api, Http http) {
         if (!api.toASCIIString().replaceAll("/+$", "").endsWith("/api/v1")) {
             throw new IllegalArgumentException("A Forgejo API address is <root>api/v1/");
         }
@@ -226,11 +230,12 @@ public final class ForgejoClient implements Forgejo {
             int limit) {
         return page(
                 token,
-                repo(owner, repo)
-                        + "/pulls?state="
-                        + segment(state)
-                        + (sort == null ? "" : "&sort=" + segment(sort))
-                        + paging(page, limit),
+                inRepository(ForgejoRoutes.PULLS, owner, repo)
+                        .query(
+                                "state="
+                                        + segment(state)
+                                        + (sort == null ? "" : "&sort=" + segment(sort))
+                                        + paging(page, limit)),
                 PullRequest.class,
                 page,
                 limit);
@@ -242,8 +247,7 @@ public final class ForgejoClient implements Forgejo {
         Objects.requireNonNull(body, "body");
         return call(
                 token,
-                "POST",
-                repo(owner, repo) + "/pulls",
+                inRepository(ForgejoRoutes.CREATE_PULL, owner, repo),
                 body,
                 json.constructType(PullRequest.class));
     }
@@ -252,8 +256,7 @@ public final class ForgejoClient implements Forgejo {
     public PullRequest pull(String token, String owner, String repo, long index) {
         return call(
                 token,
-                "GET",
-                pullPath(owner, repo, index),
+                inRepository(ForgejoRoutes.PULL, owner, repo, id(index)),
                 null,
                 json.constructType(PullRequest.class));
     }
@@ -267,9 +270,8 @@ public final class ForgejoClient implements Forgejo {
             String token, String owner, String repo, long index, int page, int limit) {
         return page(
                 token,
-                pullPath(owner, repo, index)
-                        + "/commits?verification=true&files=false"
-                        + paging(page, limit),
+                inRepository(ForgejoRoutes.PULL_COMMITS, owner, repo, id(index))
+                        .query("verification=true&files=false" + paging(page, limit)),
                 Commit.class,
                 page,
                 limit);
@@ -280,7 +282,8 @@ public final class ForgejoClient implements Forgejo {
             String token, String owner, String repo, long index, int page, int limit) {
         return page(
                 token,
-                pullPath(owner, repo, index) + "/reviews?" + pageQuery(page, limit),
+                inRepository(ForgejoRoutes.REVIEWS, owner, repo, id(index))
+                        .query(pageQuery(page, limit)),
                 PullReview.class,
                 page,
                 limit);
@@ -292,8 +295,7 @@ public final class ForgejoClient implements Forgejo {
         Objects.requireNonNull(body, "body");
         return call(
                 token,
-                "POST",
-                pullPath(owner, repo, index) + "/reviews",
+                inRepository(ForgejoRoutes.CREATE_REVIEW, owner, repo, id(index)),
                 body,
                 json.constructType(PullReview.class));
     }
@@ -303,8 +305,7 @@ public final class ForgejoClient implements Forgejo {
             String token, String owner, String repo, long index, long id) {
         return call(
                 token,
-                "GET",
-                reviewPath(owner, repo, index, id) + "/comments",
+                inRepository(ForgejoRoutes.REVIEW_COMMENTS, owner, repo, id(index), id(id)),
                 null,
                 listType(PullReviewComment.class));
     }
@@ -320,8 +321,7 @@ public final class ForgejoClient implements Forgejo {
         Objects.requireNonNull(body, "body");
         return call(
                 token,
-                "POST",
-                reviewPath(owner, repo, index, id) + "/dismissals",
+                inRepository(ForgejoRoutes.DISMISS_REVIEW, owner, repo, id(index), id(id)),
                 body,
                 json.constructType(PullReview.class));
     }
@@ -331,8 +331,7 @@ public final class ForgejoClient implements Forgejo {
             String token, String owner, String repo, long index, long id) {
         return call(
                 token,
-                "POST",
-                reviewPath(owner, repo, index, id) + "/undismissals",
+                inRepository(ForgejoRoutes.UNDISMISS_REVIEW, owner, repo, id(index), id(id)),
                 null,
                 json.constructType(PullReview.class));
     }
@@ -345,8 +344,8 @@ public final class ForgejoClient implements Forgejo {
             String token, String owner, String repo, String base, String head) {
         return call(
                 token,
-                "GET",
-                repo(owner, repo) + "/pulls/" + segment(base) + "/" + segment(head),
+                inRepository(
+                        ForgejoRoutes.PULL_OF_BRANCHES, owner, repo, segment(base), segment(head)),
                 null,
                 json.constructType(PullRequest.class));
     }
@@ -365,8 +364,8 @@ public final class ForgejoClient implements Forgejo {
         Objects.requireNonNull(body, "body");
         return call(
                 token,
-                "POST",
-                reviewPath(owner, repo, index, reviewId) + "/comments",
+                inRepository(
+                        ForgejoRoutes.CREATE_REVIEW_COMMENT, owner, repo, id(index), id(reviewId)),
                 body,
                 json.constructType(PullReviewComment.class));
     }
@@ -374,7 +373,15 @@ public final class ForgejoClient implements Forgejo {
     /** Deletes a review's comment. */
     public void deleteReviewComment(
             String token, String owner, String repo, long index, long reviewId, long id) {
-        delete(token, reviewPath(owner, repo, index, reviewId) + "/comments/" + positive(id));
+        delete(
+                token,
+                inRepository(
+                        ForgejoRoutes.DELETE_REVIEW_COMMENT,
+                        owner,
+                        repo,
+                        id(index),
+                        id(reviewId),
+                        id(id)));
     }
 
     /**
@@ -384,12 +391,10 @@ public final class ForgejoClient implements Forgejo {
     @Override
     public List<Comment> issueComments(
             String token, String owner, String repo, long index, @Nullable Instant since) {
+        Asked comments = inRepository(ForgejoRoutes.ISSUE_COMMENTS, owner, repo, id(index));
         return call(
                 token,
-                "GET",
-                issuePath(owner, repo, index)
-                        + "/comments"
-                        + (since == null ? "" : "?since=" + segment(since.toString())),
+                since == null ? comments : comments.query("since=" + segment(since.toString())),
                 null,
                 listType(Comment.class));
     }
@@ -401,8 +406,7 @@ public final class ForgejoClient implements Forgejo {
         Objects.requireNonNull(body, "body");
         return call(
                 token,
-                "POST",
-                issuePath(owner, repo, index) + "/comments",
+                inRepository(ForgejoRoutes.CREATE_ISSUE_COMMENT, owner, repo, id(index)),
                 body,
                 json.constructType(Comment.class));
     }
@@ -413,8 +417,7 @@ public final class ForgejoClient implements Forgejo {
         Objects.requireNonNull(body, "body");
         return call(
                 token,
-                "PATCH",
-                repo(owner, repo) + "/issues/comments/" + positive(id),
+                inRepository(ForgejoRoutes.EDIT_ISSUE_COMMENT, owner, repo, id(id)),
                 body,
                 json.constructType(Comment.class));
     }
@@ -424,12 +427,13 @@ public final class ForgejoClient implements Forgejo {
      * comment; {@link #deleteReviewComment} deletes that.
      */
     public void deleteIssueComment(String token, String owner, String repo, long id) {
-        delete(token, repo(owner, repo) + "/issues/comments/" + positive(id));
+        delete(token, inRepository(ForgejoRoutes.DELETE_ISSUE_COMMENT, owner, repo, id(id)));
     }
 
     /** Reads the server's version, such as {@code 17.0.1}. */
     public ServerVersion version(String token) {
-        return call(token, "GET", "version", null, json.constructType(ServerVersion.class));
+        return call(
+                token, asked(ForgejoRoutes.VERSION), null, json.constructType(ServerVersion.class));
     }
 
     /** Lists one page of commit statuses. */
@@ -437,7 +441,8 @@ public final class ForgejoClient implements Forgejo {
             String token, String owner, String repo, String sha, int page, int limit) {
         return page(
                 token,
-                repo(owner, repo) + "/statuses/" + segment(sha) + "?" + pageQuery(page, limit),
+                inRepository(ForgejoRoutes.STATUSES, owner, repo, segment(sha))
+                        .query(pageQuery(page, limit)),
                 CommitStatus.class,
                 page,
                 limit);
@@ -449,8 +454,7 @@ public final class ForgejoClient implements Forgejo {
         Objects.requireNonNull(body, "body");
         return call(
                 token,
-                "POST",
-                repo(owner, repo) + "/statuses/" + segment(sha),
+                inRepository(ForgejoRoutes.CREATE_STATUS, owner, repo, segment(sha)),
                 body,
                 json.constructType(CommitStatus.class));
     }
@@ -461,11 +465,8 @@ public final class ForgejoClient implements Forgejo {
         Answered<ListActionRunResponse> answer =
                 exchange(
                         token,
-                        "GET",
-                        repo(owner, repo)
-                                + "/actions/runs?head_sha="
-                                + segment(sha)
-                                + paging(page, limit),
+                        inRepository(ForgejoRoutes.RUNS, owner, repo)
+                                .query("head_sha=" + segment(sha) + paging(page, limit)),
                         null,
                         json.constructType(ListActionRunResponse.class));
         List<ActionRun> runs = answer.value().workflowRuns();
@@ -484,8 +485,7 @@ public final class ForgejoClient implements Forgejo {
     public List<ActionRunJob> jobs(String token, String owner, String repo, long runId) {
         return call(
                 token,
-                "GET",
-                repo(owner, repo) + "/actions/runs/" + positive(runId) + "/jobs",
+                inRepository(ForgejoRoutes.JOBS, owner, repo, id(runId)),
                 null,
                 listType(ActionRunJob.class));
     }
@@ -497,8 +497,7 @@ public final class ForgejoClient implements Forgejo {
     public Branch branch(String token, String owner, String repo, String branch) {
         return call(
                 token,
-                "GET",
-                repo(owner, repo) + "/branches/" + segments(branch),
+                inRepository(ForgejoRoutes.BRANCH, owner, repo, segments(branch)),
                 null,
                 json.constructType(Branch.class));
     }
@@ -507,7 +506,7 @@ public final class ForgejoClient implements Forgejo {
     public Page<Hook> hooks(String token, String owner, String repo, int page, int limit) {
         return page(
                 token,
-                repo(owner, repo) + "/hooks?" + pageQuery(page, limit),
+                inRepository(ForgejoRoutes.HOOKS, owner, repo).query(pageQuery(page, limit)),
                 Hook.class,
                 page,
                 limit);
@@ -517,17 +516,25 @@ public final class ForgejoClient implements Forgejo {
     public Hook createHook(String token, String owner, String repo, CreateHookOption body) {
         Objects.requireNonNull(body, "body");
         return call(
-                token, "POST", repo(owner, repo) + "/hooks", body, json.constructType(Hook.class));
+                token,
+                inRepository(ForgejoRoutes.CREATE_HOOK, owner, repo),
+                body,
+                json.constructType(Hook.class));
     }
 
     /** Reads the authenticated account. */
     public User user(String token) {
-        return call(token, "GET", "user", null, json.constructType(User.class));
+        return call(token, asked(ForgejoRoutes.USER), null, json.constructType(User.class));
     }
 
     /** Lists one page of the authenticated account’s organizations. */
     public Page<Organization> organizations(String token, int page, int limit) {
-        return page(token, "user/orgs?" + pageQuery(page, limit), Organization.class, page, limit);
+        return page(
+                token,
+                asked(ForgejoRoutes.ORGANIZATIONS).query(pageQuery(page, limit)),
+                Organization.class,
+                page,
+                limit);
     }
 
     /** Lists one page of an account's public SSH keys; Forgejo asks for a token for it too. */
@@ -535,7 +542,7 @@ public final class ForgejoClient implements Forgejo {
     public Page<PublicKey> userKeys(String token, String login, int page, int limit) {
         return page(
                 token,
-                "users/" + segment(login) + "/keys?" + pageQuery(page, limit),
+                asked(ForgejoRoutes.USER_KEYS, segment(login)).query(pageQuery(page, limit)),
                 PublicKey.class,
                 page,
                 limit);
@@ -552,20 +559,21 @@ public final class ForgejoClient implements Forgejo {
             throw new IllegalStateException(
                     "The API base must end in /api/v1/ to find the web root");
         }
-        URI uri = base.resolve("../../" + segment(login) + ".keys");
+        Asked asked = asked(ForgejoRoutes.PLAIN_KEYS, segment(login));
+        // The page lies at the web root, two levels above the API.
+        URI uri = base.resolve("../../" + asked.path());
         KeyPage page = new KeyPage();
         byte[] bytes;
-        try {
-            // The body is read inside send, so the request timeout covers it too.
-            bytes =
-                    http.send(
-                                    HttpRequest.newBuilder(uri)
-                                            .timeout(timeout())
-                                            .header("Accept", "text/plain")
-                                            .GET()
-                                            .build(),
-                                    page)
-                            .body();
+        // The body is read inside send, so the request timeout covers it too.
+        try (Sent<byte[]> sent =
+                http.send(
+                        asked.route(),
+                        HttpRequest.newBuilder(uri)
+                                .timeout(timeout())
+                                .header("Accept", "text/plain")
+                                .GET(),
+                        page)) {
+            bytes = sent.response().body();
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw interrupted();
@@ -628,14 +636,19 @@ public final class ForgejoClient implements Forgejo {
 
     /** Lists one page of the authenticated account's own SSH keys. */
     public Page<PublicKey> ownKeys(String token, int page, int limit) {
-        return page(token, "user/keys?" + pageQuery(page, limit), PublicKey.class, page, limit);
+        return page(
+                token,
+                asked(ForgejoRoutes.OWN_KEYS).query(pageQuery(page, limit)),
+                PublicKey.class,
+                page,
+                limit);
     }
 
     /** Lists one page of a repository's labels, each with its id, name, color and description. */
     public Page<Label> labels(String token, String owner, String repo, int page, int limit) {
         return page(
                 token,
-                repo(owner, repo) + "/labels?" + pageQuery(page, limit),
+                inRepository(ForgejoRoutes.LABELS, owner, repo).query(pageQuery(page, limit)),
                 Label.class,
                 page,
                 limit);
@@ -649,15 +662,14 @@ public final class ForgejoClient implements Forgejo {
         Objects.requireNonNull(label, "label");
         return call(
                 token,
-                "POST",
-                repo(owner, repo) + "/labels",
+                inRepository(ForgejoRoutes.CREATE_LABEL, owner, repo),
                 label,
                 json.constructType(Label.class));
     }
 
     /** Deletes a repository label by its id, which Forgejo names it by, not by its name. */
     public void deleteLabel(String token, String owner, String repo, long id) {
-        delete(token, repo(owner, repo) + "/labels/" + positive(id));
+        delete(token, inRepository(ForgejoRoutes.DELETE_LABEL, owner, repo, id(id)));
     }
 
     /**
@@ -671,8 +683,7 @@ public final class ForgejoClient implements Forgejo {
         Objects.requireNonNull(label, "label");
         return call(
                 token,
-                "PATCH",
-                repo(owner, repo) + "/labels/" + positive(id),
+                inRepository(ForgejoRoutes.EDIT_LABEL, owner, repo, id(id)),
                 label,
                 json.constructType(Label.class));
     }
@@ -680,12 +691,12 @@ public final class ForgejoClient implements Forgejo {
     /** Adds an SSH key to the authenticated account; a key Forgejo already has is refused. */
     public PublicKey addKey(String token, CreateKeyOption body) {
         Objects.requireNonNull(body, "body");
-        return call(token, "POST", "user/keys", body, json.constructType(PublicKey.class));
+        return call(token, asked(ForgejoRoutes.ADD_KEY), body, json.constructType(PublicKey.class));
     }
 
     /** Deletes one of the authenticated account's own SSH keys. */
     public void deleteKey(String token, long id) {
-        delete(token, "user/keys/" + positive(id));
+        delete(token, asked(ForgejoRoutes.DELETE_KEY, id(id)));
     }
 
     /**
@@ -695,8 +706,7 @@ public final class ForgejoClient implements Forgejo {
     public OrganizationPermissions organizationPermissions(String token, String login, String org) {
         return call(
                 token,
-                "GET",
-                "users/" + segment(login) + "/orgs/" + segment(org) + "/permissions",
+                asked(ForgejoRoutes.ORGANIZATION_PERMISSIONS, segment(login), segment(org)),
                 null,
                 json.constructType(OrganizationPermissions.class));
     }
@@ -707,8 +717,7 @@ public final class ForgejoClient implements Forgejo {
         Objects.requireNonNull(body, "body");
         return call(
                 token,
-                "POST",
-                "orgs/" + segment(org) + "/repos",
+                asked(ForgejoRoutes.CREATE_REPOSITORY, segment(org)),
                 body,
                 json.constructType(Repository.class));
     }
@@ -716,14 +725,21 @@ public final class ForgejoClient implements Forgejo {
     /** Reads an account's public profile; Forgejo asks for a token for it too. */
     @Override
     public User profile(String token, String login) {
-        return call(token, "GET", "users/" + segment(login), null, json.constructType(User.class));
+        return call(
+                token,
+                asked(ForgejoRoutes.PROFILE, segment(login)),
+                null,
+                json.constructType(User.class));
     }
 
     /** Reads an organization. */
     @Override
     public Organization organization(String token, String org) {
         return call(
-                token, "GET", "orgs/" + segment(org), null, json.constructType(Organization.class));
+                token,
+                asked(ForgejoRoutes.ORGANIZATION, segment(org)),
+                null,
+                json.constructType(Organization.class));
     }
 
     /**
@@ -733,7 +749,7 @@ public final class ForgejoClient implements Forgejo {
     public Page<Repository> orgRepositories(String token, String org, int page, int limit) {
         return page(
                 token,
-                "orgs/" + segment(org) + "/repos?" + pageQuery(page, limit),
+                asked(ForgejoRoutes.ORG_REPOSITORIES, segment(org)).query(pageQuery(page, limit)),
                 Repository.class,
                 page,
                 limit);
@@ -746,7 +762,12 @@ public final class ForgejoClient implements Forgejo {
      */
     @Override
     public Page<Repository> userRepositories(String token, int page, int limit) {
-        return page(token, "user/repos?" + pageQuery(page, limit), Repository.class, page, limit);
+        return page(
+                token,
+                asked(ForgejoRoutes.USER_REPOSITORIES).query(pageQuery(page, limit)),
+                Repository.class,
+                page,
+                limit);
     }
 
     /** Lists one page of a repository's deploy keys. */
@@ -755,7 +776,7 @@ public final class ForgejoClient implements Forgejo {
             String token, String owner, String repo, int page, int limit) {
         return page(
                 token,
-                repo(owner, repo) + "/keys?" + pageQuery(page, limit),
+                inRepository(ForgejoRoutes.DEPLOY_KEYS, owner, repo).query(pageQuery(page, limit)),
                 DeployKey.class,
                 page,
                 limit);
@@ -767,8 +788,7 @@ public final class ForgejoClient implements Forgejo {
         Objects.requireNonNull(body, "body");
         return call(
                 token,
-                "POST",
-                repo(owner, repo) + "/keys",
+                inRepository(ForgejoRoutes.ADD_DEPLOY_KEY, owner, repo),
                 body,
                 json.constructType(DeployKey.class));
     }
@@ -776,7 +796,7 @@ public final class ForgejoClient implements Forgejo {
     /** Deletes a repository's deploy key by its id. */
     @Override
     public void deleteDeployKey(String token, String owner, String repo, long id) {
-        delete(token, repo(owner, repo) + "/keys/" + positive(id));
+        delete(token, inRepository(ForgejoRoutes.DELETE_DEPLOY_KEY, owner, repo, id(id)));
     }
 
     /**
@@ -787,9 +807,8 @@ public final class ForgejoClient implements Forgejo {
     public Page<Commit> commits(String token, String owner, String repo, int page, int limit) {
         return page(
                 token,
-                repo(owner, repo)
-                        + "/commits?stat=false&verification=false&files=false"
-                        + paging(page, limit),
+                inRepository(ForgejoRoutes.COMMITS, owner, repo)
+                        .query("stat=false&verification=false&files=false" + paging(page, limit)),
                 Commit.class,
                 page,
                 limit);
@@ -800,7 +819,7 @@ public final class ForgejoClient implements Forgejo {
     public Page<Repository> forks(String token, String owner, String repo, int page, int limit) {
         return page(
                 token,
-                repo(owner, repo) + "/forks?" + pageQuery(page, limit),
+                inRepository(ForgejoRoutes.FORKS, owner, repo).query(pageQuery(page, limit)),
                 Repository.class,
                 page,
                 limit);
@@ -815,8 +834,7 @@ public final class ForgejoClient implements Forgejo {
         Objects.requireNonNull(body, "body");
         return call(
                 token,
-                "POST",
-                repo(owner, repo) + "/forks",
+                inRepository(ForgejoRoutes.FORK, owner, repo),
                 body,
                 json.constructType(Repository.class));
     }
@@ -826,8 +844,7 @@ public final class ForgejoClient implements Forgejo {
     public PullRequest closePull(String token, String owner, String repo, long index) {
         return call(
                 token,
-                "PATCH",
-                pullPath(owner, repo, index),
+                inRepository(ForgejoRoutes.EDIT_PULL, owner, repo, id(index)),
                 // The state alone, so no field left null can reach Forgejo as a change.
                 Map.of("state", "closed"),
                 json.constructType(PullRequest.class));
@@ -835,7 +852,11 @@ public final class ForgejoClient implements Forgejo {
 
     /** Reads a repository. */
     public Repository repository(String token, String owner, String repo) {
-        return call(token, "GET", repo(owner, repo), null, json.constructType(Repository.class));
+        return call(
+                token,
+                inRepository(ForgejoRoutes.REPOSITORY, owner, repo),
+                null,
+                json.constructType(Repository.class));
     }
 
     /** Reads a collaborator’s repository permission. */
@@ -843,8 +864,7 @@ public final class ForgejoClient implements Forgejo {
             String token, String owner, String repo, String collaborator) {
         return call(
                 token,
-                "GET",
-                repo(owner, repo) + "/collaborators/" + segment(collaborator) + "/permission",
+                inRepository(ForgejoRoutes.PERMISSION, owner, repo, segment(collaborator)),
                 null,
                 json.constructType(RepoCollaboratorPermission.class));
     }
@@ -855,11 +875,21 @@ public final class ForgejoClient implements Forgejo {
      * tail.
      */
     public JobLog jobLogs(String token, String owner, String repo, long jobId) {
-        URI uri = base.resolve(repo(owner, repo) + "/actions/jobs/" + positive(jobId) + "/logs");
+        Asked asked = inRepository(ForgejoRoutes.JOB_LOGS, owner, repo, id(jobId));
+        URI uri = base.resolve(asked.path());
+        boolean inApi = true;
         boolean authenticate = true;
         for (int redirects = 0; redirects <= 5; redirects++) {
             BoundedAnswer answer = BoundedAnswer.log(rateLimitDelay);
-            HttpResponse<String> response = send(token, "GET", uri, null, authenticate, answer);
+            HttpResponse<String> response =
+                    send(
+                            token,
+                            inApi ? asked.route() : ForgejoRoutes.LOG_STORE,
+                            inApi ? asked.repository() : null,
+                            uri,
+                            null,
+                            authenticate,
+                            answer);
             if (List.of(301, 302, 303, 307, 308).contains(response.statusCode())) {
                 if (redirects == 5) {
                     throw new ForgejoException(response.statusCode(), "Too many log redirects");
@@ -891,6 +921,7 @@ public final class ForgejoClient implements Forgejo {
                         throw new IllegalArgumentException();
                     }
                     authenticate = authenticate && sameOrigin(base, uri);
+                    inApi = inApi(uri);
                 } catch (IllegalArgumentException ex) {
                     throw new ForgejoException(response.statusCode(), "Invalid log redirect URI");
                 }
@@ -902,14 +933,13 @@ public final class ForgejoClient implements Forgejo {
         throw new ForgejoException(0, "Too many log redirects");
     }
 
-    private <T> T call(
-            String token, String method, String path, @Nullable Object body, JavaType type) {
-        Answered<T> answer = exchange(token, method, path, body, type);
+    private <T> T call(String token, Asked asked, @Nullable Object body, JavaType type) {
+        Answered<T> answer = exchange(token, asked, body, type);
         return answer.value();
     }
 
-    private <T> Page<T> page(String token, String path, Class<T> element, int page, int limit) {
-        return paged(exchange(token, "GET", path, null, listType(element)), page, limit);
+    private <T> Page<T> page(String token, Asked asked, Class<T> element, int page, int limit) {
+        return paged(exchange(token, asked, null, listType(element)), page, limit);
     }
 
     private static <T> Page<T> paged(Answered<List<T>> answer, int page, int limit) {
@@ -957,21 +987,23 @@ public final class ForgejoClient implements Forgejo {
 
     /** Calls the API; a failure says whether the call was a write. */
     private <T> Answered<T> exchange(
-            String token, String method, String path, @Nullable Object body, JavaType type) {
+            String token, Asked asked, @Nullable Object body, JavaType type) {
         try {
-            return exchangeOnce(token, method, path, body, type);
+            return exchangeOnce(token, asked, body, type);
         } catch (ForgejoException failure) {
+            String method = asked.route().method();
             throw failure.onWrite(!method.equals("GET") && !method.equals("HEAD"));
         }
     }
 
     private <T> Answered<T> exchangeOnce(
-            String token, String method, String path, @Nullable Object body, JavaType type) {
+            String token, Asked asked, @Nullable Object body, JavaType type) {
         HttpResponse<String> response =
                 send(
                         token,
-                        method,
-                        base.resolve(path),
+                        asked.route(),
+                        asked.repository(),
+                        base.resolve(asked.path()),
                         body,
                         true,
                         BoundedAnswer.json(rateLimitDelay, mostAnswerBytes));
@@ -997,7 +1029,8 @@ public final class ForgejoClient implements Forgejo {
 
     private HttpResponse<String> send(
             String token,
-            String method,
+            Route route,
+            @Nullable String repository,
             URI uri,
             @Nullable Object body,
             boolean authenticate,
@@ -1017,11 +1050,15 @@ public final class ForgejoClient implements Forgejo {
             if (body != null) {
                 request.header("Content-Type", "application/json");
                 request.method(
-                        method, HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body)));
+                        route.method(),
+                        HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body)));
             } else {
-                request.method(method, HttpRequest.BodyPublishers.noBody());
+                request.method(route.method(), HttpRequest.BodyPublishers.noBody());
             }
-            response = http.send(request.build(), answer);
+            try (Sent<String> sent = http.send(route, request, answer)) {
+                tellRepository(sent, route, repository);
+                response = sent.response();
+            }
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw interrupted();
@@ -1131,13 +1168,14 @@ public final class ForgejoClient implements Forgejo {
         }
     }
 
-    private void delete(String token, String path) {
+    private void delete(String token, Asked asked) {
         try {
             HttpResponse<String> response =
                     send(
                             token,
-                            "DELETE",
-                            base.resolve(path),
+                            asked.route(),
+                            asked.repository(),
+                            base.resolve(asked.path()),
                             null,
                             true,
                             BoundedAnswer.json(rateLimitDelay, mostAnswerBytes));
@@ -1151,20 +1189,39 @@ public final class ForgejoClient implements Forgejo {
         return json.getTypeFactory().constructCollectionType(List.class, element);
     }
 
-    private static String repo(String owner, String repo) {
-        return "repos/" + segment(owner) + "/" + segment(repo);
+    /** Asks for something outside any repository; the arguments are already encoded. */
+    private static Asked asked(Route route, String... encoded) {
+        // Without its leading slash the path resolves below the base's own path.
+        return new Asked(route, route.path(encoded).substring(1), null);
     }
 
-    private static String pullPath(String owner, String repo, long index) {
-        return repo(owner, repo) + "/pulls/" + positive(index);
+    /** Asks for something in a repository; the arguments after it are already encoded. */
+    private static Asked inRepository(Route route, String owner, String repo, String... encoded) {
+        String[] all = new String[encoded.length + 2];
+        all[0] = segment(owner);
+        all[1] = segment(repo);
+        System.arraycopy(encoded, 0, all, 2, encoded.length);
+        return new Asked(route, route.path(all).substring(1), owner + "/" + repo);
     }
 
-    private static String issuePath(String owner, String repo, long index) {
-        return repo(owner, repo) + "/issues/" + positive(index);
+    /**
+     * Names the repository only once Forgejo answered for it: a name it does not know may be
+     * anything a caller made up. Forgejo sends a log's reader on only for a repository it knows.
+     */
+    private static void tellRepository(Sent<?> sent, Route route, @Nullable String repository) {
+        if (repository == null) return;
+        int status = sent.response().statusCode();
+        boolean known =
+                (status >= 200 && status < 300)
+                        || status == 304
+                        || (status == 302 && route.equals(ForgejoRoutes.JOB_LOGS));
+        sent.detail(REPOSITORY, known ? repository : "unknown");
     }
 
-    private static String reviewPath(String owner, String repo, long index, long id) {
-        return pullPath(owner, repo, index) + "/reviews/" + positive(id);
+    /** Returns whether an address a redirect names lies in this API. */
+    private boolean inApi(URI uri) {
+        return sameOrigin(base, uri)
+                && uri.normalize().getRawPath().startsWith(base.normalize().getRawPath());
     }
 
     private static String paging(int page, int limit) {
@@ -1173,6 +1230,10 @@ public final class ForgejoClient implements Forgejo {
 
     private static String pageQuery(int page, int limit) {
         return "page=" + positive(page) + "&limit=" + positive(limit);
+    }
+
+    private static String id(long value) {
+        return Long.toString(positive(value));
     }
 
     private static long positive(long value) {

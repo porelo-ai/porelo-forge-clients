@@ -18,7 +18,8 @@ without writing the web requests itself.
 Listing the open pull requests of a repository on GitHub:
 
 ```java
-HttpClient http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
+HttpClient jdk = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
+Http http = new Http(jdk, HttpObserver.NONE);
 GitHubClient github = new GitHubClient(URI.create("https://api.github.com/"), http);
 Page<PullRequestSimple> open = github.pulls(token, "owner", "repo", "open", 1, 50);
 ```
@@ -47,13 +48,13 @@ A library is a Maven dependency. No release is published yet: each change on the
 </dependencies>
 ```
 
-For Forgejo, the artifact is `porelo-forge-client-forgejo`. It needs Java 25 and brings only Jackson and JSpecify
-with it. To see that it works, read an account's public SSH keys on GitHub, a call that needs no token:
+For Forgejo, the artifact is `porelo-forge-client-forgejo`. It needs Java 25 and brings only Jackson, JSpecify
+and `porelo-forge-http` with it. To see that it works, read an account's public SSH keys on GitHub, a call that needs no token:
 
 ```java
 GitHubClient github = new GitHubClient(URI.create("https://api.github.com/"),
-        HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build());
-github.keys("octocat", 1, 10).items().forEach(key -> System.out.println(key.key()));
+        new Http(HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build(), HttpObserver.NONE));
+github.userKeys("octocat", 1, 10).items().forEach(key -> System.out.println(key.key()));
 ```
 
 It prints one key per line. A call that fails, at the forge or on the way there, throws a `GitHubException` (a
@@ -63,6 +64,9 @@ It prints one key per line. A call that fails, at the forge or on the way there,
 
 - **Each library speaks its forge's own terms and knows nothing of Porelo**: an adapter of Porelo translates what it
   returns. It uses the JDK's own `HttpClient`, which the caller makes and owns, and Jackson to read JSON.
+- **Each request can be observed**: an `HttpObserver` is told its route, status, bytes and rate limit, never a token,
+  a full address or a body, as [http](../clients/http/README.md) says, and a repository's or board's name only once
+  the forge confirmed it.
 - **The data types are generated, the calls are written by hand**: each library keeps a filtered copy of its forge's
   published interface description (OpenAPI), and the build makes one Java record per type from it, as
   [How a client's records are made](records.md) shows.

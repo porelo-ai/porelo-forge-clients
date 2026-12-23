@@ -7,6 +7,8 @@ import java.net.URI;
 import java.util.List;
 import java.util.Map;
 import org.fuin.porelo.forge.github.replay.ReplayHttpClient;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -29,7 +31,7 @@ class GitHubDocumentedAnswersTest {
         var http = new ReplayHttpClient().answer(200, JSON_TYPE, answer.toString());
 
         var page =
-                new GitHubClient(BASE, http, Strictness.LENIENT)
+                new GitHubClient(BASE, new Http(http, HttpObserver.NONE), Strictness.LENIENT)
                         .installationRepositories("installation-token", 1, 1);
 
         assertThat(page.more()).as("two more repositories follow").isTrue();

@@ -18,7 +18,8 @@ without writing the web requests itself.
 Listing a repository's open pull requests on GitHub:
 
 ```java
-HttpClient http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
+HttpClient jdk = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
+Http http = new Http(jdk, HttpObserver.NONE);
 GitHubClient github = new GitHubClient(URI.create("https://api.github.com/"), http);
 Page<PullRequestSimple> open = github.pulls(token, "owner", "repo", "open", 1, 50);
 ```
@@ -39,8 +40,9 @@ the full snippet and a first call to see that it works.
 - [openapi-records](openapi-records/README.md) - the check that the records every client generates compile under
   NullAway and read JSON as the clients need, built here and never published.
 
-A client knows nothing of Porelo and needs at run time only the JDK's `java.net.http.HttpClient` and Jackson; a
-dependency on any Porelo artifact fails the build. Its records are generated from its forge's OpenAPI description, as
+A client knows nothing of Porelo and needs at run time only the JDK's `java.net.http.HttpClient`, Jackson and this
+repository's [http](clients/http/README.md), which can tell an observer of each request; a dependency on any other
+Porelo artifact fails the build. Its records are generated from its forge's OpenAPI description, as
 [doc/records.md](doc/records.md) describes, and its tests run against the forge's recorded answers, with no network.
 The decisions are in [doc/decisions.md](doc/decisions.md). It builds with `./mvnw -B -s settings.xml verify` on JDK 25;
 how to contribute is in [CONTRIBUTING.md](CONTRIBUTING.md), how to report a vulnerability in [SECURITY.md](SECURITY.md).

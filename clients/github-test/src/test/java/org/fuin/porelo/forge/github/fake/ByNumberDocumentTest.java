@@ -12,6 +12,8 @@ import java.util.List;
 import org.fuin.porelo.forge.github.GitHubGraphQl;
 import org.fuin.porelo.forge.github.GitHubGraphQl.IssueNumber;
 import org.fuin.porelo.forge.github.Strictness;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
@@ -76,7 +78,10 @@ class ByNumberDocumentTest {
         routes.addAll(FakeGitHub.routes());
         try (var github = FakeGitHub.start(board, CostModel.measured(), routes)) {
             var graphQl =
-                    new GitHubGraphQl(github.base(), HttpClient.newHttpClient(), Strictness.STRICT);
+                    new GitHubGraphQl(
+                            github.base(),
+                            new Http(HttpClient.newHttpClient(), HttpObserver.NONE),
+                            Strictness.STRICT);
             List<IssueNumber> asked = asked(board);
 
             var read = graphQl.issueBoardByNumber(TOKEN, asked, board.projectId());
@@ -98,7 +103,10 @@ class ByNumberDocumentTest {
         routes.addAll(FakeGitHub.routes());
         try (var github = FakeGitHub.start(board, CostModel.measured(), routes)) {
             var graphQl =
-                    new GitHubGraphQl(github.base(), HttpClient.newHttpClient(), Strictness.STRICT);
+                    new GitHubGraphQl(
+                            github.base(),
+                            new Http(HttpClient.newHttpClient(), HttpObserver.NONE),
+                            Strictness.STRICT);
             graphQl.issueBoardByNumber(TOKEN, asked(board), board.projectId());
             Request sent = keeper.seen.getLast();
             String document = sent.document();

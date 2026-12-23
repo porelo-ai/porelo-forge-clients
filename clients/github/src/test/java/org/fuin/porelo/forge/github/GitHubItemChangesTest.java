@@ -18,6 +18,8 @@ import org.fuin.porelo.forge.github.GitHubGraphQl.ItemChange.RemoveSub;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ItemChange.Text;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ItemChange.Value;
 import org.fuin.porelo.forge.github.replay.ReplayHttpClient;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -33,7 +35,7 @@ class GitHubItemChangesTest {
     private static final String UNKNOWN = "I_kwDOAAAAAM4AAAAA";
 
     private static GitHubGraphQl graphQl(ReplayHttpClient http) {
-        return new GitHubGraphQl(BASE, http, Strictness.STRICT);
+        return new GitHubGraphQl(BASE, new Http(http, HttpObserver.NONE), Strictness.STRICT);
     }
 
     // Prevents a change from being sent as another kind, with swapped issues, or out of order.

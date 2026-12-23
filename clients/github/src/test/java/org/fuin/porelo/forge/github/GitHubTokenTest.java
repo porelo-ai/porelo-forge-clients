@@ -7,6 +7,8 @@ import java.net.URI;
 import java.util.List;
 import java.util.Map;
 import org.fuin.porelo.forge.github.replay.ReplayHttpClient;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 import org.junit.jupiter.api.Test;
 
 /** What a caller learns of a token: its scopes, and why GitHub refused it. */
@@ -29,7 +31,9 @@ class GitHubTokenTest {
                                         List.of("repo, read:org, admin:public_key")),
                                 USER);
 
-        var scopes = new GitHubClient(BASE, http, Strictness.LENIENT).scopes("token");
+        var scopes =
+                new GitHubClient(BASE, new Http(http, HttpObserver.NONE), Strictness.LENIENT)
+                        .scopes("token");
 
         assertThat(scopes).contains(List.of("repo", "read:org", "admin:public_key"));
         assertThat(http.requests().getFirst().uri().getPath()).isEqualTo("/user");
@@ -42,7 +46,11 @@ class GitHubTokenTest {
                 new ReplayHttpClient()
                         .answer(200, Map.of("content-type", List.of("application/json")), USER);
 
-        assertThat(new GitHubClient(BASE, http, Strictness.LENIENT).scopes("token")).isEmpty();
+        assertThat(
+                        new GitHubClient(
+                                        BASE, new Http(http, HttpObserver.NONE), Strictness.LENIENT)
+                                .scopes("token"))
+                .isEmpty();
     }
 
     // Prevents a classic token that holds no scope from reading as untold.
@@ -59,7 +67,10 @@ class GitHubTokenTest {
                                         List.of("")),
                                 USER);
 
-        assertThat(new GitHubClient(BASE, http, Strictness.LENIENT).scopes("token"))
+        assertThat(
+                        new GitHubClient(
+                                        BASE, new Http(http, HttpObserver.NONE), Strictness.LENIENT)
+                                .scopes("token"))
                 .contains(List.of());
     }
 
@@ -88,7 +99,10 @@ class GitHubTokenTest {
         var http = new ReplayHttpClient().answer(403, headers, "{\"message\":\"" + message + "\"}");
         return org.assertj.core.api.Assertions.catchThrowableOfType(
                 GitHubException.class,
-                () -> new GitHubClient(BASE, http, Strictness.LENIENT).scopes(SSO_TOKEN));
+                () ->
+                        new GitHubClient(
+                                        BASE, new Http(http, HttpObserver.NONE), Strictness.LENIENT)
+                                .scopes(SSO_TOKEN));
     }
 
     // Prevents a token the organization's single sign-on refuses from reading as a missing
@@ -170,7 +184,10 @@ class GitHubTokenTest {
                                         List.of("repo")),
                                 "{\"login\":\"someone\"}");
 
-        assertThat(new GitHubClient(BASE, http, Strictness.LENIENT).scopes(SSO_TOKEN))
+        assertThat(
+                        new GitHubClient(
+                                        BASE, new Http(http, HttpObserver.NONE), Strictness.LENIENT)
+                                .scopes(SSO_TOKEN))
                 .as("the answer is read as any other")
                 .contains(List.of("repo"));
     }
@@ -202,7 +219,12 @@ class GitHubTokenTest {
         var refused =
                 org.assertj.core.api.Assertions.catchThrowableOfType(
                         GitHubException.class,
-                        () -> new GitHubClient(BASE, http, Strictness.LENIENT).scopes(SSO_TOKEN));
+                        () ->
+                                new GitHubClient(
+                                                BASE,
+                                                new Http(http, HttpObserver.NONE),
+                                                Strictness.LENIENT)
+                                        .scopes(SSO_TOKEN));
 
         assertThat(refused.singleSignOnUrl()).isNull();
     }

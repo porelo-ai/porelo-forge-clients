@@ -12,6 +12,8 @@ import java.util.stream.IntStream;
 import org.fuin.porelo.forge.github.GitHubGraphQl.FieldValue;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ItemChange;
 import org.fuin.porelo.forge.github.replay.ReplayHttpClient;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -22,7 +24,7 @@ class GitHubChangeIssuesTest {
     private static final String TOKEN = "synthetic-access-token";
 
     private static GitHubGraphQl graphQl(ReplayHttpClient http) {
-        return new GitHubGraphQl(BASE, http, Strictness.STRICT);
+        return new GitHubGraphQl(BASE, new Http(http, HttpObserver.NONE), Strictness.STRICT);
     }
 
     private static List<ItemChange> values(int count) {

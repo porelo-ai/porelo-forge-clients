@@ -10,6 +10,8 @@ import java.util.Map;
 import org.fuin.porelo.forge.github.model.PullsCreateReplyForReviewCommentRequest;
 import org.fuin.porelo.forge.github.model.SimpleUser;
 import org.fuin.porelo.forge.github.replay.ReplayHttpClient;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -45,7 +47,7 @@ class GitHubClientTest {
                 new ReplayHttpClient()
                         .answer(200, Map.of(), pull.toString())
                         .answer(200, Map.of(), pulls.toString());
-        var client = new GitHubClient(BASE, http, strictness);
+        var client = new GitHubClient(BASE, new Http(http, HttpObserver.NONE), strictness);
 
         var single = client.pull(TOKEN, "owner", "repo", 1).labels().getFirst();
         var listed =
@@ -67,7 +69,7 @@ class GitHubClientTest {
         label.put("archived_at", "2020-01-20T17:40:00Z");
         var archivedHttp = new ReplayHttpClient().answer(200, Map.of(), pull.toString());
         var archived =
-                new GitHubClient(BASE, archivedHttp, strictness)
+                new GitHubClient(BASE, new Http(archivedHttp, HttpObserver.NONE), strictness)
                         .pull(TOKEN, "owner", "repo", 1)
                         .labels()
                         .getFirst();
@@ -99,7 +101,8 @@ class GitHubClientTest {
         assertThatExceptionOfType(GitHubException.class)
                 .isThrownBy(
                         () ->
-                                new GitHubClient(BASE, http, strictness)
+                                new GitHubClient(
+                                                BASE, new Http(http, HttpObserver.NONE), strictness)
                                         .createCheckRun(TOKEN, "owner", "repo", request));
     }
 
@@ -117,7 +120,13 @@ class GitHubClientTest {
         var http = new ReplayHttpClient().answer(200, Map.of(), user.toString());
 
         assertThatExceptionOfType(GitHubException.class)
-                .isThrownBy(() -> new GitHubClient(BASE, http, Strictness.STRICT).user(TOKEN));
+                .isThrownBy(
+                        () ->
+                                new GitHubClient(
+                                                BASE,
+                                                new Http(http, HttpObserver.NONE),
+                                                Strictness.STRICT)
+                                        .user(TOKEN));
     }
 
     // Prevents an account without a view from failing to read, or being read as the wrong one.
@@ -136,7 +145,7 @@ class GitHubClientTest {
                                 200,
                                 Map.of(),
                                 user.put("user_view_type", (String) null).toString());
-        var client = new GitHubClient(BASE, http, Strictness.STRICT);
+        var client = new GitHubClient(BASE, new Http(http, HttpObserver.NONE), Strictness.STRICT);
 
         assertThat(client.user(TOKEN))
                 .as("an absent view reads the public account")
@@ -161,7 +170,8 @@ class GitHubClientTest {
                     new ReplayHttpClient()
                             .answer(200, Map.of(), absentView)
                             .answer(200, Map.of(), nullView);
-            var ownClient = new GitHubClient(BASE, ownHttp, strictness);
+            var ownClient =
+                    new GitHubClient(BASE, new Http(ownHttp, HttpObserver.NONE), strictness);
             assertThat(ownClient.user(TOKEN))
                     .as(
                             "an absent view with private fields reads the private account, "
@@ -193,7 +203,7 @@ class GitHubClientTest {
                         org.fuin.porelo.forge.github.model.ChecksUpdateRequest.class);
 
         var read =
-                new GitHubClient(BASE, http, Strictness.STRICT)
+                new GitHubClient(BASE, new Http(http, HttpObserver.NONE), Strictness.STRICT)
                         .updateCheckRun(TOKEN, "owner", "repo", 1, request)
                         .conclusion();
 
@@ -225,7 +235,7 @@ class GitHubClientTest {
                 new ReplayHttpClient()
                         .answer(200, Map.of(), reply.toString())
                         .answer(200, Map.of(), runs.toString());
-        var client = new GitHubClient(BASE, http, strictness);
+        var client = new GitHubClient(BASE, new Http(http, HttpObserver.NONE), strictness);
 
         var read =
                 client.replyReviewComment(
@@ -269,12 +279,15 @@ class GitHubClientTest {
                 .as("strict reading identifies the changed API field")
                 .isThrownBy(
                         () ->
-                                new GitHubClient(BASE, strict, Strictness.STRICT)
+                                new GitHubClient(
+                                                BASE,
+                                                new Http(strict, HttpObserver.NONE),
+                                                Strictness.STRICT)
                                         .runs(TOKEN, "owner", "repo", "abc", 1, 50))
                 .withMessageContaining("renamed_run_attempt");
         var lenient = new ReplayHttpClient().answer(200, Map.of(), body);
         assertThat(
-                        new GitHubClient(BASE, lenient)
+                        new GitHubClient(BASE, new Http(lenient, HttpObserver.NONE))
                                 .runs(TOKEN, "owner", "repo", "abc", 1, 50)
                                 .items())
                 .as("compatible additions still expose the recorded runs")
@@ -296,7 +309,9 @@ class GitHubClientTest {
                         .answer(302, Map.of("location", List.of("http://example.org/return")), "")
                         .answer(200, Map.of(), "fixture-complete");
         // An HTTP base permits testing scheme changes without an HTTPS downgrade.
-        var client = new GitHubClient(URI.create("http://example.org/"), http);
+        var client =
+                new GitHubClient(
+                        URI.create("http://example.org/"), new Http(http, HttpObserver.NONE));
         // The HTTPS hop forbids the subsequent downgrade, even back to the API origin.
         assertThatExceptionOfType(GitHubException.class)
                 .as("a secure log hop cannot downgrade")
@@ -321,7 +336,10 @@ class GitHubClientTest {
                                 "");
         assertThatExceptionOfType(GitHubException.class)
                 .as("HTTPS must not downgrade")
-                .isThrownBy(() -> new GitHubClient(BASE, http).jobLogs(TOKEN, "owner", "repo", 1));
+                .isThrownBy(
+                        () ->
+                                new GitHubClient(BASE, new Http(http, HttpObserver.NONE))
+                                        .jobLogs(TOKEN, "owner", "repo", 1));
         assertThat(http.requests()).as("the insecure host is never contacted").hasSize(1);
     }
 
@@ -336,7 +354,10 @@ class GitHubClientTest {
                                 "")
                         .answer(302, Map.of("location", List.of("https://example.org/return")), "")
                         .answer(200, Map.of(), "fixture-complete");
-        assertThat(new GitHubClient(BASE, http).jobLogs(TOKEN, "owner", "repo", 1).text())
+        assertThat(
+                        new GitHubClient(BASE, new Http(http, HttpObserver.NONE))
+                                .jobLogs(TOKEN, "owner", "repo", 1)
+                                .text())
                 .as("redirect chain returns its log")
                 .isEqualTo("fixture-complete");
         for (var request : http.requests().subList(1, 3))
@@ -352,7 +373,8 @@ class GitHubClientTest {
                 new ReplayHttpClient()
                         .answer(307, Map.of("location", List.of("/download/log")), "")
                         .answer(200, Map.of(), "fixture-complete");
-        new GitHubClient(BASE, http).jobLogs(TOKEN, "owner", "repo", 1);
+        new GitHubClient(BASE, new Http(http, HttpObserver.NONE))
+                .jobLogs(TOKEN, "owner", "repo", 1);
         assertThat(http.requests().getLast().headers().firstValue("Authorization"))
                 .as("same-origin log storage requires its token")
                 .contains("Bearer " + TOKEN);
@@ -366,11 +388,11 @@ class GitHubClientTest {
         http.redirects(HttpClient.Redirect.valueOf(policy));
         assertThatExceptionOfType(IllegalArgumentException.class)
                 .as("REST refuses automatic redirects")
-                .isThrownBy(() -> new GitHubClient(BASE, http))
+                .isThrownBy(() -> new GitHubClient(BASE, new Http(http, HttpObserver.NONE)))
                 .withMessageContaining("Redirect.NEVER");
         assertThatExceptionOfType(IllegalArgumentException.class)
                 .as("GraphQL refuses automatic redirects")
-                .isThrownBy(() -> new GitHubGraphQl(BASE, http))
+                .isThrownBy(() -> new GitHubGraphQl(BASE, new Http(http, HttpObserver.NONE)))
                 .withMessageContaining("Redirect.NEVER");
     }
 
@@ -393,7 +415,10 @@ class GitHubClientTest {
                                 "");
         assertThatExceptionOfType(GitHubException.class)
                 .as("a redirect URL cannot exfiltrate the token")
-                .isThrownBy(() -> new GitHubClient(BASE, http).jobLogs(TOKEN, "owner", "repo", 1))
+                .isThrownBy(
+                        () ->
+                                new GitHubClient(BASE, new Http(http, HttpObserver.NONE))
+                                        .jobLogs(TOKEN, "owner", "repo", 1))
                 .withMessageNotContaining(TOKEN)
                 .withNoCause();
         assertThat(http.requests())
@@ -408,7 +433,10 @@ class GitHubClientTest {
         var http = new ReplayHttpClient();
         assertThatExceptionOfType(IllegalArgumentException.class)
                 .as("a dot is not a ref name")
-                .isThrownBy(() -> new GitHubClient(BASE, http).ref(TOKEN, "owner", "repo", value));
+                .isThrownBy(
+                        () ->
+                                new GitHubClient(BASE, new Http(http, HttpObserver.NONE))
+                                        .ref(TOKEN, "owner", "repo", value));
         assertThat(http.requests()).as("invalid input causes no I/O").isEmpty();
     }
 
@@ -416,7 +444,7 @@ class GitHubClientTest {
     @Test
     void refSegmentsKeepTheirSlashesAndEachIsEncoded() throws Exception {
         var http = new ReplayHttpClient().recording("ref").recording("checkRuns");
-        var client = new GitHubClient(BASE, http);
+        var client = new GitHubClient(BASE, new Http(http, HttpObserver.NONE));
         client.ref(TOKEN, "owner", "repo", "heads/feature/a b");
         client.checkRuns(TOKEN, "owner", "repo", "feature/v1.0", 1, 50);
         assertThat(http.requests().getFirst().uri().getRawPath())
@@ -440,7 +468,7 @@ class GitHubClientTest {
             })
     void refsWithEmptyOrDotSegmentsAreRefusedBeforeIo(String ref) {
         var http = new ReplayHttpClient();
-        var client = new GitHubClient(BASE, http);
+        var client = new GitHubClient(BASE, new Http(http, HttpObserver.NONE));
         assertThatExceptionOfType(IllegalArgumentException.class)
                 .as("%s is not a ref", ref)
                 .isThrownBy(() -> client.ref(TOKEN, "owner", "repo", ref));
@@ -454,7 +482,8 @@ class GitHubClientTest {
     @Test
     void aQuestionMarkInsideASegmentIsEncoded() throws Exception {
         var http = new ReplayHttpClient().recording("ref");
-        new GitHubClient(BASE, http).ref(TOKEN, "owner", "repo", "heads/a?x=1");
+        new GitHubClient(BASE, new Http(http, HttpObserver.NONE))
+                .ref(TOKEN, "owner", "repo", "heads/a?x=1");
         assertThat(http.requests().getFirst().uri().getRawPath())
                 .as("the query character cannot end the path")
                 .isEqualTo("/repos/owner/repo/git/ref/heads/a%3Fx%3D1");
@@ -477,7 +506,7 @@ class GitHubClientTest {
                 .as("the error names where the payload differs")
                 .isThrownBy(
                         () ->
-                                new GitHubClient(BASE, http)
+                                new GitHubClient(BASE, new Http(http, HttpObserver.NONE))
                                         .runs(TOKEN, "owner", "repo", "abc", 1, 50))
                 .withMessageContaining("workflow_runs[0].id")
                 .withMessageNotContaining(secret)
@@ -503,7 +532,7 @@ class GitHubClientTest {
                 .as("the nested %s failure identifies its field", failure)
                 .isThrownBy(
                         () ->
-                                new GitHubClient(BASE, http)
+                                new GitHubClient(BASE, new Http(http, HttpObserver.NONE))
                                         .ref(TOKEN, "owner", "repo", "heads/main"))
                 .withMessageContaining("object.sha")
                 .withMessageNotContaining("value-that-must-not-leak")
@@ -542,7 +571,10 @@ class GitHubClientTest {
                 .as("the required GraphQL data field is named")
                 .isThrownBy(
                         () ->
-                                new GitHubGraphQl(BASE, http, Strictness.STRICT)
+                                new GitHubGraphQl(
+                                                BASE,
+                                                new Http(http, HttpObserver.NONE),
+                                                Strictness.STRICT)
                                         .reviewThreads(TOKEN, "owner", "repo", 1, null))
                 .withMessageEndingWith(": data")
                 .withNoCause();
@@ -584,7 +616,10 @@ class GitHubClientTest {
                     .as("record collection nulls fail in %s", strictness)
                     .isThrownBy(
                             () ->
-                                    new GitHubClient(BASE, http, strictness)
+                                    new GitHubClient(
+                                                    BASE,
+                                                    new Http(http, HttpObserver.NONE),
+                                                    strictness)
                                             .runs(TOKEN, "owner", "repo", "abc", 1, 50));
         }
     }
@@ -619,7 +654,7 @@ class GitHubClientTest {
                         "{\"name\":\"fixture\",\"head_sha\":\"abc\",\"started_at\":\"2026-01-01T00:00:00Z\"}",
                         org.fuin.porelo.forge.github.model.ChecksCreateRequest.class);
         var http = new ReplayHttpClient().recording("createCheckRun").recording("updateCheckRun");
-        var client = new GitHubClient(BASE, http);
+        var client = new GitHubClient(BASE, new Http(http, HttpObserver.NONE));
         client.createCheckRun(TOKEN, "owner", "repo", body);
         var update =
                 mapper.readValue(
@@ -645,7 +680,7 @@ class GitHubClientTest {
     @Test
     void nullBodiesFailBeforeIo() {
         var http = new ReplayHttpClient();
-        var client = new GitHubClient(BASE, http);
+        var client = new GitHubClient(BASE, new Http(http, HttpObserver.NONE));
         List<Runnable> calls =
                 List.of(
                         () -> client.createPull(TOKEN, "owner", "repo", null),
@@ -671,7 +706,7 @@ class GitHubClientTest {
     @Test
     void nullTokensFailBeforeIo() {
         var http = new ReplayHttpClient();
-        var client = new GitHubClient(BASE, http);
+        var client = new GitHubClient(BASE, new Http(http, HttpObserver.NONE));
         List<Runnable> calls =
                 List.of(
                         () -> client.repository(null, "owner", "repo"),
@@ -693,7 +728,8 @@ class GitHubClientTest {
     void generalCommentsWithoutATimeSendOnlyThePage() {
         var http = new ReplayHttpClient().answer(200, Map.of(), "[]");
 
-        new GitHubClient(BASE, http).issueComments(TOKEN, "owner", "repo", 1, null, 2, 30);
+        new GitHubClient(BASE, new Http(http, HttpObserver.NONE))
+                .issueComments(TOKEN, "owner", "repo", 1, null, 2, 30);
 
         assertThat(http.requests().getFirst().uri().getRawQuery())
                 .as("only the page is sent without a time")
@@ -708,7 +744,8 @@ class GitHubClientTest {
                         .answer(403, Map.of(), "{\"message\":\"refused " + TOKEN + "\"}");
         assertThatExceptionOfType(GitHubException.class)
                 .as("errors preserve useful status without credentials")
-                .isThrownBy(() -> new GitHubClient(BASE, http).user(TOKEN))
+                .isThrownBy(
+                        () -> new GitHubClient(BASE, new Http(http, HttpObserver.NONE)).user(TOKEN))
                 .withMessage("refused [redacted]")
                 .withNoCause()
                 .satisfies(
@@ -731,7 +768,10 @@ class GitHubClientTest {
                 .as("a server may reflect credentials in JSON keys")
                 .isThrownBy(
                         () ->
-                                new GitHubClient(BASE, http, Strictness.STRICT)
+                                new GitHubClient(
+                                                BASE,
+                                                new Http(http, HttpObserver.NONE),
+                                                Strictness.STRICT)
                                         .runs(TOKEN, "owner", "repo", "abc", 1, 50))
                 .withMessageContaining("[redacted]")
                 .withMessageNotContaining(TOKEN)
@@ -753,7 +793,10 @@ class GitHubClientTest {
                 .as("GraphQL errors override HTTP success")
                 .isThrownBy(
                         () ->
-                                new GitHubGraphQl(BASE, http, Strictness.STRICT)
+                                new GitHubGraphQl(
+                                                BASE,
+                                                new Http(http, HttpObserver.NONE),
+                                                Strictness.STRICT)
                                         .reviewThreads(TOKEN, "owner", "repo", 1, null))
                 .withMessage("refused [redacted]")
                 .withNoCause()
@@ -777,7 +820,7 @@ class GitHubClientTest {
         var http = new ReplayHttpClient().answer(200, Map.of(), comparison.toString());
 
         var read =
-                new GitHubClient(BASE, http, Strictness.STRICT)
+                new GitHubClient(BASE, new Http(http, HttpObserver.NONE), Strictness.STRICT)
                         .compare(TOKEN, "owner", "repo", "main", "abc");
 
         assertThat(read.baseCommit().author()).as("no account wrote the base").isNull();
@@ -797,7 +840,7 @@ class GitHubClientTest {
         var http = new ReplayHttpClient().answer(200, Map.of(), recordedCommits().toString());
 
         var page =
-                new GitHubClient(BASE, http, Strictness.STRICT)
+                new GitHubClient(BASE, new Http(http, HttpObserver.NONE), Strictness.STRICT)
                         .pullCommits(TOKEN, "owner", "repo", 7, 2, 30);
 
         assertThat(http.requests().getFirst().uri().toString())
@@ -836,7 +879,7 @@ class GitHubClientTest {
         var http = new ReplayHttpClient().answer(200, Map.of(), commits.toString());
 
         var commit =
-                new GitHubClient(BASE, http, strictness)
+                new GitHubClient(BASE, new Http(http, HttpObserver.NONE), strictness)
                         .pullCommits(TOKEN, "owner", "repo", 7, 1, 30)
                         .items()
                         .getFirst();
@@ -855,7 +898,7 @@ class GitHubClientTest {
                         commits.get(0).path("commit").path("verification");
         verification.set("verdict", verification.remove("verified"));
         var http = new ReplayHttpClient().answer(200, Map.of(), commits.toString());
-        var client = new GitHubClient(BASE, http, strictness);
+        var client = new GitHubClient(BASE, new Http(http, HttpObserver.NONE), strictness);
 
         assertThatExceptionOfType(GitHubException.class)
                 .as("the read fails rather than guessing a verdict")
@@ -886,7 +929,7 @@ class GitHubClientTest {
                 new ReplayHttpClient()
                         .answer(200, Map.of(), pull.toString())
                         .answer(200, Map.of(), pulls.toString());
-        var client = new GitHubClient(BASE, http, strictness);
+        var client = new GitHubClient(BASE, new Http(http, HttpObserver.NONE), strictness);
 
         var head = client.pull(TOKEN, "owner", "repo", 1).head();
         var listed = client.pulls(TOKEN, "owner", "repo", "open", 1, 50).items().getFirst().head();
@@ -909,7 +952,7 @@ class GitHubClientTest {
         var http = new ReplayHttpClient().answer(200, Map.of(), reviews.toString());
 
         var read =
-                new GitHubClient(BASE, http, strictness)
+                new GitHubClient(BASE, new Http(http, HttpObserver.NONE), strictness)
                         .reviews(TOKEN, "owner", "repo", 1, 1, 50)
                         .items()
                         .getFirst();
@@ -946,7 +989,9 @@ class GitHubClientTest {
                                  "path": ["node"], "message": "Could not resolve to a node"}]}
                                 """);
 
-        var thread = new GitHubGraphQl(BASE, http, Strictness.STRICT).reviewThread(TOKEN, "PRRT_x");
+        var thread =
+                new GitHubGraphQl(BASE, new Http(http, HttpObserver.NONE), Strictness.STRICT)
+                        .reviewThread(TOKEN, "PRRT_x");
 
         assertThat(thread.data().node()).as("no thread has the id").isNull();
     }
@@ -957,7 +1002,9 @@ class GitHubClientTest {
     void anIdOfAnotherKindReadsNoThread() {
         var http = new ReplayHttpClient().answer(200, Map.of(), "{\"data\": {\"node\": {}}}");
 
-        var thread = new GitHubGraphQl(BASE, http, Strictness.STRICT).reviewThread(TOKEN, "PRRC_x");
+        var thread =
+                new GitHubGraphQl(BASE, new Http(http, HttpObserver.NONE), Strictness.STRICT)
+                        .reviewThread(TOKEN, "PRRC_x");
 
         assertThat(thread.data().node()).as("no thread has the id").isNull();
     }
@@ -979,7 +1026,10 @@ class GitHubClientTest {
                 .as("an error beside a node is not an unknown id")
                 .isThrownBy(
                         () ->
-                                new GitHubGraphQl(BASE, http, Strictness.STRICT)
+                                new GitHubGraphQl(
+                                                BASE,
+                                                new Http(http, HttpObserver.NONE),
+                                                Strictness.STRICT)
                                         .reviewThread(TOKEN, "PRRT_x"));
     }
 
@@ -1000,7 +1050,10 @@ class GitHubClientTest {
                 .as("a refusal is not an unknown id")
                 .isThrownBy(
                         () ->
-                                new GitHubGraphQl(BASE, http, Strictness.STRICT)
+                                new GitHubGraphQl(
+                                                BASE,
+                                                new Http(http, HttpObserver.NONE),
+                                                Strictness.STRICT)
                                         .reviewThread(TOKEN, "PRRT_x"))
                 .withMessageContaining("Resource not accessible");
     }
@@ -1024,7 +1077,9 @@ class GitHubClientTest {
                                   "pageInfo": {"hasNextPage": false, "endCursor": null}}}}}
                                 """);
 
-        var thread = new GitHubGraphQl(BASE, http, Strictness.STRICT).reviewThread(TOKEN, "PRRT_x");
+        var thread =
+                new GitHubGraphQl(BASE, new Http(http, HttpObserver.NONE), Strictness.STRICT)
+                        .reviewThread(TOKEN, "PRRT_x");
 
         var author = thread.data().node().comments().nodes().getFirst().author();
         assertThat(author.login()).as("the author is named").isEqualTo("someone");
@@ -1040,7 +1095,7 @@ class GitHubClientTest {
         String body = data.substring(0, data.length() - 1) + ",\"errors\":" + errors + "}";
         var http = new ReplayHttpClient().answer(200, Map.of(), body);
         var response =
-                new GitHubGraphQl(BASE, http, Strictness.STRICT)
+                new GitHubGraphQl(BASE, new Http(http, HttpObserver.NONE), Strictness.STRICT)
                         .reviewThreads(TOKEN, "owner", "repo", 1, null);
         assertThat(
                         response.data()
@@ -1091,7 +1146,9 @@ class GitHubClientTest {
                                                         + "<https://example.org/user/repos?page=9>; rel=\"last\"")),
                                 "[" + pushed + "," + untold + "," + example + "]");
 
-        var page = new GitHubClient(BASE, http, strictness).userRepositories(TOKEN, 2, 3);
+        var page =
+                new GitHubClient(BASE, new Http(http, HttpObserver.NONE), strictness)
+                        .userRepositories(TOKEN, 2, 3);
 
         var sent = http.requests().getFirst();
         assertThat(sent.method()).as("a read").isEqualTo("GET");

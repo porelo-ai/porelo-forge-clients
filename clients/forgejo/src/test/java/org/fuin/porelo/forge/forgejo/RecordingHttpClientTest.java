@@ -6,6 +6,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.net.URI;
 import java.util.List;
 import java.util.Map;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 import org.junit.jupiter.api.Test;
 
 class RecordingHttpClientTest {
@@ -26,7 +28,10 @@ class RecordingHttpClientTest {
                                 "")
                         .answer(200, Map.of(), "fixture-complete");
         var capture = new RecordingHttpClient(replay);
-        var client = new ForgejoClient(URI.create("https://example.org/api/v1/"), capture);
+        var client =
+                new ForgejoClient(
+                        URI.create("https://example.org/api/v1/"),
+                        new Http(capture, HttpObserver.NONE));
         var json = new ObjectMapper();
         var scrubber = new RecordingScrubber(List.of());
 

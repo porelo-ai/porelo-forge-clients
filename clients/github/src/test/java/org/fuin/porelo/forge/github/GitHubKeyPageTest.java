@@ -23,6 +23,8 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.Flow;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLParameters;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 import org.junit.jupiter.api.Test;
 
 /** The key page as the JDK's transport delivers it: in several buffers, and failing on a stop. */
@@ -72,7 +74,12 @@ class GitHubKeyPageTest {
     // Prevents a refusal from reading as a failed transport when the transport fails on the stop.
     @Test
     void aTransportThatFailsOnTheStopKeepsTheRefusal() {
-        var client = new GitHubClient(BASE, BASE, new FailingOnStop(404), Strictness.STRICT);
+        var client =
+                new GitHubClient(
+                        BASE,
+                        BASE,
+                        new Http(new FailingOnStop(404), HttpObserver.NONE),
+                        Strictness.STRICT);
 
         assertThatExceptionOfType(GitHubException.class)
                 .isThrownBy(() -> client.plainKeys("octocat"))

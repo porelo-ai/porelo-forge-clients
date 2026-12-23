@@ -18,6 +18,8 @@ import org.fuin.porelo.forge.github.GitHubGraphQl.ItemChange;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ProjectField;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ProjectItem;
 import org.fuin.porelo.forge.github.Strictness;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 import org.junit.jupiter.api.Test;
 
 /** A generated board with the fields a program maps by name. */
@@ -56,7 +58,10 @@ class NamedFieldsTest {
     void theProjectHasTheFieldsNamedWithTheirOptionsInOrder() throws Exception {
         try (var github = FakeGitHub.start(board(), CostModel.measured())) {
             var graphQl =
-                    new GitHubGraphQl(github.base(), HttpClient.newHttpClient(), Strictness.STRICT);
+                    new GitHubGraphQl(
+                            github.base(),
+                            new Http(HttpClient.newHttpClient(), HttpObserver.NONE),
+                            Strictness.STRICT);
 
             List<ProjectField> fields = graphQl.projectFields(TOKEN, "fake-org", 1, null).fields();
 
@@ -80,7 +85,10 @@ class NamedFieldsTest {
     void itemsHoldValuesOfEveryNamedField() throws Exception {
         try (var github = FakeGitHub.start(board(), CostModel.measured())) {
             var graphQl =
-                    new GitHubGraphQl(github.base(), HttpClient.newHttpClient(), Strictness.STRICT);
+                    new GitHubGraphQl(
+                            github.base(),
+                            new Http(HttpClient.newHttpClient(), HttpObserver.NONE),
+                            Strictness.STRICT);
             Map<String, ProjectField> byId =
                     graphQl.projectFields(TOKEN, "fake-org", 1, null).fields().stream()
                             .collect(Collectors.toMap(ProjectField::id, field -> field));
@@ -109,7 +117,10 @@ class NamedFieldsTest {
     void aValueOfANamedFieldIsSaved() throws Exception {
         try (var github = FakeGitHub.start(board(), CostModel.measured())) {
             var graphQl =
-                    new GitHubGraphQl(github.base(), HttpClient.newHttpClient(), Strictness.STRICT);
+                    new GitHubGraphQl(
+                            github.base(),
+                            new Http(HttpClient.newHttpClient(), HttpObserver.NONE),
+                            Strictness.STRICT);
             ProjectField size = graphQl.projectFields(TOKEN, "fake-org", 1, null).fields().get(1);
             ProjectItem item =
                     graphQl.projectItems(TOKEN, "fake-org", 1, null, 1).items().getFirst();

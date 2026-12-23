@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.Map;
 import org.fuin.porelo.forge.github.replay.ReplayHttpClient;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 import org.junit.jupiter.api.Test;
 
 class GitHubLiveCheckTest {
@@ -17,7 +19,10 @@ class GitHubLiveCheckTest {
 
         String resolved =
                 GitHubLiveCheck.readThreads(
-                        new GitHubGraphQl(GitHubRecordingTest.BASE, http, Strictness.STRICT),
+                        new GitHubGraphQl(
+                                GitHubRecordingTest.BASE,
+                                new Http(http, HttpObserver.NONE),
+                                Strictness.STRICT),
                         GitHubRecordingTest.TOKEN,
                         1);
 
@@ -73,7 +78,9 @@ class GitHubLiveCheckTest {
                         () ->
                                 GitHubLiveCheck.readThreads(
                                         new GitHubGraphQl(
-                                                GitHubRecordingTest.BASE, http, Strictness.STRICT),
+                                                GitHubRecordingTest.BASE,
+                                                new Http(http, HttpObserver.NONE),
+                                                Strictness.STRICT),
                                         GitHubRecordingTest.TOKEN,
                                         1))
                 .withMessageNotContaining("written-by-a-reviewer")
@@ -95,7 +102,10 @@ class GitHubLiveCheckTest {
 
         String resolved =
                 GitHubLiveCheck.readThreads(
-                        new GitHubGraphQl(GitHubRecordingTest.BASE, http, Strictness.STRICT),
+                        new GitHubGraphQl(
+                                GitHubRecordingTest.BASE,
+                                new Http(http, HttpObserver.NONE),
+                                Strictness.STRICT),
                         GitHubRecordingTest.TOKEN,
                         1);
 
@@ -192,7 +202,10 @@ class GitHubLiveCheckTest {
 
     private static GitHubClient keyClient(ReplayHttpClient http) {
         return new GitHubClient(
-                GitHubRecordingTest.BASE, GitHubRecordingTest.BASE, http, Strictness.LENIENT);
+                GitHubRecordingTest.BASE,
+                GitHubRecordingTest.BASE,
+                new Http(http, HttpObserver.NONE),
+                Strictness.LENIENT);
     }
 
     private static org.fuin.porelo.forge.github.model.SimpleUser reviewer() throws Exception {

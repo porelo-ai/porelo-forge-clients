@@ -21,6 +21,8 @@ import org.fuin.porelo.forge.github.GitHubClient;
 import org.fuin.porelo.forge.github.Strictness;
 import org.fuin.porelo.forge.github.model.PullRequestReviewComment;
 import org.fuin.porelo.forge.github.replay.ReplayHttpClient;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -35,7 +37,7 @@ class ReplayFromOutsideTest {
         var http = new ReplayHttpClient().recording("reviewComments");
 
         List<PullRequestReviewComment> comments =
-                new GitHubClient(API, http, Strictness.STRICT)
+                new GitHubClient(API, new Http(http, HttpObserver.NONE), Strictness.STRICT)
                         .reviewComments("token", "fixture-org", "fixture-repo", 6, 1, 50)
                         .items();
 
@@ -62,7 +64,7 @@ class ReplayFromOutsideTest {
                                                 .replaceFirst("\"line\":1,", "\"line\":7,")));
 
         List<PullRequestReviewComment> comments =
-                new GitHubClient(API, http, Strictness.STRICT)
+                new GitHubClient(API, new Http(http, HttpObserver.NONE), Strictness.STRICT)
                         .reviewComments("token", "fixture-org", "fixture-repo", 6, 1, 50)
                         .items();
 
@@ -101,7 +103,7 @@ class ReplayFromOutsideTest {
         var http = new ReplayHttpClient().recording("reviewComments");
         List<HttpRequest> before = http.requests();
 
-        new GitHubClient(API, http, Strictness.STRICT)
+        new GitHubClient(API, new Http(http, HttpObserver.NONE), Strictness.STRICT)
                 .reviewComments("token", "fixture-org", "fixture-repo", 6, 1, 50)
                 .items();
 

@@ -7,6 +7,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.net.URI;
 import java.util.Map;
 import org.fuin.porelo.forge.github.model.IssuesUpdateLabelRequest;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 import org.junit.jupiter.api.Test;
 
 class GitHubLabelsTest {
@@ -20,7 +22,8 @@ class GitHubLabelsTest {
     @Test
     void aLabelsNameReachesTheDeleteAsOneSegment() {
         var http = new ChunkedTransport(204, Map.of(), "");
-        new GitHubClient(BASE, http).deleteLabel(TOKEN, "o", "r", "area/../hooks 1.x?y#z");
+        new GitHubClient(BASE, new Http(http, HttpObserver.NONE))
+                .deleteLabel(TOKEN, "o", "r", "area/../hooks 1.x?y#z");
         assertThat(http.sent.get(0).uri().getRawPath())
                 .as("every slash, dot, space and query mark is encoded")
                 .isEqualTo("/repos/o/r/labels/area%2F%2E%2E%2Fhooks%201%2Ex%3Fy%23z");
@@ -28,7 +31,8 @@ class GitHubLabelsTest {
         assertThat(http.sent.get(0).method()).as("a delete").isEqualTo("DELETE");
 
         var other = new ChunkedTransport(204, Map.of(), "");
-        new GitHubClient(BASE, other).deleteLabel(TOKEN, "o", "r", "50%/größe");
+        new GitHubClient(BASE, new Http(other, HttpObserver.NONE))
+                .deleteLabel(TOKEN, "o", "r", "50%/größe");
         assertThat(other.sent.get(0).uri().getRawPath())
                 .as("a percent sign and non-ASCII letters are encoded too")
                 .isEqualTo("/repos/o/r/labels/50%25%2Fgr%C3%B6%C3%9Fe");
@@ -42,7 +46,9 @@ class GitHubLabelsTest {
             assertThatExceptionOfType(IllegalArgumentException.class)
                     .as("the name %s", name)
                     .isThrownBy(
-                            () -> new GitHubClient(BASE, http).deleteLabel(TOKEN, "o", "r", name));
+                            () ->
+                                    new GitHubClient(BASE, new Http(http, HttpObserver.NONE))
+                                            .deleteLabel(TOKEN, "o", "r", name));
         }
         assertThat(http.sent).as("nothing was sent").isEmpty();
     }
@@ -51,7 +57,7 @@ class GitHubLabelsTest {
     @Test
     void aLabelsNameReachesTheUpdateAsOneSegment() {
         var http = new ChunkedTransport(200, Map.of(), LABEL);
-        new GitHubClient(BASE, http)
+        new GitHubClient(BASE, new Http(http, HttpObserver.NONE))
                 .updateLabel(
                         TOKEN,
                         "o",
@@ -69,7 +75,7 @@ class GitHubLabelsTest {
     @Test
     void anUpdateSendsOnlyWhatTheCallerGave() throws Exception {
         var http = new ChunkedTransport(200, Map.of(), LABEL);
-        new GitHubClient(BASE, http)
+        new GitHubClient(BASE, new Http(http, HttpObserver.NONE))
                 .updateLabel(
                         TOKEN,
                         "o",
@@ -86,7 +92,7 @@ class GitHubLabelsTest {
     @Test
     void anOrganizationsIssueFieldsAreReadWholeOrNotAtAll() {
         var http = new ChunkedTransport(200, Map.of(), "[]");
-        new GitHubClient(BASE, http).issueFields(TOKEN, "a/b.c");
+        new GitHubClient(BASE, new Http(http, HttpObserver.NONE)).issueFields(TOKEN, "a/b.c");
         assertThat(http.sent.get(0).uri().getRawPath())
                 .as("the organization is one path segment")
                 .isEqualTo("/orgs/a%2Fb%2Ec/issue-fields");
@@ -102,6 +108,9 @@ class GitHubLabelsTest {
                         "[]");
         assertThatExceptionOfType(IllegalStateException.class)
                 .as("a next page")
-                .isThrownBy(() -> new GitHubClient(BASE, paged).issueFields(TOKEN, "o"));
+                .isThrownBy(
+                        () ->
+                                new GitHubClient(BASE, new Http(paged, HttpObserver.NONE))
+                                        .issueFields(TOKEN, "o"));
     }
 }

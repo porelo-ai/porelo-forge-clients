@@ -1,12 +1,8 @@
 package org.fuin.porelo.forge.forgejo;
 
 import java.net.http.HttpHeaders;
-import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZonedDateTime;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -27,13 +23,10 @@ public record RateLimit(
 
     /** Reads an answer's headers, or null when it has none of them. */
     static @Nullable RateLimit read(HttpHeaders headers, Instant now) {
-        RateLimit found =
-                new RateLimit(
-                        count(headers, "x-ratelimit-limit"),
-                        count(headers, "x-ratelimit-remaining"),
-                        reset(headers),
-                        retryAfter(headers, now));
-        return found.equals(new RateLimit(null, null, null, null)) ? null : found;
+        var read = org.fuin.porelo.forge.http.RateLimit.read(headers, now);
+        return read == null
+                ? null
+                : new RateLimit(read.limit(), read.remaining(), read.reset(), read.retryAfter());
     }
 
     /** How long to wait: what the answer asks, else until the reset, else the caller's wait. */
@@ -46,44 +39,5 @@ public record RateLimit(
             return until.isNegative() ? Duration.ZERO : until;
         }
         return withoutAWord;
-    }
-
-    private static @Nullable Long count(HttpHeaders headers, String name) {
-        String value = headers.firstValue(name).orElse("").strip();
-        if (!value.matches("[0-9]{1,18}")) {
-            return null;
-        }
-        return Long.valueOf(value);
-    }
-
-    private static @Nullable Instant reset(HttpHeaders headers) {
-        Long seconds = count(headers, "x-ratelimit-reset");
-        if (seconds == null) {
-            return null;
-        }
-        try {
-            return Instant.ofEpochSecond(seconds);
-        } catch (DateTimeException ex) {
-            return null;
-        }
-    }
-
-    private static @Nullable Duration retryAfter(HttpHeaders headers, Instant now) {
-        Long seconds = count(headers, "retry-after");
-        if (seconds != null) {
-            return Duration.ofSeconds(seconds);
-        }
-        String value = headers.firstValue("retry-after").orElse("").strip();
-        if (value.isEmpty()) {
-            return null;
-        }
-        try {
-            Instant at =
-                    ZonedDateTime.parse(value, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant();
-            Duration until = Duration.between(now, at);
-            return until.isNegative() ? Duration.ZERO : until;
-        } catch (DateTimeParseException ex) {
-            return null;
-        }
     }
 }

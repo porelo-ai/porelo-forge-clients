@@ -11,6 +11,8 @@ import java.util.concurrent.Callable;
 import org.fuin.porelo.forge.github.GitHubGraphQl.FieldValue;
 import org.fuin.porelo.forge.github.model.Issue;
 import org.fuin.porelo.forge.github.model.IssuesCreateRequest;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -31,8 +33,15 @@ public final class GitHubIssueLiveCheck {
 
     private GitHubIssueLiveCheck(HttpClient http, String token) {
         this.token = token;
-        client = new GitHubClient(GitHubFixture.BASE, GitHubFixture.WEB, http, Strictness.STRICT);
-        graphql = new GitHubGraphQl(GitHubFixture.BASE, http, Strictness.STRICT);
+        client =
+                new GitHubClient(
+                        GitHubFixture.BASE,
+                        GitHubFixture.WEB,
+                        new Http(http, HttpObserver.NONE),
+                        Strictness.STRICT);
+        graphql =
+                new GitHubGraphQl(
+                        GitHubFixture.BASE, new Http(http, HttpObserver.NONE), Strictness.STRICT);
     }
 
     /** Runs {@code keep} or {@code check}; the token comes only from the environment. */

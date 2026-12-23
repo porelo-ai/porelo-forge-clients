@@ -11,6 +11,8 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import org.fuin.porelo.forge.github.model.ApiOverview;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 
 /**
  * Records or checks {@code meta} alone: one request to GitHub, which carries no token, and nothing
@@ -47,7 +49,11 @@ public final class GitHubMetaRecorder {
     /** Reads the call strictly and fails unless GitHub names its host keys and fingerprints. */
     static ApiOverview read(HttpClient http) {
         var meta =
-                new GitHubClient(GitHubFixture.BASE, GitHubFixture.WEB, http, Strictness.STRICT)
+                new GitHubClient(
+                                GitHubFixture.BASE,
+                                GitHubFixture.WEB,
+                                new Http(http, HttpObserver.NONE),
+                                Strictness.STRICT)
                         .meta();
         assertThat(meta.sshKeys()).as("GitHub publishes its ssh host keys").isNotEmpty();
         assertThat(meta.sshKeyFingerprints()).as("GitHub publishes their fingerprints").isNotNull();

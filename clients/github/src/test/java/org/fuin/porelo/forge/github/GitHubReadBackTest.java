@@ -12,6 +12,8 @@ import java.util.Map;
 import org.fuin.porelo.forge.github.GitHubGraphQl.FieldValue;
 import org.fuin.porelo.forge.github.GitHubGraphQl.ItemChange;
 import org.fuin.porelo.forge.github.replay.ReplayHttpClient;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 import org.junit.jupiter.api.Test;
 
 /** Changes whose parts read back the item they changed: what the request asks, how it reads. */
@@ -22,7 +24,7 @@ class GitHubReadBackTest {
     private static final String PROJECT = "PVT_1";
 
     private static GitHubGraphQl graphQl(ReplayHttpClient http) {
-        return new GitHubGraphQl(BASE, http, Strictness.STRICT);
+        return new GitHubGraphQl(BASE, new Http(http, HttpObserver.NONE), Strictness.STRICT);
     }
 
     /** The first item of GitHub's recorded page of items, as the read-back's item answers it. */

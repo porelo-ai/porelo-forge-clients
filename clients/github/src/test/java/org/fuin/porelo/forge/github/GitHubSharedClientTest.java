@@ -13,6 +13,8 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import org.fuin.porelo.forge.github.model.Key;
 import org.fuin.porelo.forge.github.replay.ReplayHttpClient;
+import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.HttpObserver;
 import org.junit.jupiter.api.Test;
 
 /** What one client shared between threads answers each of them. */
@@ -45,7 +47,7 @@ class GitHubSharedClientTest {
                                                     + "\",\"created_at\":\"2026-10-31T13:38:28Z\","
                                                     + "\"verified\":true,\"read_only\":false}]");
                                 });
-        var client = new GitHubClient(BASE, http);
+        var client = new GitHubClient(BASE, new Http(http, HttpObserver.NONE));
         List<Key> oneAfterAnother = new ArrayList<>();
         for (int page = 1; page <= CALLS; page++) oneAfterAnother.add(keyOf(client, page));
 
