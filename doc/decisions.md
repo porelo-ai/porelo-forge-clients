@@ -81,3 +81,12 @@ A client knows which of its forge's calls may be sent twice, so the time limit, 
 belong in the client rather than with each caller. Failsafe gives them in one library, so it is the one exception to
 a run time of the JDK's `HttpClient`, Jackson and records. It is taken only once its version, license, dependency
 tree and size, and a native build of a client's user, are measured.
+
+## One module sends every request and tells an observer of it
+
+Whoever runs a client wants to see each request it makes: what it asked, how long it took and what of the rate limit is
+left. The clients send through one module, `porelo-forge-http`, which tells an observer and knows no tracing library,
+so a client's user takes on none. The observer gets the route's template and counts, never an address, a query, an
+argument or a body, since those hold tokens, names and texts. The name of a repository or a board is told only once the
+forge answered for it: a caller may have made it up. The observer may set the trace's two headers and no other. A
+caller that sends by other means, such as another program, reports its requests to the same observer.

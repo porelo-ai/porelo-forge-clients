@@ -1,0 +1,2 @@
+title: Add porelo-forge-http, which sends a request through the JDK's HttpClient and tells an observer its route, host, status, bytes, tries, waits and rate limit, and sends the trace context the observer gives.
+type: added

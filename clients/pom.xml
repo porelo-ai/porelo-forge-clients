@@ -11,6 +11,7 @@
     <name>Porelo Forge Clients Libraries</name>
     <description>Published clients of individual forge APIs</description>
     <modules>
+        <module>http</module>
         <module>forgejo</module>
         <module>github</module>
         <module>github-test</module>

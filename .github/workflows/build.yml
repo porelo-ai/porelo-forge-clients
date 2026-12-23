@@ -36,7 +36,7 @@ jobs:
         name: Build and test
         # Pinned, not ubuntu-latest.
         runs-on: ubuntu-24.04
-        # A run takes about 3 minutes and each client's native test about 2 more, a fetch may be tried again for 15 and
+        # A run takes about 3 minutes and each module's native test about 2 more, a fetch may be tried again for 15 and
         # the read-back of a publish for 25; a slow runner must end, not run for GitHub's six hours.
         timeout-minutes: 75
         env:
@@ -69,6 +69,11 @@ jobs:
             - name: The Forgejo client's models in a native image
               if: env.PUBLISH_ONLY != 'true'
               run: ./mvnw -B -s settings.xml -pl clients/forgejo -am -Pnative -Dtest=ForgejoModelRoundTripTest -Dsurefire.failIfNoSpecifiedTests=false test
+
+            # Requests to a server on the runner, observed: the module has no metadata of its own, since it needs none.
+            - name: The HTTP module in a native image
+              if: env.PUBLISH_ONLY != 'true'
+              run: ./mvnw -B -s settings.xml -pl clients/http -am -Pnative -Dtest=HttpTest,RouteTest -Dsurefire.failIfNoSpecifiedTests=false test
 
             # The live test's two images, each pinned by digest in a file of its own, which the test reads too.
             - name: The Forgejo images' references
