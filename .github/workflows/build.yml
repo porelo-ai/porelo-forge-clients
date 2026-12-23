@@ -10,8 +10,8 @@ on:
         tags: ['v*']
         # A change to documents alone is checked locally before the hand-over and by the Shared rules check once a day.
         # Workflows alone build nothing either: an action's move is checked by its pull request, and the next push with
-        # content builds with it.
-        paths-ignore: ['**.md', 'doc/**', 'mkdocs.yml', '.github/**']
+        # content builds with it. Nor do the pinned packages: the request that moves them built with them on this main.
+        paths-ignore: ['**.md', 'doc/**', 'mkdocs.yml', '.github/**', 'packages/**']
     pull_request:
         # A workflow-only change is the Workflow check's.
         paths-ignore: ['.github/**']
@@ -107,7 +107,8 @@ jobs:
                   missing=
                   while IFS= read -r pin; do
                       have=$(dpkg-query -W -f='${db:Status-Status}' "${pin%%=*}" 2>/dev/null) || have=
-                      [ "$have" = installed ] || missing+="$pin "
+                      # A library installed for two architectures answers twice.
+                      [[ $have = installed* ]] || missing+="$pin "
                   done <packages/ubuntu-24.04.list
                   echo "missing=$missing" >>"$GITHUB_OUTPUT"
 

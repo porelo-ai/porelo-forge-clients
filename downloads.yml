@@ -31,6 +31,12 @@ hosts:
     pins:
       - file: clients/forgejo/src/test/resources/images/runner
 
+  # The fresh Ubuntu container the package job installs a moved list in.
+  - host: docker.io
+    kind: image
+    mechanism: none
+    reason: The package job pulls it by digest, tried again; a day without it only moves no list.
+
   # The wrapper's Maven.
   - host: repo.maven.apache.org
     kind: file
@@ -65,8 +71,8 @@ hosts:
     mechanism: none
     reason: GitHub runs the workflows; without it no Build starts.
 
-  # The manual workflow that deletes old runs.
+  # The manual workflow that deletes old runs, and the daily one that proposes the pinned packages.
   - host: api.github.com
     kind: api
     mechanism: none
-    reason: The runs it deletes live on GitHub alone.
+    reason: The runs and the pull requests live on GitHub alone.
