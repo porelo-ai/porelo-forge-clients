@@ -304,13 +304,12 @@ final class BoardWrites {
                     "VALIDATION",
                     "An error occurred while adding the blocking issue to the issue. Validation"
                             + " failed: Target issue cannot be the same as the source issue");
-        // GitHub refuses a blocker already in place with VALIDATION, as measured; its words are
-        // not recorded.
+        // As measured through GraphQL, which is all that is known of a blocker already in place.
         if (issue.blockedBy.contains(blocker.id))
             throw new Refused(
                     "VALIDATION",
                     "An error occurred while adding the blocking issue to the issue. Validation"
-                            + " failed: Issue is already blocked by this issue");
+                            + " failed: Target issue has already been taken");
         issue.blockedBy.add(blocker.id);
     }
 
@@ -322,13 +321,16 @@ final class BoardWrites {
     static void addSub(Board board, Board.Issue parent, Board.Issue sub, boolean replaceParent) {
         String failed =
                 "Failed to add sub-issue #" + sub.number + " to parent #" + parent.number + ".";
-        // GitHub refuses a sub-issue already in place with VALIDATION, replaceParent too, as
-        // measured; its words for it and for an issue under itself are not recorded.
+        // GitHub's words for an issue under itself are not known.
         if (parent == sub)
             throw new Refused("VALIDATION", failed + " An issue cannot be its own sub-issue");
         if (parent.subIssues.contains(sub.id))
+            // As measured through GraphQL, which names the one parent too when it may not move.
             throw new Refused(
-                    "VALIDATION", failed + " Sub issue is already a sub-issue of this parent");
+                    "VALIDATION",
+                    failed
+                            + " Issue may not contain duplicate sub-issues"
+                            + (replaceParent ? "" : " and Sub issue may only have one parent"));
         if (sub.parentId != null) {
             // As recorded in changeItemsSubs.
             if (!replaceParent)

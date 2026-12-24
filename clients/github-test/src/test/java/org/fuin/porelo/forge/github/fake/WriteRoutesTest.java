@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 import org.fuin.porelo.forge.github.Batch;
 import org.fuin.porelo.forge.github.GitHubClient;
 import org.fuin.porelo.forge.github.GitHubException;
@@ -484,7 +485,8 @@ class WriteRoutesTest {
         assertThat(board.items).containsExactlyElementsOf(items);
     }
 
-    // Prevents a blocker or sub-issue already in place from being made twice.
+    // Prevents a blocker or sub-issue already in place from being made twice, and a caller from
+    // being tested against words GitHub does not use.
     @Test
     void aLinkAlreadyInPlaceIsRefused() {
         graphQl.changeItems(
@@ -494,6 +496,11 @@ class WriteRoutesTest {
                         new ItemChange.AddSub(issue(0).id, issue(1).id, false),
                         new ItemChange.AddBlocker(issue(2).id, issue(3).id)));
 
+        Batch<String> held =
+                graphQl.changeItems(
+                        TOKEN,
+                        projectId(),
+                        List.of(new ItemChange.AddSub(issue(0).id, issue(1).id, false)));
         Batch<String> again =
                 graphQl.changeItems(
                         TOKEN,
@@ -502,9 +509,19 @@ class WriteRoutesTest {
                                 new ItemChange.AddSub(issue(0).id, issue(1).id, true),
                                 new ItemChange.AddBlocker(issue(2).id, issue(3).id)));
 
-        assertThat(again.outcomes())
+        assertThat(Stream.concat(held.outcomes().stream(), again.outcomes().stream()))
                 .extracting(Batch.Outcome::kind)
-                .containsExactly(Batch.Kind.REFUSED, Batch.Kind.REFUSED);
+                .containsOnly(Batch.Kind.REFUSED);
+        assertThat(Stream.concat(held.outcomes().stream(), again.outcomes().stream()))
+                .extracting(Batch.Outcome::error)
+                .as("GitHub's words, as measured")
+                .containsExactly(
+                        "Failed to add sub-issue #2 to parent #1. Issue may not contain duplicate"
+                                + " sub-issues and Sub issue may only have one parent",
+                        "Failed to add sub-issue #2 to parent #1. Issue may not contain duplicate"
+                                + " sub-issues",
+                        "An error occurred while adding the blocking issue to the issue. Validation"
+                                + " failed: Target issue has already been taken");
         assertThat(issue(0).subIssues).containsExactly(issue(1).id);
         assertThat(issue(2).blockedBy).containsExactly(issue(3).id);
     }

@@ -1,0 +1,2 @@
+title: Refuse an existing sub-issue or blocker in the GitHub stand-in with the words GitHub uses through GraphQL, so a caller tested against it recognizes the refusal of the real GitHub.
+type: fixed
