@@ -16,6 +16,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -42,15 +43,19 @@ import org.jspecify.annotations.Nullable;
  * a generated log instead of its body, and a status of zero for a connection lost after the request
  * was sent. Only synchronous {@code send} is offered.
  */
-public final class ReplayHttpClient extends HttpClient {
+public class ReplayHttpClient extends HttpClient {
     /** The resource path of the recordings, each {@code <name>.json}. */
     public static final String RECORDINGS = "/org/fuin/porelo/forge/github/recordings/";
+
+    /** The member of a recorded exchange that holds a body that is no text. */
+    public static final String BODY_BASE64 = "body_base64";
 
     private static final Pattern NAME = Pattern.compile("[A-Za-z][A-Za-z0-9-]*");
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private final Queue<Answer> answers = new ArrayDeque<>();
     private final List<HttpRequest> requests = new ArrayList<>();
+    private final List<byte[]> bodies = new ArrayList<>();
     private @Nullable Function<HttpRequest, Answer> otherwise;
     private volatile Redirect redirects = Redirect.NEVER;
 
@@ -91,6 +96,11 @@ public final class ReplayHttpClient extends HttpClient {
         return List.copyOf(requests);
     }
 
+    /** Returns the body of each request sent so far, in order, empty for one without a body. */
+    public synchronized List<byte[]> bodies() {
+        return bodies.stream().map(byte[]::clone).toList();
+    }
+
     /**
      * Reads a recording's answers, in the order they were recorded, for a caller to queue as they
      * are or changed.
@@ -117,6 +127,12 @@ public final class ReplayHttpClient extends HttpClient {
             for (JsonNode exchange : exchanges) {
                 Map<String, List<String>> headers =
                         JSON.convertValue(exchange.path("headers"), new TypeReference<>() {});
+                if (exchange.has(BODY_BASE64)) {
+                    byte[] bytes =
+                            Base64.getDecoder().decode(exchange.path(BODY_BASE64).textValue());
+                    recorded.add(new Answer(exchange.path("status").intValue(), headers, bytes));
+                    continue;
+                }
                 String body = exchange.path("body").textValue();
                 if (body == null && exchange.path("bodyBytes").canConvertToInt()) {
                     body = generated(exchange.path("bodyBytes").intValue());
@@ -157,6 +173,10 @@ public final class ReplayHttpClient extends HttpClient {
             throws IOException {
         Objects.requireNonNull(request, "request");
         Objects.requireNonNull(handler, "handler");
+        byte[] sent = body(request);
+        synchronized (this) {
+            bodies.add(sent);
+        }
         Answer answer = next(request);
         if (answer.status() == 0) {
             // A recorded status of zero is a connection lost after the request was sent.
@@ -194,10 +214,7 @@ public final class ReplayHttpClient extends HttpClient {
                         }
                         if (sent) return;
                         sent = true;
-                        subscriber.onNext(
-                                List.of(
-                                        java.nio.ByteBuffer.wrap(
-                                                answer.body().getBytes(StandardCharsets.UTF_8))));
+                        subscriber.onNext(List.of(java.nio.ByteBuffer.wrap(answer.bytes())));
                         if (!terminated) {
                             terminated = true;
                             subscriber.onComplete();
@@ -242,6 +259,37 @@ public final class ReplayHttpClient extends HttpClient {
                 return Version.HTTP_1_1;
             }
         };
+    }
+
+    /** Reads a request's body, failing as the JDK does when it is not of the length it names. */
+    private static byte[] body(HttpRequest request) throws IOException {
+        HttpRequest.BodyPublisher publisher = request.bodyPublisher().orElse(null);
+        if (publisher == null) return new byte[0];
+        var reader = HttpResponse.BodySubscribers.ofByteArray();
+        publisher.subscribe(
+                new java.util.concurrent.Flow.Subscriber<>() {
+                    public void onSubscribe(java.util.concurrent.Flow.Subscription subscription) {
+                        reader.onSubscribe(subscription);
+                    }
+
+                    public void onNext(java.nio.ByteBuffer item) {
+                        reader.onNext(List.of(item));
+                    }
+
+                    public void onError(Throwable failure) {
+                        reader.onError(failure);
+                    }
+
+                    public void onComplete() {
+                        reader.onComplete();
+                    }
+                });
+        byte[] read = bodyOf(reader);
+        long length = publisher.contentLength();
+        if (length >= 0 && length != read.length) {
+            throw new IOException("The request's body is not of its length");
+        }
+        return read;
     }
 
     /** Waits for the body, and throws its failure as the JDK's {@code send} does: unwrapped. */
@@ -332,9 +380,26 @@ public final class ReplayHttpClient extends HttpClient {
      *
      * @param status the HTTP status
      * @param headers the headers, each name with its values; copied
-     * @param body the body as text, sent as UTF-8
+     * @param body the body as text, sent as UTF-8; empty when it is no text
+     * @param binary the body when it is no text, else null
      */
-    public record Answer(int status, Map<String, List<String>> headers, String body) {
+    public record Answer(
+            int status, Map<String, List<String>> headers, String body, byte @Nullable [] binary) {
+        /** An answer whose body is text. */
+        public Answer(int status, Map<String, List<String>> headers, String body) {
+            this(status, headers, body, null);
+        }
+
+        /** An answer whose body is no text. */
+        public Answer(int status, Map<String, List<String>> headers, byte[] binary) {
+            this(status, headers, "", binary.clone());
+        }
+
+        /** Returns the body as it is sent. */
+        byte[] bytes() {
+            return binary != null ? binary : body.getBytes(StandardCharsets.UTF_8);
+        }
+
         /**
          * Copies the headers, so a later change to the given map does not reach the answer, and
          * refuses names an {@link HttpHeaders} cannot hold, such as one given twice in different

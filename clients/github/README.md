@@ -5,7 +5,8 @@ and replies, check runs, Actions runs, jobs and logs, git refs, the authenticate
 membership and collaborator permissions, an account's profile, SSH keys and signing keys, repositories, forks, a
 repository's deploy keys, commits and labels, closing a pull request, the repositories an App installation reaches
 and a commit's combined status; and issues, read, created and updated, with their comments, an organization's issue
-fields, and sub-issues and blockers, read, added and removed, issues and board items also read only when changed.
+fields, and sub-issues and blockers, read, added and removed, issues and board items also read only when changed;
+and the attachments of issues on github.com, uploaded and downloaded.
 GraphQL supplies paged review threads and their resolution, issue writes in batches (create with labels, close,
 reopen, comment), an issue's labels, sub-issues and blockers, and an organization project's board: its fields and
 their options, read and added, its items with their issues and values, adding items, setting field values and links,
@@ -108,7 +109,7 @@ Page<PullRequestSimple> open = github.pulls(token, "owner", "repo", "open", 1, 5
   caller's bound does not affect a log: `jobLogs` returns a `JobLog`, read to its end however long and keeping its
   last 1 MiB, with `cut` saying whether it was longer.
 - The `HttpObserver` of the `Http` given is told of every request, one without an answer included: its route as GitHub's
-  description names it, `/graphql`, `/{username}.keys` or, for a job log's store, `/{log}`. The client adds
+  description names it, `/graphql`, `/{username}.keys`, for a job log's store `/{log}` or an attachment's route. The client adds
   `porelo.repository` (`owner/name`) and `porelo.board` (`owner/number`), each `unknown` when GitHub's answer does
   not confirm it, and a GraphQL document's name and cost as `porelo.graphql.operation` and `porelo.graphql.cost`. A
   request whose answer did not arrive carries none of them; one that names its object by node id, or several
@@ -172,6 +173,34 @@ Page<PullRequestSimple> open = github.pulls(token, "owner", "repo", "open", 1, 5
   issue without a parent, as for a missing one; `parentIssueUrl` shows it beforehand. A sub-issue and a blocking
   issue may be in another repository of the same owner, as recorded; GraphQL's `subIssues` and `blockedBy` list such
   an issue too, as measured. GitHub's issue list shows a new issue some seconds after it is made.
+
+## Attachments of an issue
+
+```java
+Attachment made =
+        github.uploadAttachment(token, repositoryId, "shot.png", AttachmentType.PNG, bytes, length);
+// Write made.markdown() into the issue's text, then:
+DownloadedAttachment got =
+        github.downloadAttachment(token, "owner", "repo", 5, made.url(), into);
+```
+
+- Both calls work on github.com alone. A client whose API is not exactly `https://api.github.com/` refuses them before
+  anything is sent, so another host's token never reaches github.com's upload host.
+- **GitHub documents neither the upload nor the signed addresses.** The upload is a `POST` of the bytes to
+  `https://uploads.github.com/user-attachments/assets` with the content type, the name and the repository's numeric
+  id. It takes the types of `AttachmentType`: PNG, JPEG, GIF, SVG and MP4. No call deletes an uploaded file.
+- An uploaded file in a private repository is reached only where GitHub shows it as a picture or a player. The
+  download reads the issue's text as HTML and takes the address GitHub signed there, valid for 300 seconds as measured,
+  without the token. Otherwise it fails as `ATTACHMENT_NOT_SHOWN`; that read may lag up to a minute behind a change.
+- GitHub shows an image written `![name](address)`, also in a list line. It shows a video written `[name](address)`
+  only in a paragraph of its own, which may be indented below a list line; `Attachment.markdown` holds the right form.
+- A file attached on GitHub's page that is neither an image nor a video has an address under
+  `user-attachments/files`, and GitHub gives it to no token. From a public repository it is downloaded without one;
+  for a private repository the call is refused, saying so. `AttachmentLink` tells the two forms apart.
+- The caller's streams stay the caller's to close. What they throw stops the call and comes back as the cause of an
+  `UncheckedIOException`, an `Error` as it is; neither stream is touched after the call returns. A download sets no limit on the bytes: a caller
+  that has one throws from its stream. Each transfer has five times the request timeout.
+- An `Exchange` names the path `/{attachment}` for the store's signed address, never the address itself.
 
 ## Through its interfaces
 
@@ -482,6 +511,10 @@ and `exec:java@live-github-issues` reads them strictly, both with the same token
 `meta` is recorded by `exec:java@record-github-meta` and read strictly by `exec:java@live-github-meta`, each one
 request without a token and nothing else. The recording keeps the host keys whole and the first entry alone of every
 other list, since GitHub's address ranges are long and change often.
+
+`exec:java@record-github-attachments` records the attachment calls the same way and checks them live, a picture and a
+video up and down; `-Dattachment.on.page=<address>` names a file attached on GitHub's page of a public repository,
+which it downloads without a token.
 
 The `github-live` profile runs the strict reading scenario against the kept review fixture and a newly
 dispatched Actions run. Workflow proposals are delivered separately for installation by the repository owner.

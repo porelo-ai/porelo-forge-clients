@@ -26,6 +26,7 @@ public final class GitHubException extends RuntimeException {
     private boolean write;
     private boolean mayHaveApplied;
     private boolean malformed;
+    private @Nullable FailureKind own;
 
     GitHubException(int status, String message) {
         this(status, message, status == 0 ? Delivery.NOT_SENT : Delivery.ANSWERED, null, false);
@@ -90,6 +91,27 @@ public final class GitHubException extends RuntimeException {
     static GitHubException malformedToken() {
         GitHubException failure = new GitHubException(0, "Invalid access token");
         failure.credentialRefused = true;
+        return failure;
+    }
+
+    /** A call the client refuses by a rule of its own, before anything is sent. */
+    static GitHubException notSent(String message) {
+        GitHubException failure = new GitHubException(0, message);
+        failure.own = FailureKind.REFUSED;
+        return failure;
+    }
+
+    /** An attachment GitHub's answer does not show. */
+    static GitHubException attachmentNotShown(String message) {
+        GitHubException failure = new GitHubException(200, message);
+        failure.own = FailureKind.ATTACHMENT_NOT_SHOWN;
+        return failure;
+    }
+
+    /** An answer that sends the client where it does not go. */
+    static GitHubException misdirected(int status, String message) {
+        GitHubException failure = new GitHubException(status, message);
+        failure.own = FailureKind.REFUSED;
         return failure;
     }
 
@@ -171,6 +193,7 @@ public final class GitHubException extends RuntimeException {
                     case REFUSED -> new GitHubException(422, message);
                     case MALFORMED -> new GitHubException(200, message).malformed();
                     case UNAVAILABLE -> new GitHubException(503, message);
+                    case ATTACHMENT_NOT_SHOWN -> attachmentNotShown(message);
                 };
         return failure;
     }
@@ -197,6 +220,9 @@ public final class GitHubException extends RuntimeException {
      * before anything else, as is a GraphQL mutation answered with data beside its errors.
      */
     public FailureKind kind() {
+        if (own != null) {
+            return own;
+        }
         if (credentialRefused) {
             return FailureKind.CREDENTIAL_REFUSED;
         }

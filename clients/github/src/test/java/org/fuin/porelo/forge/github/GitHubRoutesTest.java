@@ -35,7 +35,12 @@ class GitHubRoutesTest {
                 .filteredOn(route -> !described(paths, route))
                 .as("those no description of the REST API names")
                 .containsExactlyInAnyOrder(
-                        GitHubRoutes.GRAPHQL, GitHubRoutes.KEY_PAGE, GitHubRoutes.LOG_STORE);
+                        GitHubRoutes.GRAPHQL,
+                        GitHubRoutes.KEY_PAGE,
+                        GitHubRoutes.LOG_STORE,
+                        GitHubRoutes.ATTACHMENT_UPLOAD,
+                        GitHubRoutes.ATTACHMENT_ON_PAGE,
+                        GitHubRoutes.ATTACHMENT_STORE);
     }
 
     private static boolean described(JsonNode paths, Route route) {

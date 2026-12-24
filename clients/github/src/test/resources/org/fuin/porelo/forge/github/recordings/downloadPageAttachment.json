@@ -1,0 +1,30 @@
+{
+  "request_uri" : "/user-attachments/files/1/test.zip",
+  "status" : 302,
+  "headers" : {
+    "content-type" : [ "text/html; charset=utf-8" ],
+    "date" : [ "Thu, 24 Dec 2026 11:35:35 GMT" ],
+    "location" : [ "https://objects.githubusercontent.com/attachment" ],
+    "x-github-request-id" : [ "fe6b:7cde5:2943898:3a0f0a4:6b2d0382" ]
+  },
+  "body" : "",
+  "exchanges" : [ {
+    "request_uri" : "/user-attachments/files/1/test.zip",
+    "status" : 302,
+    "headers" : {
+      "content-type" : [ "text/html; charset=utf-8" ],
+      "date" : [ "Thu, 24 Dec 2026 11:35:35 GMT" ],
+      "location" : [ "https://objects.githubusercontent.com/attachment" ],
+      "x-github-request-id" : [ "fe6b:7cde5:2943898:3a0f0a4:6b2d0382" ]
+    },
+    "body" : ""
+  }, {
+    "status" : 200,
+    "headers" : {
+      "content-type" : [ "application/zip" ],
+      "date" : [ "Thu, 24 Dec 2026 11:35:36 GMT" ],
+      "etag" : [ "\"0x8DF5F4F80BB8331\"" ]
+    },
+    "body_base64" : "UEsDBBQACAAIAJldlV0AAAAAAAAAAAAAAAAIACAAdGVzdC50eHR1eAsAAQToAwAABOgDAABVVA0AByMDKWsjAylrIwMpawtxDQ7hAgBQSwcIvteD9wcAAAAFAAAAUEsBAhQDFAAIAAgAmV2VXb7Xg/cHAAAABQAAAAgAGAAAAAAAAAAAALSBAAAAAHRlc3QudHh0dXgLAAEE6AMAAAToAwAAVVQFAAEjAylrUEsFBgAAAAABAAEATgAAAF0AAAAAAA=="
+  } ]
+}

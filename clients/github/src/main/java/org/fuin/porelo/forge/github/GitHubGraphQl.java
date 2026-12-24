@@ -1451,7 +1451,8 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
         return switch (failure.kind()) {
             case RATE_LIMITED -> Batch.Kind.RATE_LIMITED;
             case CREDENTIAL_REFUSED, NOT_FOUND, REFUSED -> Batch.Kind.REFUSED;
-            case WRITE_OUTCOME_UNKNOWN, MALFORMED, UNAVAILABLE -> Batch.Kind.UNKNOWN;
+            case WRITE_OUTCOME_UNKNOWN, MALFORMED, UNAVAILABLE, ATTACHMENT_NOT_SHOWN ->
+                    Batch.Kind.UNKNOWN;
         };
     }
 

@@ -1,5 +1,7 @@
 package org.fuin.porelo.forge.github;
 
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.URI;
 import java.time.Instant;
 import java.util.List;
@@ -454,4 +456,40 @@ public interface GitHub {
             int perPage,
             List<Long> fieldIds,
             @Nullable String etag);
+
+    /**
+     * Uploads a file, which belongs to no issue until a text links it. GitHub takes the types of
+     * {@link AttachmentType} alone and refuses a file too large itself. This works on github.com;
+     * for any other host the call is refused before anything is sent. A lost answer is {@link
+     * FailureKind#WRITE_OUTCOME_UNKNOWN}; no call deletes an uploaded file.
+     *
+     * @param repositoryId the numeric id of the repository whose readers may see the file
+     * @param name the file's name, whose ending has to fit the type
+     * @param bytes the file, which stays the caller's to close; what it throws comes back as the
+     *     cause of an {@link java.io.UncheckedIOException}, an {@link Error} as it is
+     * @param length how many bytes the stream holds; the call fails when it holds more or fewer
+     */
+    Attachment uploadAttachment(
+            String token,
+            long repositoryId,
+            String name,
+            AttachmentType type,
+            InputStream bytes,
+            long length);
+
+    /**
+     * Downloads an attachment an issue's text links. An uploaded one is found where GitHub shows it
+     * in the issue as a picture or a player, else the call fails as {@link
+     * FailureKind#ATTACHMENT_NOT_SHOWN}; GitHub's read may lag up to a minute behind a change of
+     * the text. A file attached on GitHub's page comes from a public repository alone, since GitHub
+     * gives it to no token; for a private one the call is refused. This works on github.com; for
+     * any other host the call is refused before anything is sent.
+     *
+     * @param link one of the forms of {@link AttachmentLink}
+     * @param into takes the bytes as they come and stays the caller's to close; after a failure it
+     *     may hold a part of the file. What it throws stops the download and comes back as the
+     *     cause of an {@link java.io.UncheckedIOException}, an {@link Error} as it is.
+     */
+    DownloadedAttachment downloadAttachment(
+            String token, String owner, String repo, long issueNumber, URI link, OutputStream into);
 }

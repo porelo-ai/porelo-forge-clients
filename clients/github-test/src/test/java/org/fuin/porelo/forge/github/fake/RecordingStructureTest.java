@@ -84,6 +84,7 @@ class RecordingStructureTest {
                     "deleteReviewComment",
                     "deleteSigningKey",
                     "deployKeys",
+                    "downloadPageAttachment",
                     "failed",
                     "failed-tests",
                     "fork",
@@ -163,6 +164,7 @@ class RecordingStructureTest {
                     "updateCheckRun",
                     "updateIssueComment",
                     "updateReviewComment",
+                    "uploadAttachment",
                     "user",
                     "userRepositories");
 
@@ -194,6 +196,12 @@ class RecordingStructureTest {
      */
     static final Map<String, String> ACCEPTED =
             Map.ofEntries(
+                    Map.entry(
+                            "downloadAttachment $.body_html: missing in the fake",
+                            "the stand-in serves no attachments, so it shows no text as HTML"),
+                    Map.entry(
+                            "downloadAttachment $.body: not in the recording",
+                            "as body_html: the stand-in answers with the Markdown"),
                     Map.entry(
                             "issueBoardByNumber $.data.r0.i0.stateReason: recorded string, fake null",
                             "the state, not the shape: GitHub's issue was closed and reopened before this"
@@ -277,6 +285,7 @@ class RecordingStructureTest {
     static final Map<String, String> WRITES =
             Map.ofEntries(
                     Map.entry("createIssue", "POST"),
+                    Map.entry("uploadAttachment", "POST"),
                     Map.entry("updateIssue", "PATCH"),
                     Map.entry("addSubIssue", "POST"),
                     Map.entry("addCrossSubIssue", "POST"),

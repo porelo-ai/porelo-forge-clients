@@ -24,5 +24,10 @@ public enum FailureKind {
      */
     MALFORMED,
     /** GitHub could not be reached or failed itself. */
-    UNAVAILABLE
+    UNAVAILABLE,
+    /**
+     * GitHub does not show the attachment in the issue it was asked of: the text does not hold it
+     * as a picture or a player, or was written so lately that GitHub's read lags behind.
+     */
+    ATTACHMENT_NOT_SHOWN
 }

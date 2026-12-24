@@ -19,6 +19,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLParameters;
+import org.fuin.porelo.forge.github.replay.ReplayHttpClient;
 
 /** Observes only responses to the client calls; output remains in memory until scrubbed. */
 final class RecordingHttpClient extends HttpClient {
@@ -46,15 +47,19 @@ final class RecordingHttpClient extends HttpClient {
     public <T> HttpResponse<T> send(HttpRequest request, HttpResponse.BodyHandler<T> handler)
             throws IOException, InterruptedException {
         lastRequest = request;
-        HttpResponse<T> response = delegate.send(request, handler);
+        var read = new java.io.ByteArrayOutputStream();
+        HttpResponse<T> response =
+                delegate.send(request, info -> new Copying<>(handler.apply(info), read));
         // The key page is read as bytes, up to its bound; it is text all the same.
         String body =
                 switch (response.body()) {
                     case String text -> text;
                     case byte[] bytes -> new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
+                    // An attachment, written to a stream: its bytes are no text.
+                    case Long written -> null;
                     default ->
                             throw new IllegalArgumentException(
-                                    "The fixture transport captures only text bodies");
+                                    "The fixture transport captures only texts and attachments");
                 };
         ObjectNode recorded = json.createObjectNode();
         // Redirect queries may contain storage signatures that are unknown to the fixture.
@@ -93,9 +98,48 @@ final class RecordingHttpClient extends HttpClient {
             }
         }
         recorded.set("headers", json.valueToTree(headers));
-        recorded.put("body", body);
+        if (body != null) recorded.put("body", body);
+        else
+            recorded.put(
+                    ReplayHttpClient.BODY_BASE64,
+                    java.util.Base64.getEncoder().encodeToString(read.toByteArray()));
         exchanges.add(recorded);
         return response;
+    }
+
+    /** Copies what a reader is given, before it takes it. */
+    private record Copying<T>(
+            HttpResponse.BodySubscriber<T> reader, java.io.ByteArrayOutputStream copy)
+            implements HttpResponse.BodySubscriber<T> {
+        @Override
+        public java.util.concurrent.CompletionStage<T> getBody() {
+            return reader.getBody();
+        }
+
+        @Override
+        public void onSubscribe(java.util.concurrent.Flow.Subscription subscription) {
+            reader.onSubscribe(subscription);
+        }
+
+        @Override
+        public void onNext(List<java.nio.ByteBuffer> items) {
+            for (var item : items) {
+                byte[] bytes = new byte[item.remaining()];
+                item.duplicate().get(bytes);
+                copy.writeBytes(bytes);
+            }
+            reader.onNext(items);
+        }
+
+        @Override
+        public void onError(Throwable failure) {
+            reader.onError(failure);
+        }
+
+        @Override
+        public void onComplete() {
+            reader.onComplete();
+        }
     }
 
     /** Uses the caller’s transport configuration. */

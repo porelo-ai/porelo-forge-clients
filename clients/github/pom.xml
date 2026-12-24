@@ -280,6 +280,20 @@
                         </configuration>
                     </execution>
                     <execution>
+                        <id>record-github-attachments</id>
+                        <goals>
+                            <goal>java</goal>
+                        </goals>
+                        <configuration>
+                            <mainClass>org.fuin.porelo.forge.github.GitHubAttachmentRecorder</mainClass>
+                            <classpathScope>test</classpathScope>
+                            <arguments>
+                                <argument>${project.basedir}/src/test/resources/org/fuin/porelo/forge/github/recordings</argument>
+                                <argument>${attachment.on.page}</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
+                    <execution>
                         <id>kept-github-issues</id>
                         <goals>
                             <goal>java</goal>

@@ -6,8 +6,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.net.ConnectException;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.net.http.HttpClient.Redirect;
@@ -34,6 +38,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.fuin.porelo.forge.github.model.*;
 import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.Route;
 import org.fuin.porelo.forge.http.Sent;
 import org.jspecify.annotations.Nullable;
 
@@ -75,8 +80,24 @@ public final class GitHubClient implements GitHub {
      */
     public static final Duration DEFAULT_RATE_LIMIT_DELAY = Duration.ofMinutes(1);
 
+    private static final String JSON = "application/vnd.github+json";
+
+    /** Asks for texts as GitHub shows them, beside or instead of their Markdown. */
+    private static final String HTML = "application/vnd.github.html+json";
+
+    /**
+     * The only API whose attachments are known; a token never goes to its upload host for another.
+     */
+    private static final String API_OF_ATTACHMENTS = "https://api.github.com/";
+
+    private static final String UPLOADS = "https://uploads.github.com/";
+    private static final Pattern PAGE_STORE =
+            Pattern.compile("https://objects\\.githubusercontent\\.com/[^#\\s]*");
+
     /** The default successful-answer bound, up to what one Java array holds. */
     public static final int DEFAULT_MOST_ANSWER_BYTES = BoundedBytes.MOST;
+
+    private static final String API_VERSION = "2026-03-10";
 
     private final URI base;
     private final URI web;
@@ -186,15 +207,15 @@ public final class GitHubClient implements GitHub {
      * thread's uncaught exception handler, never to the call.
      */
     private void answered(String method, URI uri, int status, long bytes, long started) {
+        answered(method, uri.getRawPath(), status, bytes, started);
+    }
+
+    private void answered(String method, String path, int status, long bytes, long started) {
         Consumer<Exchange> current = listener;
         if (current == null || status == 0) return;
         Exchange exchange =
                 new Exchange(
-                        method,
-                        uri.getRawPath(),
-                        status,
-                        bytes,
-                        Duration.ofNanos(System.nanoTime() - started));
+                        method, path, status, bytes, Duration.ofNanos(System.nanoTime() - started));
         try {
             current.accept(exchange);
         } catch (RuntimeException listenerFailure) {
@@ -1079,6 +1100,211 @@ public final class GitHubClient implements GitHub {
                 answer.value().repositories(), answer.value().totalCount(), answer, page, perPage);
     }
 
+    @Override
+    public Attachment uploadAttachment(
+            String token,
+            long repositoryId,
+            String name,
+            AttachmentType type,
+            InputStream bytes,
+            long length) {
+        requireAttachments();
+        requireToken(token);
+        if (!type.fits(name) || name.chars().anyMatch(Character::isISOControl)) {
+            throw GitHubException.notSent(
+                    "The name does not fit a file of type "
+                            + type
+                            + "; GitHub takes attachments of the types "
+                            + AttachmentType.taken());
+        }
+        if (length <= 0) throw GitHubException.notSent("GitHub takes no empty attachment");
+        Asked asked =
+                Asked.of(GitHubRoutes.ATTACHMENT_UPLOAD)
+                        .query(
+                                "content_type="
+                                        + segment(type.contentType())
+                                        + "&name="
+                                        + segment(name)
+                                        + "&repository_id="
+                                        + number(repositoryId));
+        URI uri = URI.create(UPLOADS).resolve(asked.path());
+        OwnedStream file = new OwnedStream(bytes);
+        HttpRequest.Builder request =
+                HttpRequest.newBuilder(uri)
+                        .timeout(longTimeout())
+                        .header("Accept", JSON)
+                        .header("X-GitHub-Api-Version", API_VERSION)
+                        .header("Authorization", "Bearer " + token)
+                        .header("Content-Type", "application/octet-stream")
+                        .POST(
+                                HttpRequest.BodyPublishers.fromPublisher(
+                                        HttpRequest.BodyPublishers.ofInputStream(file::once),
+                                        length));
+        try (Sent<String> sent =
+                send(asked, uri, request, BoundedAnswer.json(rateLimitDelay, mostAnswerBytes))) {
+            check(sent.response(), List.of(token));
+            return Attachment.of(uploaded(sent.response()), name, type);
+        } catch (GitHubException failure) {
+            file.end();
+            Throwable broken = file.broken();
+            if (broken != null) throw callers(broken);
+            throw failure.onWrite(true);
+        } finally {
+            file.end();
+        }
+    }
+
+    private URI uploaded(HttpResponse<String> response) {
+        try {
+            URI url = new URI(json.readTree(response.body()).path("url").asText());
+            if (AttachmentLink.of(url).filter(link -> !link.onPage()).isPresent()) return url;
+        } catch (JsonProcessingException | URISyntaxException unreadable) {
+            // The failure below says it.
+        }
+        throw new GitHubException(
+                        response.statusCode(), "GitHub's answer names no address of the attachment")
+                .malformed();
+    }
+
+    @Override
+    public DownloadedAttachment downloadAttachment(
+            String token,
+            String owner,
+            String repo,
+            long issueNumber,
+            URI link,
+            OutputStream into) {
+        requireAttachments();
+        AttachmentLink wanted =
+                AttachmentLink.of(link)
+                        .orElseThrow(
+                                () ->
+                                        GitHubException.notSent(
+                                                "Not the address of an attachment on GitHub"));
+        if (wanted.onPage()) {
+            if (repository(token, owner, repo)._private()) {
+                throw GitHubException.notSent(
+                        "GitHub gives a file attached on its page in a private repository only to a"
+                                + " signed-in browser, never to a token");
+            }
+            return downloadFromPage(wanted, into);
+        }
+        URI signed =
+                wanted.signedIn(shownIssue(token, owner, repo, issueNumber))
+                        .orElseThrow(
+                                () ->
+                                        GitHubException.attachmentNotShown(
+                                                "GitHub does not show the attachment in the"
+                                                        + " issue"));
+        return download(signed, into);
+    }
+
+    /** Reads an issue's text as GitHub shows it, empty when it has none. */
+    private String shownIssue(String token, String owner, String repo, long issueNumber) {
+        Asked asked = Asked.ofRepo(GitHubRoutes.ISSUES_GET, owner, repo, number(issueNumber));
+        List<String> credentials = List.of(token);
+        BoundedAnswer answer = BoundedAnswer.json(rateLimitDelay, mostAnswerBytes);
+        URI uri = base.resolve(asked.path());
+        try (Sent<String> sent =
+                send(token, asked, uri, null, true, answer, null, timeout(), HTML)) {
+            HttpResponse<String> response = sent.response();
+            check(response, credentials);
+            try {
+                Issue issue =
+                        GitHubJson.read(
+                                json,
+                                response.body(),
+                                json.constructType(Issue.class),
+                                credentials);
+                return Objects.requireNonNullElse(issue.bodyHtml(), "");
+            } catch (GitHubException undecodable) {
+                asked.tellUnread(sent);
+                throw answered(
+                                response.statusCode(),
+                                undecodable,
+                                RateLimit.read(response.headers(), Instant.now()),
+                                GitHubWords.requestId(response.headers(), credentials))
+                        .malformed();
+            }
+        }
+    }
+
+    /** Downloads a file attached on GitHub's page of a public repository, without a token. */
+    DownloadedAttachment downloadFromPage(AttachmentLink file, OutputStream into) {
+        BoundedAnswer answer = BoundedAnswer.json(rateLimitDelay, mostAnswerBytes);
+        Asked asked = new Asked(GitHubRoutes.ATTACHMENT_ON_PAGE, "", null, null, null);
+        URI uri = URI.create(file.address().toASCIIString());
+        HttpRequest.Builder request = HttpRequest.newBuilder(uri).timeout(timeout()).GET();
+        String location;
+        try (Sent<String> sent = send(asked, uri, request, answer)) {
+            HttpResponse<String> response = sent.response();
+            List<String> locations = response.headers().allValues("Location");
+            if (response.statusCode() >= 400) check(response, List.of());
+            if (response.statusCode() != 302
+                    || locations.size() != 1
+                    || !PAGE_STORE.matcher(locations.getFirst()).matches()) {
+                throw GitHubException.misdirected(
+                        response.statusCode(), "GitHub sent the download elsewhere than its store");
+            }
+            location = locations.getFirst();
+        }
+        try {
+            return download(new URI(location), into);
+        } catch (URISyntaxException unreadable) {
+            throw GitHubException.misdirected(
+                    302, "GitHub's redirect of the download is no address");
+        }
+    }
+
+    /**
+     * Downloads from a signed address, whose query is the right to it: no token goes there, and
+     * neither the listener nor a failure is told the address.
+     */
+    private DownloadedAttachment download(URI signed, OutputStream into) {
+        Route route = GitHubRoutes.ATTACHMENT_STORE;
+        AttachmentSink sink = new AttachmentSink(into, rateLimitDelay);
+        GitHubException failure = null;
+        long started = System.nanoTime();
+        try (Sent<Long> sent =
+                http.send(
+                        route, HttpRequest.newBuilder(signed).timeout(longTimeout()).GET(), sink)) {
+            failure = sink.verdict();
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            failure = interrupted();
+        } catch (IOException | IllegalArgumentException ex) {
+            GitHubException verdict = sink.verdict();
+            failure = verdict != null ? verdict : failed(ex);
+        } finally {
+            sink.end();
+        }
+        answered(route.method(), route.template(), sink.status(), sink.written(), started);
+        Throwable broken = sink.broken();
+        if (broken != null) throw callers(broken);
+        if (failure != null) throw failure;
+        return new DownloadedAttachment(
+                mediaType(sink.headers().firstValue("Content-Type").orElse("")), sink.written());
+    }
+
+    private static String mediaType(String contentType) {
+        String type = contentType.split(";", 2)[0].strip().toLowerCase(Locale.ROOT);
+        return type.isEmpty() ? "application/octet-stream" : type;
+    }
+
+    /** What the caller's own stream threw, as the caller is given it. */
+    private static RuntimeException callers(Throwable broken) {
+        if (broken instanceof Error error) throw error;
+        return new UncheckedIOException(
+                "The caller's stream failed",
+                broken instanceof IOException io ? io : new IOException(broken));
+    }
+
+    private void requireAttachments() {
+        if (!base.toString().equals(API_OF_ATTACHMENTS)) {
+            throw GitHubException.notSent("Attachments are known on github.com alone");
+        }
+    }
+
     /** Reads a repository. */
     public FullRepository repository(String token, String owner, String repo) {
         return call(
@@ -1866,7 +2092,16 @@ public final class GitHubClient implements GitHub {
             BoundedAnswer answer = BoundedAnswer.log(rateLimitDelay);
             HttpResponse<String> response;
             try (Sent<String> sent =
-                    send(token, asked, uri, null, authenticate, answer, null, longTimeout())) {
+                    send(
+                            token,
+                            asked,
+                            uri,
+                            null,
+                            authenticate,
+                            answer,
+                            null,
+                            longTimeout(),
+                            JSON)) {
                 response = sent.response();
             }
             if (List.of(301, 302, 303, 307, 308).contains(response.statusCode())) {
@@ -2022,7 +2257,8 @@ public final class GitHubClient implements GitHub {
                 true,
                 BoundedAnswer.json(rateLimitDelay, mostAnswerBytes),
                 ifNoneMatch,
-                timeout());
+                timeout(),
+                JSON);
     }
 
     /** The token and every credential the body carries, the longest first, to scrub messages of. */
@@ -2076,23 +2312,21 @@ public final class GitHubClient implements GitHub {
             boolean authenticate,
             BoundedAnswer answer,
             @Nullable String ifNoneMatch,
-            Duration timeout) {
-        if (token != null && (token.isBlank() || token.chars().anyMatch(c -> c < 33 || c > 126))) {
-            throw GitHubException.malformedToken();
-        }
+            Duration timeout,
+            String accept) {
+        if (token != null) requireToken(token);
         // A tag holding a line break would add a header of its own to the request.
         if (ifNoneMatch != null && !ENTITY_TAG.matcher(ifNoneMatch).matches()) {
             throw new IllegalArgumentException("Invalid entity tag");
         }
         String method = asked.route().method();
-        Sent<String> sent;
-        long started = System.nanoTime();
+        HttpRequest.Builder request;
         try {
-            HttpRequest.Builder request =
+            request =
                     HttpRequest.newBuilder(uri)
                             .timeout(timeout)
-                            .header("Accept", "application/vnd.github+json")
-                            .header("X-GitHub-Api-Version", "2026-03-10");
+                            .header("Accept", accept)
+                            .header("X-GitHub-Api-Version", API_VERSION);
             if (token != null && authenticate && sameOrigin(base, uri)) {
                 request.header("Authorization", "Bearer " + token);
             }
@@ -2106,13 +2340,26 @@ public final class GitHubClient implements GitHub {
             } else {
                 request.method(method, HttpRequest.BodyPublishers.noBody());
             }
+        } catch (JsonProcessingException unwritable) {
+            throw new GitHubException(
+                    0, "GitHub request could not be written", Delivery.NOT_SENT, null, false);
+        } catch (IllegalArgumentException ex) {
+            throw failed(ex);
+        }
+        return send(asked, uri, request, answer);
+    }
+
+    /** Sends a request as it is built and tells the listener of its answer. */
+    private Sent<String> send(
+            Asked asked, URI uri, HttpRequest.Builder request, BoundedAnswer answer) {
+        String method = asked.route().method();
+        Sent<String> sent;
+        long started = System.nanoTime();
+        try {
             sent = http.send(asked.route(), request, answer);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw interrupted();
-        } catch (JsonProcessingException unwritable) {
-            throw new GitHubException(
-                    0, "GitHub request could not be written", Delivery.NOT_SENT, null, false);
         } catch (IOException | IllegalArgumentException ex) {
             // A transport may fail the exchange once the answer stops reading; its verdict stands.
             GitHubException exceeded = answer.exceeded();
@@ -2138,6 +2385,12 @@ public final class GitHubClient implements GitHub {
             throw listenerFailure;
         }
         return sent;
+    }
+
+    private static void requireToken(String token) {
+        if (token.isBlank() || token.chars().anyMatch(c -> c < 33 || c > 126)) {
+            throw GitHubException.malformedToken();
+        }
     }
 
     private static GitHubException interrupted() {

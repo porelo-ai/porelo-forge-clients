@@ -1,0 +1,22 @@
+{
+  "request_uri" : "/user-attachments/assets?content_type=image%2Fpng&name=pixel%2Epng&repository_id=1",
+  "status" : 201,
+  "headers" : {
+    "content-type" : [ "application/json; charset=utf-8" ],
+    "date" : [ "Thu, 24 Dec 2026 11:35:27 GMT" ],
+    "etag" : [ "\"6be20e3696aec3ac9503cdfef8f65c2aeebed570de350b0c12ad5960f2f0c3ae\"" ],
+    "x-github-request-id" : [ "eb5b:12c658:2fea5b:52a451:6b2d037e" ]
+  },
+  "body" : "{\"url\":\"https://github.com/user-attachments/assets/00000000-0000-4000-8000-000000000001\"}",
+  "exchanges" : [ {
+    "request_uri" : "/user-attachments/assets?content_type=image%2Fpng&name=pixel%2Epng&repository_id=1",
+    "status" : 201,
+    "headers" : {
+      "content-type" : [ "application/json; charset=utf-8" ],
+      "date" : [ "Thu, 24 Dec 2026 11:35:27 GMT" ],
+      "etag" : [ "\"6be20e3696aec3ac9503cdfef8f65c2aeebed570de350b0c12ad5960f2f0c3ae\"" ],
+      "x-github-request-id" : [ "eb5b:12c658:2fea5b:52a451:6b2d037e" ]
+    },
+    "body" : "{\"url\":\"https://github.com/user-attachments/assets/00000000-0000-4000-8000-000000000001\"}"
+  } ]
+}

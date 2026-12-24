@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
+import org.fuin.porelo.forge.github.replay.ReplayHttpClient;
 
 /** Scrubs only in memory; no raw live payload reaches a file. */
 final class RecordingScrubber {
@@ -30,6 +31,15 @@ final class RecordingScrubber {
                             + "(?:\\?([^#\\s\"'<>\\\\{]*))?(?:#[^\\s\"'<>\\\\{]*)?",
                     Pattern.CASE_INSENSITIVE);
     private static final String API_HOST = "api.github.com";
+
+    /** GitHub's own hosts of attachments: they name nobody, and the client takes no other. */
+    private static final Set<String> ATTACHMENT_HOSTS =
+            Set.of(
+                    "github.com",
+                    "uploads.github.com",
+                    "private-user-images.githubusercontent.com",
+                    "objects.githubusercontent.com");
+
     private static final Set<String> GIT_IDENTITIES = Set.of("author", "committer", "tagger");
     private static final String GITHUB_COMMITTER = "noreply@github.com";
     private static final Set<String> COMMIT_ACCOUNTS = Set.of("author", "committer");
@@ -56,6 +66,7 @@ final class RecordingScrubber {
     // The accounts the recording was told about, then the commit accounts it learns.
     private final java.util.Map<String, String> identities;
     private int commitAccounts;
+    private boolean attachments;
     private final List<String> gitNames = new java.util.ArrayList<>();
     private final java.util.Map<String, String> hosts = new java.util.HashMap<>();
     // A real account's or App's id, node id, slug and name, and the fixture text that replaces it.
@@ -72,6 +83,12 @@ final class RecordingScrubber {
                 secrets.stream()
                         .sorted(java.util.Comparator.comparingInt(String::length).reversed())
                         .toList();
+    }
+
+    /** Keeps the names of the hosts attachments lie on, for a recording of attachments. */
+    RecordingScrubber keepingAttachmentHosts() {
+        attachments = true;
+        return this;
     }
 
     JsonNode scrub(JsonNode input) {
@@ -177,6 +194,9 @@ final class RecordingScrubber {
                                         && SIGNED.contains(field.getKey())
                                         && !field.getValue().isNull()) {
                                     result.putNull(field.getKey());
+                                } else if (field.getKey().equals(ReplayHttpClient.BODY_BASE64)) {
+                                    // No text, so nothing in it is an address or a name.
+                                    result.set(field.getKey(), field.getValue());
                                 } else if (CREDENTIAL_KEYS.contains(
                                         field.getKey().toLowerCase(Locale.ROOT))) {
                                     result.put(
@@ -254,6 +274,7 @@ final class RecordingScrubber {
         if (host.equals(API_HOST)) {
             return "example.org" + port;
         }
+        if (attachments && ATTACHMENT_HOSTS.contains(host)) return host + port;
         String fictional = hosts.get(host);
         if (fictional == null) {
             fictional = "host-" + (hosts.size() + 1) + ".example.org";

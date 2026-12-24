@@ -13,6 +13,15 @@ final class GitHubRoutes {
     /** Where a job log's redirect leads, an address of a store's own. */
     static final Route LOG_STORE = route("GET", "/{log}");
 
+    /** Where a file is uploaded, beside the API; no description names it. */
+    static final Route ATTACHMENT_UPLOAD = route("POST", "/user-attachments/assets");
+
+    /** A file attached on GitHub's page, which lies beside the API. */
+    static final Route ATTACHMENT_ON_PAGE = route("GET", "/user-attachments/files/{number}/{name}");
+
+    /** Where an attachment's bytes lie, a signed address of a store's own. */
+    static final Route ATTACHMENT_STORE = route("GET", "/{attachment}");
+
     static final Route ACTIONS_DOWNLOAD_JOB_LOGS_FOR_WORKFLOW_RUN =
             route("GET", "/repos/{owner}/{repo}/actions/jobs/{job_id}/logs");
     static final Route ACTIONS_LIST_JOBS_FOR_WORKFLOW_RUN =
