@@ -61,8 +61,14 @@ public final class GitHubClient implements GitHub {
     private static final Pattern ACCEPTED_PERMISSIONS =
             Pattern.compile("[a-z_]+=[a-z_]+(\\s*[;,]\\s*[a-z_]+=[a-z_]+)*");
 
-    /** The timeout each request carries, as the JDK applies it, when the caller names none. */
+    /**
+     * The timeout each request carries when the caller names none; it holds until the answer's body
+     * is read.
+     */
     public static final Duration DEFAULT_REQUEST_TIMEOUT = Duration.ofSeconds(60);
+
+    /** How many request timeouts a request may take whose bytes have no small bound, as a log's. */
+    private static final int LONG_REQUEST_TIMEOUTS = 5;
 
     /**
      * How long to wait after a rate limit whose answer names no wait, when the caller names none.
@@ -107,7 +113,8 @@ public final class GitHubClient implements GitHub {
      * Creates a reader with its own time limits; the supplied transport must never follow redirects
      * automatically.
      *
-     * @param requestTimeout the timeout each request carries, as the JDK applies it
+     * @param requestTimeout the timeout each request carries, its answer's body included; a job log
+     *     has five times as long
      * @param rateLimitDelay how long to wait after a rate limit whose answer names no wait
      */
     public GitHubClient(
@@ -246,14 +253,23 @@ public final class GitHubClient implements GitHub {
 
     /** The timeout of the next request: the configured one, cut to the deadline's time left. */
     private Duration timeout() {
+        return timeout(requestTimeout);
+    }
+
+    /** The timeout of a request with no small bound on its bytes, cut to the deadline too. */
+    private Duration longTimeout() {
+        return timeout(requestTimeout.multipliedBy(LONG_REQUEST_TIMEOUTS));
+    }
+
+    private Duration timeout(Duration whole) {
         if (deadline == null) {
-            return requestTimeout;
+            return whole;
         }
         Duration left = Duration.between(Instant.now(), deadline);
         if (left.isNegative() || left.isZero()) {
             throw new GitHubException(0, "GitHub request not sent: the call's deadline passed");
         }
-        return left.compareTo(requestTimeout) < 0 ? left : requestTimeout;
+        return left.compareTo(whole) < 0 ? left : whole;
     }
 
     /**
@@ -777,7 +793,6 @@ public final class GitHubClient implements GitHub {
         GitHubKeyPage page = new GitHubKeyPage(rateLimitDelay);
         byte[] bytes;
         long started = System.nanoTime();
-        // The body is read inside send, so the request timeout covers it too.
         try (Sent<byte[]> sent =
                 http.send(
                         asked.route(),
@@ -1835,7 +1850,7 @@ public final class GitHubClient implements GitHub {
     /**
      * Reads a job log, following at most five redirects and stripping authentication off origin. A
      * log is read to its end, however long, keeping its last 1 MiB, since a build reads a log's
-     * tail.
+     * tail. Each of its requests has five times the client's request timeout.
      */
     public JobLog jobLogs(String token, String owner, String repo, long jobId) {
         Objects.requireNonNull(token, "token");
@@ -1850,7 +1865,8 @@ public final class GitHubClient implements GitHub {
         for (int redirects = 0; redirects <= 5; redirects++) {
             BoundedAnswer answer = BoundedAnswer.log(rateLimitDelay);
             HttpResponse<String> response;
-            try (Sent<String> sent = send(token, asked, uri, null, authenticate, answer, null)) {
+            try (Sent<String> sent =
+                    send(token, asked, uri, null, authenticate, answer, null, longTimeout())) {
                 response = sent.response();
             }
             if (List.of(301, 302, 303, 307, 308).contains(response.statusCode())) {
@@ -2005,7 +2021,8 @@ public final class GitHubClient implements GitHub {
                 body,
                 true,
                 BoundedAnswer.json(rateLimitDelay, mostAnswerBytes),
-                ifNoneMatch);
+                ifNoneMatch,
+                timeout());
     }
 
     /** The token and every credential the body carries, the longest first, to scrub messages of. */
@@ -2058,7 +2075,8 @@ public final class GitHubClient implements GitHub {
             @Nullable Object body,
             boolean authenticate,
             BoundedAnswer answer,
-            @Nullable String ifNoneMatch) {
+            @Nullable String ifNoneMatch,
+            Duration timeout) {
         if (token != null && (token.isBlank() || token.chars().anyMatch(c -> c < 33 || c > 126))) {
             throw GitHubException.malformedToken();
         }
@@ -2072,7 +2090,7 @@ public final class GitHubClient implements GitHub {
         try {
             HttpRequest.Builder request =
                     HttpRequest.newBuilder(uri)
-                            .timeout(timeout())
+                            .timeout(timeout)
                             .header("Accept", "application/vnd.github+json")
                             .header("X-GitHub-Api-Version", "2026-03-10");
             if (token != null && authenticate && sameOrigin(base, uri)) {

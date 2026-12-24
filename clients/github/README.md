@@ -95,8 +95,9 @@ Page<PullRequestSimple> open = github.pulls(token, "owner", "repo", "open", 1, 5
   submitted too quickly", past GitHub's limit on new content a minute; any other 403 is a refusal. `rateLimit()` holds
   what the answer said, and `delay()` is its `Retry-After`, else the time until its reset when no request remains,
   else the client's `rateLimitDelay`: with requests left the limit was a secondary one, which the reset does not end.
-- Each request carries the client's `requestTimeout` as its timeout, which the JDK's `HttpClient` applies. Both are
-  constructor arguments of `GitHubClient` and `GitHubGraphQl`, by default `DEFAULT_REQUEST_TIMEOUT` (60 s) and
+- Each request carries the client's `requestTimeout` as its timeout, which holds until the answer's body is read; each
+  request of a job log has five times as long. `within` cuts either to its deadline. Timeout and delay are constructor
+  arguments of `GitHubClient` and `GitHubGraphQl`, by default `DEFAULT_REQUEST_TIMEOUT` (60 s) and
   `DEFAULT_RATE_LIMIT_DELAY` (1 min); the caller scales them to its network.
 - By default a successful answer is read whole, up to what one Java array holds (about 2 GiB): GitHub names no
   maximum for a commit message, a diff hunk or a project's text value, which many answers carry. A caller of

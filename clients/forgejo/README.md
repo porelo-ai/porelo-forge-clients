@@ -97,8 +97,9 @@ Page<PullRequest> open = forgejo.pulls(token, "owner", "repo", "open", "newest",
 - Forgejo 17 has no limiter for its API, measured with 6000 requests in 4 s, none refused and no rate-limit header; a
   429 can only come from what stands before it. `rateLimited()` is true on a 429, `rateLimit()` holds what the answer
   said, and `delay()` is its `Retry-After`, else the time until its reset, else the client's `rateLimitDelay`.
-- Each request carries the client's `requestTimeout` as its timeout, which the JDK's `HttpClient` applies. Both are
-  constructor arguments of `ForgejoClient`, by default `DEFAULT_REQUEST_TIMEOUT` (60 s) and `DEFAULT_RATE_LIMIT_DELAY`
+- Each request carries the client's `requestTimeout` as its timeout, which holds until the answer's body is read; each
+  request of a job log has five times as long. `within` cuts either to its deadline. Timeout and delay are constructor
+  arguments of `ForgejoClient`, by default `DEFAULT_REQUEST_TIMEOUT` (60 s) and `DEFAULT_RATE_LIMIT_DELAY`
   (1 min); the caller scales them to its network.
 - By default a successful answer is read whole, up to what one Java array holds (about 2 GiB): Forgejo names no
   maximum for a body, and some lists, such as `issueComments`, come unpaged. A caller may set a smaller bound with

@@ -41,8 +41,14 @@ public final class ForgejoClient implements Forgejo {
     private static final Pattern NEXT_LINK =
             Pattern.compile("rel=\"?next\"?(\\s|;|,|$)", Pattern.CASE_INSENSITIVE);
 
-    /** The timeout each request carries, as the JDK applies it, when the caller names none. */
+    /**
+     * The timeout each request carries when the caller names none; it holds until the answer's body
+     * is read.
+     */
     public static final Duration DEFAULT_REQUEST_TIMEOUT = Duration.ofSeconds(60);
+
+    /** How many request timeouts a request may take whose bytes have no small bound, as a log's. */
+    private static final int LONG_REQUEST_TIMEOUTS = 5;
 
     /**
      * How long to wait after a rate limit whose answer names no wait, when the caller names none.
@@ -74,7 +80,8 @@ public final class ForgejoClient implements Forgejo {
      * Creates a reader with its own time limits; the supplied transport must never follow redirects
      * automatically.
      *
-     * @param requestTimeout the timeout each request carries, as the JDK applies it
+     * @param requestTimeout the timeout each request carries, its answer's body included; a job log
+     *     has five times as long
      * @param rateLimitDelay how long to wait after a rate limit whose answer names no wait
      */
     public ForgejoClient(
@@ -143,14 +150,23 @@ public final class ForgejoClient implements Forgejo {
 
     /** The timeout of the next request: the configured one, cut to the deadline's time left. */
     private Duration timeout() {
+        return timeout(requestTimeout);
+    }
+
+    /** The timeout of a request with no small bound on its bytes, cut to the deadline too. */
+    private Duration longTimeout() {
+        return timeout(requestTimeout.multipliedBy(LONG_REQUEST_TIMEOUTS));
+    }
+
+    private Duration timeout(Duration whole) {
         if (deadline == null) {
-            return requestTimeout;
+            return whole;
         }
         Duration left = Duration.between(Instant.now(), deadline);
         if (left.isNegative() || left.isZero()) {
             throw new ForgejoException(0, "Forgejo request not sent: the call's deadline passed");
         }
-        return left.compareTo(requestTimeout) < 0 ? left : requestTimeout;
+        return left.compareTo(whole) < 0 ? left : whole;
     }
 
     /**
@@ -564,7 +580,6 @@ public final class ForgejoClient implements Forgejo {
         URI uri = base.resolve("../../" + asked.path());
         KeyPage page = new KeyPage();
         byte[] bytes;
-        // The body is read inside send, so the request timeout covers it too.
         try (Sent<byte[]> sent =
                 http.send(
                         asked.route(),
@@ -872,7 +887,7 @@ public final class ForgejoClient implements Forgejo {
     /**
      * Reads a job log, following at most five redirects and stripping authentication off origin. A
      * log is read to its end, however long, keeping its last 1 MiB, since a build reads a log's
-     * tail.
+     * tail. Each of its requests has five times the client's request timeout.
      */
     public JobLog jobLogs(String token, String owner, String repo, long jobId) {
         Asked asked = inRepository(ForgejoRoutes.JOB_LOGS, owner, repo, id(jobId));
@@ -889,7 +904,8 @@ public final class ForgejoClient implements Forgejo {
                             uri,
                             null,
                             authenticate,
-                            answer);
+                            answer,
+                            longTimeout());
             if (List.of(301, 302, 303, 307, 308).contains(response.statusCode())) {
                 if (redirects == 5) {
                     throw new ForgejoException(response.statusCode(), "Too many log redirects");
@@ -1006,7 +1022,8 @@ public final class ForgejoClient implements Forgejo {
                         base.resolve(asked.path()),
                         body,
                         true,
-                        BoundedAnswer.json(rateLimitDelay, mostAnswerBytes));
+                        BoundedAnswer.json(rateLimitDelay, mostAnswerBytes),
+                        timeout());
         List<String> credentials = new ArrayList<>();
         credentials.add(token);
         if (body != null) {
@@ -1034,7 +1051,8 @@ public final class ForgejoClient implements Forgejo {
             URI uri,
             @Nullable Object body,
             boolean authenticate,
-            BoundedAnswer answer) {
+            BoundedAnswer answer,
+            Duration timeout) {
         if (token.isBlank() || token.chars().anyMatch(c -> c < 33 || c > 126)) {
             throw ForgejoException.malformedToken();
         }
@@ -1042,7 +1060,7 @@ public final class ForgejoClient implements Forgejo {
         try {
             HttpRequest.Builder request =
                     HttpRequest.newBuilder(uri)
-                            .timeout(timeout())
+                            .timeout(timeout)
                             .header("Accept", "application/json");
             if (authenticate && sameOrigin(base, uri)) {
                 request.header("Authorization", "token " + token);
@@ -1178,7 +1196,8 @@ public final class ForgejoClient implements Forgejo {
                             base.resolve(asked.path()),
                             null,
                             true,
-                            BoundedAnswer.json(rateLimitDelay, mostAnswerBytes));
+                            BoundedAnswer.json(rateLimitDelay, mostAnswerBytes),
+                            timeout());
             check(response, List.of(token));
         } catch (ForgejoException failure) {
             throw failure.onWrite(true);

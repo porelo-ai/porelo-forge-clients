@@ -42,6 +42,11 @@ public final class Http {
      * request already has; without one the request's own headers stay as they are. The caller's
      * builder is not changed.
      *
+     * <p>The request's timeout holds for the answer's body too, unless the reader hands the body
+     * out as a stream: past it the request ends with an {@link java.net.http.HttpTimeoutException}.
+     * A request without a timeout may take any time. The limit is the forge's: a reader that itself
+     * waits while it is given bytes holds the request on.
+     *
      * @param route what the request asks for, as the observer is told it
      * @param request the request with its full address
      * @param body reads the answer's body
@@ -55,7 +60,8 @@ public final class Http {
         Objects.requireNonNull(route, "route");
         HttpRequest asked = request.build();
         if (observer == HttpObserver.NONE) {
-            return new Sent<>(client.send(asked, body), Unobserved.INSTANCE, () -> {});
+            return new Sent<>(
+                    client.send(asked, limited(asked, body)), Unobserved.INSTANCE, () -> {});
         }
         Observed observed = observe(observer, route, host(asked.uri()), port(asked.uri()));
         Exchanged exchanged = new Exchanged(observed);
@@ -63,7 +69,7 @@ public final class Http {
             HttpResponse<T> response =
                     client.send(
                             traced(counted(asked, exchanged), observed.headers()),
-                            exchanged.counting(body));
+                            limited(asked, exchanged.counting(body)));
             return new Sent<>(response, observed, exchanged::over);
         } catch (Throwable failure) {
             exchanged.failed(failure);
@@ -105,6 +111,14 @@ public final class Http {
         if (!BEFORE.isBound()) return whole;
         Before before = BEFORE.get();
         return () -> ScopedValue.where(BEFORE, before).run(whole);
+    }
+
+    /** Starts the request's timeout, if it has one, for the answer's body too. */
+    private static <T> HttpResponse.BodyHandler<T> limited(
+            HttpRequest request, HttpResponse.BodyHandler<T> body) {
+        return request.timeout()
+                .<HttpResponse.BodyHandler<T>>map(limit -> new TimeLimit(limit).holding(body))
+                .orElse(body);
     }
 
     private static HttpRequest counted(HttpRequest request, Exchanged exchanged) {

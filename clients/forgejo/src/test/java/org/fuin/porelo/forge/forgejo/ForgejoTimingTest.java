@@ -10,6 +10,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import org.fuin.porelo.forge.forgejo.model.CreateIssueCommentOption;
 import org.fuin.porelo.forge.http.Http;
 import org.fuin.porelo.forge.http.HttpObserver;
 import org.junit.jupiter.api.Test;
@@ -44,6 +45,60 @@ class ForgejoTimingTest {
         assertThat(plain.requests.get(0).timeout())
                 .as("the default timeout")
                 .contains(ForgejoClient.DEFAULT_REQUEST_TIMEOUT);
+    }
+
+    // Prevents a long log from being cut where an ordinary answer would be.
+    @Test
+    void aJobLogHasFiveTimesTheRequestTimeoutAndStillEndsByTheDeadline() {
+        var log = new ReplayHttpClient().answer(200, Map.of(), "log").answer(200, Map.of(), "log");
+        client(log).jobLogs(TOKEN, "o", "r", 1);
+        client(log).within(Instant.now().plus(TIMEOUT)).jobLogs(TOKEN, "o", "r", 1);
+        assertThat(log.requests.get(0).timeout())
+                .as("a log's timeout")
+                .contains(TIMEOUT.multipliedBy(5));
+        assertThat(log.requests.get(1).timeout().orElseThrow())
+                .as("its timeout with a deadline before that")
+                .isLessThanOrEqualTo(TIMEOUT);
+    }
+
+    // Prevents a forge that trickles its answer from holding a call past its time, a log from
+    // being cut with it, and a write that may stand from being sent again.
+    @Test
+    void anAnswerWhoseBodyOutlastsTheTimeoutIsLostAndALogIsReadWhole() throws Exception {
+        String body = " ".repeat(28) + "[]";
+        try (SlowForge forge = new SlowForge(body, Duration.ofMillis(50));
+                HttpClient http = HttpClient.newHttpClient()) {
+            var slow =
+                    new ForgejoClient(
+                            forge.base(),
+                            new Http(http, HttpObserver.NONE),
+                            Strictness.LENIENT,
+                            Duration.ofMillis(700),
+                            PAUSE);
+
+            assertThat(slow.jobLogs(TOKEN, "o", "r", 1).text())
+                    .as("a log of the same length")
+                    .isEqualTo(body);
+
+            var read =
+                    catchThrowableOfType(ForgejoException.class, () -> slow.ownKeys(TOKEN, 1, 1));
+            assertThat(read.kind()).as("a read").isEqualTo(FailureKind.UNAVAILABLE);
+
+            int before = forge.requests.get();
+            var write =
+                    catchThrowableOfType(
+                            ForgejoException.class,
+                            () ->
+                                    slow.createIssueComment(
+                                            TOKEN,
+                                            "o",
+                                            "r",
+                                            1,
+                                            new CreateIssueCommentOption("text", null)));
+            assertThat(write.status()).as("a write's answer, which never came whole").isZero();
+            assertThat(write.kind()).as("a write").isEqualTo(FailureKind.WRITE_OUTCOME_UNKNOWN);
+            assertThat(forge.requests.get() - before).as("the write's requests").isEqualTo(1);
+        }
     }
 
     // Prevents a caller from retrying sooner than it chose when Forgejo names no wait.

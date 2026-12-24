@@ -1,0 +1,2 @@
+title: End every request by its timeout and the client's deadline also when the forge stalls or trickles its answer's body, and give each request of a job log five times the request timeout.
+type: fixed

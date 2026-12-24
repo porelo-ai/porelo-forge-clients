@@ -8,6 +8,8 @@ forge, no tracing library and no metric; the observer makes those of what it is 
 - **The observer never gets** an address, a query, a path argument, a body, a token or a failure's message.
 - **`Http.send`** sends the trace context the observer gives, in place of one the request has. **`Http.observe`** reports
   a request the caller sends by itself. **`Http.carried`** takes the trace and `Http.BEFORE` to another thread.
+- **A request's timeout** holds until its answer's body is read, where the JDK's own ends with the headers. A body handed
+  out as a stream (`BodyHandlers.ofInputStream`) is not cut, and a request without a timeout has no limit.
 - **`HttpObserver.NONE`** leaves every request as it is.
 
 ```java

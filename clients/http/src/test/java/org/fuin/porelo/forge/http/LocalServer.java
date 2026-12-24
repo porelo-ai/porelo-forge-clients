@@ -7,6 +7,7 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -18,9 +19,18 @@ final class LocalServer implements AutoCloseable {
     final List<String> requests = new CopyOnWriteArrayList<>();
     private final ServerSocket socket;
     private final byte[] answer;
+    private final Duration pause;
+    private final String later;
 
     LocalServer(String answer) throws IOException {
+        this(answer, Duration.ZERO, "");
+    }
+
+    /** Sends the last part byte by byte, with a pause before each. */
+    LocalServer(String answer, Duration pause, String later) throws IOException {
         this.answer = answer.getBytes(StandardCharsets.UTF_8);
+        this.pause = pause;
+        this.later = later;
         socket = new ServerSocket(0, 50, InetAddress.getLoopbackAddress());
         Thread.ofVirtual().start(this::serve);
     }
@@ -45,6 +55,12 @@ final class LocalServer implements AutoCloseable {
                 requests.add(read(connection.getInputStream()));
                 connection.getOutputStream().write(answer);
                 connection.getOutputStream().flush();
+                for (byte next : later.getBytes(StandardCharsets.UTF_8)) {
+                    Thread.sleep(pause);
+                    connection.getOutputStream().write(next);
+                }
+            } catch (InterruptedException stopped) {
+                return;
             } catch (IOException closed) {
                 // The test ended or its client went away; the next connection is served.
             }
