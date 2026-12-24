@@ -251,14 +251,20 @@ jobs:
                           || { echo "::error::$artifact publishes, but $deploy_log shows no upload of its jar"; exit 1; }
                   done < <(git ls-files -- '*pom.xml' | xargs grep -l '<skipPublishing>false</skipPublishing>')
                   [ "$expected" -gt 0 ] || { echo "::error::no module opts into publishing"; exit 1; }
-                  # Empty at the start, so only the snapshot repository can answer; each version is asked for exactly.
+                  # Empty at the start, and each version is asked for exactly. The files of others come from the repository the
+                  # Build filled, so a Central that refuses does not fail this step. A jar of ours would be taken from there
+                  # too, so each must have arrived in the empty one. The plugin's full name spares a search for its prefix.
                   readback_repo=$(mktemp -d "$RUNNER_TEMP/readback-repo.XXXXXX")
                   readback_log="$readback_repo.log"
                   for gav in "${uploaded[@]}"; do
+                      IFS=: read -r group artifact version <<<"$gav"
+                      fetched="$readback_repo/${group//.//}/$artifact/${version%-*-*}-SNAPSHOT/$artifact-$version.jar"
                       attempt=1
                       while :; do
-                          if ./mvnw -B -q -U -s settings.xml -N dependency:get -Dartifact="$gav" -Dtransitive=false \
-                              -Dmaven.repo.local="$readback_repo" >"$readback_log" 2>&1; then
+                          if ./mvnw -B -q -U -s settings.xml -N org.apache.maven.plugins:maven-dependency-plugin:get \
+                              -Dartifact="$gav" -Dtransitive=false -Dmaven.repo.local="$readback_repo" \
+                              -Dmaven.repo.local.tail="$HOME/.m2/repository" >"$readback_log" 2>&1 \
+                              && { [ -f "$fetched" ] || { echo "$gav was not fetched: no $fetched" >>"$readback_log"; false; }; }; then
                               echo "Read back $gav"
                               break
                           fi
