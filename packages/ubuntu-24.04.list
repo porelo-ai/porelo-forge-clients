@@ -1,1 +1,13 @@
+gcc-14-base=14.2.0-4ubuntu2~24.04.2
+libblkid1=2.39.3-9ubuntu6.7
+libc6=2.39-0ubuntu8.14
+libffi8=3.4.6-1build1
+libgcc-s1=14.2.0-4ubuntu2~24.04.2
+libglib2.0-0t64=2.80.0-6ubuntu3.10
+libmount1=2.39.3-9ubuntu6.7
+libpcre2-8-0=10.42-4ubuntu2.2
+libseccomp2=2.5.5-1ubuntu3.1
+libselinux1=3.5-2ubuntu2.1
+libslirp0=4.7.0-1ubuntu3.1
 slirp4netns=1.2.1-1build2
+zlib1g=1:1.3.dfsg-3.1ubuntu2.3
