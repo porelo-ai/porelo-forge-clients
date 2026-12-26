@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Flow;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
@@ -234,19 +235,22 @@ class HttpTest {
             }
             assertThat(told.calls).as("all of it").endsWith("sent 0", "ended 2000000", "close");
 
-            told.calls.clear();
+            Recorder stopped = new Recorder(Map.of());
             try (var sent =
-                    http.send(
-                            ROUTE,
-                            HttpRequest.newBuilder(server.address("/")),
-                            BodyHandlers.ofInputStream())) {
+                    new Http(client, stopped)
+                            .send(
+                                    ROUTE,
+                                    HttpRequest.newBuilder(server.address("/")),
+                                    BodyHandlers.ofInputStream())) {
                 sent.response().body().close();
-                assertThat(told.calls)
+                // Closed before the client subscribes it, the end is told by the client's thread.
+                assertThat(stopped.ended.await(20, TimeUnit.SECONDS)).as("the end told").isTrue();
+                assertThat(stopped.calls)
                         .as("its time ends with the reading, not with a later close")
                         .anyMatch(call -> call.startsWith("ended"))
                         .doesNotContain("close");
             }
-            assertThat(told.calls)
+            assertThat(stopped.calls)
                     .as("a reader that stops early ends it too, once, and is no failure")
                     .filteredOn(call -> !call.startsWith("ended"))
                     .containsExactly(

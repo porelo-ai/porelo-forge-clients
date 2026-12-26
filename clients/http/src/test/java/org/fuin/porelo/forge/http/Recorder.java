@@ -5,10 +5,15 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
 
 /** Writes down everything an observer is told, one line a call. */
 final class Recorder implements HttpObserver {
     final List<String> calls = Collections.synchronizedList(new ArrayList<>());
+
+    /** Open once the first request's end is told, which another thread may do. */
+    final CountDownLatch ended = new CountDownLatch(1);
+
     private final Map<String, String> headers;
 
     Recorder(Map<String, String> headers) {
@@ -42,6 +47,7 @@ final class Recorder implements HttpObserver {
             @Override
             public void ended(long bytes) {
                 calls.add("ended " + bytes);
+                ended.countDown();
             }
 
             @Override
