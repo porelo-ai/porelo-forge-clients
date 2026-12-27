@@ -16,6 +16,7 @@ import org.fuin.porelo.forge.github.model.IssuesCreateLabelRequest;
 import org.fuin.porelo.forge.github.model.IssuesCreateRequest;
 import org.fuin.porelo.forge.github.model.IssuesUpdateLabelRequest;
 import org.fuin.porelo.forge.github.model.IssuesUpdateRequest;
+import org.fuin.porelo.forge.github.model.PullsCreateReplyForReviewCommentRequest;
 import org.fuin.porelo.forge.github.model.ReposCreateDeployKeyRequest;
 import org.fuin.porelo.forge.github.model.ReposCreateForkRequest;
 
@@ -113,7 +114,20 @@ enum GitHubIssueOperations {
     closePull("PATCH", "/repos/{owner}/{repo}/pulls/{pull}"),
     // Issues by number in both repositories, one off the board, with an unknown number, an
     // unknown repository and the closed pull request's number, each to read null in its place.
-    issueBoardByNumber("POST", "/graphql");
+    issueBoardByNumber("POST", "/graphql"),
+    // A thread over two lines that a later push changed: read, answered, resolved and read again.
+    outdatedThreads("POST", "/graphql"),
+    outdatedComments("GET", "/repos/{owner}/{repo}/pulls/{pull}/comments"),
+    replyOutdated("POST", "/repos/{owner}/{repo}/pulls/{pull}/comments/{reviewComment}/replies"),
+    outdatedCommentsReplied("GET", "/repos/{owner}/{repo}/pulls/{pull}/comments"),
+    resolveOutdated("POST", "/graphql"),
+    outdatedThreadResolved("POST", "/graphql");
+
+    /** The first of the lines commented on, which the later push changes. */
+    static final int COMMENTED_FROM = 2;
+
+    /** The last of the lines commented on. */
+    static final int COMMENTED_TO = 3;
 
     /** Small enough that the first repository's open issues read as more than one page. */
     static final int OPEN_IDS_PAGE = 2;
@@ -244,12 +258,7 @@ enum GitHubIssueOperations {
                             "repo:" + c.owner() + "/" + c.repo());
             case projectItemsUpdatedSince ->
                     graphql.projectItems(
-                            token,
-                            c.owner(),
-                            c.projectNumber(),
-                            null,
-                            100,
-                            "updated:>=" + since.atZone(java.time.ZoneOffset.UTC).toLocalDate());
+                            token, c.owner(), c.projectNumber(), null, 100, updatedSince(since));
             case projectItemStamps ->
                     graphql.projectItemStamps(
                             token, c.owner(), c.projectNumber(), null, 100, null, true);
@@ -396,6 +405,20 @@ enum GitHubIssueOperations {
                             JSON.treeToValue(body, ReposCreateForkRequest.class));
             case userRepositories -> client.userRepositories(token, 1, 2);
             case closePull -> client.closePull(token, c.owner(), c.repo(), c.pull());
+            case outdatedThreads ->
+                    graphql.reviewThreads(token, c.owner(), c.repo(), (int) c.pull(), null);
+            case outdatedComments, outdatedCommentsReplied ->
+                    client.reviewComments(token, c.owner(), c.repo(), c.pull(), 1, 50);
+            case replyOutdated ->
+                    client.replyReviewComment(
+                            token,
+                            c.owner(),
+                            c.repo(),
+                            c.pull(),
+                            c.reviewComment(),
+                            JSON.treeToValue(body, PullsCreateReplyForReviewCommentRequest.class));
+            case resolveOutdated -> graphql.resolveReviewThread(token, c.reviewThread());
+            case outdatedThreadResolved -> graphql.reviewThread(token, c.reviewThread());
             case deleteLabel -> {
                 client.deleteLabel(token, c.owner(), c.repo(), c.label());
                 yield c.label();
@@ -415,6 +438,11 @@ enum GitHubIssueOperations {
                 FieldValue.clear(c.itemIds().get(1), c.textFieldId()));
     }
 
+    /** The filter for the items changed on that instant's day or later, by GitHub's day in UTC. */
+    static String updatedSince(Instant since) {
+        return "updated:>=" + since.atZone(java.time.ZoneOffset.UTC).toLocalDate();
+    }
+
     String path(Context c) {
         return template.replace("{owner}", c.owner())
                 .replace("{repo}", c.repo())
@@ -426,6 +454,7 @@ enum GitHubIssueOperations {
                 .replace("{account}", c.account())
                 .replace("{deployKey}", Long.toString(c.deployKey()))
                 .replace("{pull}", Long.toString(c.pull()))
+                .replace("{reviewComment}", Long.toString(c.reviewComment()))
                 .replace("{fork}", c.fork());
     }
 
@@ -471,7 +500,11 @@ enum GitHubIssueOperations {
             long deployKey,
             long pull,
             // The first fork's name, which the later fork cases ask again.
-            String fork) {
+            String fork,
+            // The outdated thread, its first comment and the commit that comment was made on.
+            String reviewThread,
+            long reviewComment,
+            String reviewedCommit) {
         /** Keeps the lists from changing. */
         Context {
             issueIds = List.copyOf(issueIds);

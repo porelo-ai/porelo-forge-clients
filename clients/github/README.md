@@ -32,6 +32,12 @@ Page<PullRequestSimple> open = github.pulls(token, "owner", "repo", "open", 1, 5
   page follows, read from GitHub's `Link` header or an envelope's `total_count`; a full page without a next link is the
   last one. `status` keeps its envelope, which says a commit's `state` and `sha` beside the page, and its `total_count`
   tells the end. Callers advance pages. GraphQL exposes cursors for threads and comments.
+- A thread whose lines a later push changed is outdated, as recorded with a comment on lines 2 to 3 of a new file:
+  GraphQL answers it with `isOutdated` true, a null `line`, its sides kept, and names neither lines nor a commit. In
+  REST its comment has null `line` and `start_line`, while `original_line`, `original_start_line` and
+  `original_commit_id` name the lines and the commit commented on, and `commit_id` that same commit, not the pushed
+  one. A reply into the thread is accepted; it names the first comment in `in_reply_to_id` and carries the same
+  original lines and commits. A resolved outdated thread stays outdated and names its resolver.
 - Each comment of a review thread carries its `state`: `PENDING` for a comment of the reading account's own review
   not yet submitted, which GraphQL lists and the REST list of review comments leaves out, else `SUBMITTED`.
 - The transport must use `Redirect.NEVER`. Log redirects are followed manually, at most five times;

@@ -39,7 +39,7 @@ class GitHubIssueRecordingTest {
                         GitHubRecordingTest.TOKEN,
                         context,
                         recording.path("request_body"));
-        GitHubIssueScenario.requireUsefulResult(operation, result);
+        GitHubIssueScenario.requireUsefulResult(operation, result, context);
         assertThat(http.requests()).as("%s makes one request", operation).hasSize(1);
         var request = http.requests().getFirst();
         assertThat(request.method())

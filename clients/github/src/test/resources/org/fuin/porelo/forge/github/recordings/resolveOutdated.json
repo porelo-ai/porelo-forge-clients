@@ -1,0 +1,66 @@
+{
+  "request_uri" : "/graphql",
+  "status" : 200,
+  "headers" : {
+    "content-type" : [ "application/json; charset=utf-8" ],
+    "date" : [ "Sun, 27 Dec 2026 20:17:31 GMT" ],
+    "x-github-request-id" : [ "f311:142f09:7769c45:b67ffd0:6b31725b" ],
+    "x-ratelimit-limit" : [ "5000" ],
+    "x-ratelimit-remaining" : [ "4974" ],
+    "x-ratelimit-reset" : [ "1798406107" ]
+  },
+  "body" : "{\"data\":{\"resolveReviewThread\":{\"thread\":{\"id\":\"PRRT_kwDOVc0D887JYJ-S\",\"isResolved\":true}}}}",
+  "exchanges" : [ {
+    "request_uri" : "/graphql",
+    "status" : 200,
+    "headers" : {
+      "content-type" : [ "application/json; charset=utf-8" ],
+      "date" : [ "Sun, 27 Dec 2026 20:17:31 GMT" ],
+      "x-github-request-id" : [ "f311:142f09:7769c45:b67ffd0:6b31725b" ],
+      "x-ratelimit-limit" : [ "5000" ],
+      "x-ratelimit-remaining" : [ "4974" ],
+      "x-ratelimit-reset" : [ "1798406107" ]
+    },
+    "body" : "{\"data\":{\"resolveReviewThread\":{\"thread\":{\"id\":\"PRRT_kwDOVc0D887JYJ-S\",\"isResolved\":true}}}}"
+  } ],
+  "context" : {
+    "owner" : "fixture-org",
+    "repo" : "fixture-repo",
+    "prefix" : "forge-client-issues-bb8ac596",
+    "number" : 0,
+    "other" : 0,
+    "subIssueId" : 0,
+    "thirdIssueId" : 0,
+    "otherRepo" : "fixture-other-repo",
+    "thirdNumber" : 0,
+    "since" : "2026-12-27T20:07:14Z",
+    "etag" : "pending",
+    "itemsEtag" : "pending",
+    "projectNumber" : 770,
+    "projectId" : "PVT_kwDOFN-d0c4BxUiG",
+    "repositoryId" : "R_kgDOVc0D8w",
+    "issueIds" : [ "pending", "pending" ],
+    "unknownIssueId" : "I_kwDOAAAAAM4AAAAB",
+    "itemIds" : [ ],
+    "fieldId" : "pending",
+    "statusFieldId" : "pending",
+    "statusOptionId" : "pending",
+    "textFieldId" : "pending",
+    "numberFieldId" : "pending",
+    "fieldDatabaseIds" : [ ],
+    "label" : "forge-client-issues-bb8ac596/topic a.b",
+    "account" : "pending",
+    "deployKey" : 0,
+    "pull" : 659,
+    "fork" : "pending",
+    "reviewThread" : "PRRT_kwDOVc0D887JYJ-S",
+    "reviewComment" : 5068273996,
+    "reviewedCommit" : "c9c793ed7c3076c805e3c7773b141a263f403cc0"
+  },
+  "request_body" : {
+    "query" : "mutation ResolveReviewThread($id: ID!) {\n  resolveReviewThread(input: {threadId: $id}) { thread { id isResolved } }\n}\n",
+    "variables" : {
+      "id" : "PRRT_kwDOVc0D887JYJ-S"
+    }
+  }
+}

@@ -29,7 +29,9 @@ import org.fuin.porelo.forge.github.model.IssuesUpdateRequest;
 import org.fuin.porelo.forge.github.model.Label;
 import org.fuin.porelo.forge.github.model.PublicUser;
 import org.fuin.porelo.forge.github.model.PullRequest;
+import org.fuin.porelo.forge.github.model.PullRequestReviewComment;
 import org.fuin.porelo.forge.github.model.PullsCreateRequest;
+import org.fuin.porelo.forge.github.model.PullsCreateReviewCommentRequest;
 import org.fuin.porelo.forge.http.Http;
 import org.fuin.porelo.forge.http.HttpObserver;
 import org.jspecify.annotations.Nullable;
@@ -112,6 +114,9 @@ final class GitHubIssueScenario implements AutoCloseable {
             java.util.Collections.synchronizedList(new ArrayList<>());
     private final List<Long> orderPulls = java.util.Collections.synchronizedList(new ArrayList<>());
     private String deployPublicKey = "pending";
+    private String reviewThread = "pending";
+    private long reviewComment;
+    private String reviewedCommit = "pending";
 
     GitHubIssueScenario(HttpClient http, String token, String runId, Consumer<String> report) {
         this.token = token;
@@ -166,7 +171,10 @@ final class GitHubIssueScenario implements AutoCloseable {
                 login,
                 deployKey,
                 pull,
-                firstFork);
+                firstFork,
+                reviewThread,
+                reviewComment,
+                reviewedCommit);
     }
 
     /** The run's label, with a slash, a space and a dot, so its name must reach GitHub whole. */
@@ -223,7 +231,7 @@ final class GitHubIssueScenario implements AutoCloseable {
                         batchIssues.add(created.id());
                         closableIssues.add(GitHubFixture.REPO + "#" + created.number());
                     }
-            requireUsefulResult(operation, result);
+            requireUsefulResult(operation, result, context);
             after(operation, result);
             var exchanges = transport.take();
             if (exchanges.isEmpty())
@@ -267,6 +275,7 @@ final class GitHubIssueScenario implements AutoCloseable {
                 orderPulls.add(branchPull(prefix + "-order-2"));
             }
             case addDeployKey -> deployPublicKey = GitHubFixture.newPublicKey();
+            case outdatedThreads -> makeOutdatedThread();
             case issue -> {
                 var b =
                         setupStep(
@@ -510,6 +519,12 @@ final class GitHubIssueScenario implements AutoCloseable {
             }
             case userRepositories -> removeForks();
             case closePull -> removePullBranch();
+            case outdatedComments, outdatedCommentsReplied ->
+                    ((Page<?>) result)
+                            .items().stream()
+                                    .map(PullRequestReviewComment.class::cast)
+                                    .forEach(this::reportLines);
+            case outdatedThreadResolved -> removeOrderPulls();
             case updateLabel -> {
                 labelName = renamedLabel();
                 var carried =
@@ -1417,6 +1432,7 @@ final class GitHubIssueScenario implements AutoCloseable {
                                     true);
                     // What the client sends of itself, so the replay checks it.
                     case closePull -> Map.of("state", "closed");
+                    case replyOutdated -> Map.of("body", "Fixture reply");
                     default -> Map.of();
                 });
     }
@@ -1435,6 +1451,10 @@ final class GitHubIssueScenario implements AutoCloseable {
      * account, and returns its number.
      */
     private long branchPull(String branch) throws Exception {
+        return branchPull(branch, "fixture\n");
+    }
+
+    private long branchPull(String branch, String text) throws Exception {
         String base =
                 Objects.requireNonNull(
                         setup.repository(token, GitHubFixture.OWNER, GitHubFixture.REPO)
@@ -1443,24 +1463,13 @@ final class GitHubIssueScenario implements AutoCloseable {
                 setup.ref(token, GitHubFixture.OWNER, GitHubFixture.REPO, "heads/" + base)
                         ._object()
                         .sha();
+        // Named before the request, so a branch made under a lost answer is deleted too.
+        if (!branch.equals(prefix)) orderBranches.add(branch);
         rest(
                 "POST",
                 GitHubFixture.ROOT + "/git/refs",
                 Map.of("ref", "refs/heads/" + branch, "sha", sha));
-        if (!branch.equals(prefix)) orderBranches.add(branch);
-        rest(
-                "PUT",
-                GitHubFixture.ROOT + "/contents/" + branch + ".txt",
-                Map.of(
-                        "message",
-                        "Fixture change of " + branch,
-                        "content",
-                        java.util.Base64.getEncoder()
-                                .encodeToString(
-                                        "fixture\n"
-                                                .getBytes(java.nio.charset.StandardCharsets.UTF_8)),
-                        "branch",
-                        branch));
+        putFile(branch, text, null);
         return Objects.requireNonNull(
                 setup.createPull(
                                 token,
@@ -1473,6 +1482,110 @@ final class GitHubIssueScenario implements AutoCloseable {
                                                         base)),
                                         PullsCreateRequest.class))
                         .number());
+    }
+
+    /** Commits the branch's one file, over the file of that blob unless it is null. */
+    private void putFile(String branch, String text, @Nullable String blob) throws Exception {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("message", "Fixture change of " + branch);
+        body.put(
+                "content",
+                java.util.Base64.getEncoder()
+                        .encodeToString(text.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        body.put("branch", branch);
+        if (blob != null) body.put("sha", blob);
+        rest("PUT", GitHubFixture.ROOT + "/contents/" + branch + ".txt", body);
+    }
+
+    /**
+     * Opens a pull request, comments on two of its file's lines, changes those lines with a second
+     * commit and waits until GitHub marks the thread outdated.
+     */
+    private void makeOutdatedThread() throws Exception {
+        String branch = prefix + "-outdated";
+        pull = branchPull(branch, "one\ntwo\nthree\nfour\nfive\n");
+        orderPulls.add(pull);
+        reviewedCommit =
+                setup.ref(token, GitHubFixture.OWNER, GitHubFixture.REPO, "heads/" + branch)
+                        ._object()
+                        .sha();
+        reviewComment =
+                setup.createReviewComment(
+                                token,
+                                GitHubFixture.OWNER,
+                                GitHubFixture.REPO,
+                                pull,
+                                json.treeToValue(
+                                        json.valueToTree(
+                                                Map.of(
+                                                        "body",
+                                                        "Fixture comment on two lines",
+                                                        "commit_id",
+                                                        reviewedCommit,
+                                                        "path",
+                                                        branch + ".txt",
+                                                        "start_line",
+                                                        GitHubIssueOperations.COMMENTED_FROM,
+                                                        "start_side",
+                                                        "RIGHT",
+                                                        "line",
+                                                        GitHubIssueOperations.COMMENTED_TO,
+                                                        "side",
+                                                        "RIGHT")),
+                                        PullsCreateReviewCommentRequest.class))
+                        .id();
+        String blob =
+                rest("GET", GitHubFixture.ROOT + "/contents/" + branch + ".txt?ref=" + branch, null)
+                        .path("sha")
+                        .asText();
+        putFile(branch, "one\nsecond\nthird\nfour\nfive\n", blob);
+        long pushed = System.nanoTime();
+        for (int attempt = 0; attempt < 30; attempt++) {
+            var threads =
+                    setupStep(
+                                    "read the pull request's threads",
+                                    () ->
+                                            setupGraphql.reviewThreads(
+                                                    token,
+                                                    GitHubFixture.OWNER,
+                                                    GitHubFixture.REPO,
+                                                    (int) pull,
+                                                    null))
+                            .data()
+                            .repository()
+                            .pullRequest()
+                            .reviewThreads()
+                            .nodes();
+            if (threads.size() == 1 && threads.getFirst().isOutdated()) {
+                reviewThread = threads.getFirst().id();
+                report(
+                        "thread outdated about "
+                                + (System.nanoTime() - pushed) / 1_000_000
+                                + " ms after the push");
+                return;
+            }
+            Thread.sleep(2000);
+        }
+        throw new IllegalStateException(
+                "GitHub did not mark the thread outdated in a minute after the push");
+    }
+
+    /** Says which lines and commits GitHub names for a comment of the outdated thread. */
+    private void reportLines(PullRequestReviewComment comment) {
+        report(
+                (comment.inReplyToId() == null ? "outdated comment" : "reply to it")
+                        + ": lines "
+                        + comment.startLine()
+                        + " to "
+                        + comment.line()
+                        + ", original lines "
+                        + comment.originalStartLine()
+                        + " to "
+                        + comment.originalLine()
+                        + ", commit is the first="
+                        + reviewedCommit.equals(comment.commitId())
+                        + ", original commit is the first="
+                        + reviewedCommit.equals(comment.originalCommitId()));
     }
 
     private void removePullBranch() throws Exception {
@@ -1512,8 +1625,9 @@ final class GitHubIssueScenario implements AutoCloseable {
     }
 
     /**
-     * Closes the order cases' pull requests and deletes their branches, each tried on its own, so
-     * one failure leaves nothing else behind; deleting a branch also closes its pull request.
+     * Closes the order and outdated cases' pull requests and deletes their branches, each tried on
+     * its own, so one failure leaves nothing else behind; deleting a branch also closes its pull
+     * request.
      */
     private void removeOrderPulls() throws Exception {
         Exception last = null;
@@ -1530,7 +1644,10 @@ final class GitHubIssueScenario implements AutoCloseable {
                 rest("DELETE", GitHubFixture.ROOT + "/git/refs/heads/" + branch, null);
                 orderBranches.remove(branch);
             } catch (Exception failed) {
-                last = failed;
+                // GitHub answers 422 for a branch that is not there, so none is left behind.
+                if (String.valueOf(failed.getMessage()).endsWith(" 422"))
+                    orderBranches.remove(branch);
+                else last = failed;
             }
         }
         if (last != null) throw last;
@@ -1761,7 +1878,7 @@ final class GitHubIssueScenario implements AutoCloseable {
         try {
             removeOrderPulls();
         } catch (Exception failed) {
-            failures.add("order pull requests " + orderPulls + " and branches " + orderBranches);
+            failures.add("pull requests " + orderPulls + " and branches " + orderBranches);
         }
         try {
             removeForks();
@@ -1886,7 +2003,8 @@ final class GitHubIssueScenario implements AutoCloseable {
     }
 
     /** What a recording must hold to be worth replaying. */
-    static void requireUsefulResult(GitHubIssueOperations operation, Object result) {
+    static void requireUsefulResult(
+            GitHubIssueOperations operation, Object result, GitHubIssueOperations.Context context) {
         assertThat(result).as("%s must return a payload", operation).isNotNull();
         switch (operation) {
             case parentIssueNone ->
@@ -2191,6 +2309,56 @@ final class GitHubIssueScenario implements AutoCloseable {
                         .as("an item carries a value")
                         .anySatisfy(item -> assertThat(item.values()).isNotEmpty());
             }
+            case outdatedThreads -> {
+                var threads =
+                        ((GitHubGraphQl.ThreadsResponse) result)
+                                .data()
+                                .repository()
+                                .pullRequest()
+                                .reviewThreads()
+                                .nodes();
+                assertThat(threads).as("the pull request's one thread").hasSize(1);
+                var thread = threads.getFirst();
+                assertThat(thread.id()).as("the run's thread").isEqualTo(context.reviewThread());
+                assertThat(thread.isOutdated()).as("the push changed its lines").isTrue();
+                assertThat(thread.isResolved()).as("and it is open").isFalse();
+            }
+            case outdatedComments -> {
+                var comments = ((Page<?>) result).items();
+                assertThat(comments).as("the thread's one comment").hasSize(1);
+                requireOriginal((PullRequestReviewComment) comments.getFirst(), context);
+            }
+            case replyOutdated ->
+                    assertThat(((PullRequestReviewComment) result).inReplyToId())
+                            .as("the reply names the first comment as the one it answers")
+                            .isEqualTo(context.reviewComment());
+            case outdatedCommentsReplied -> {
+                var comments = ((Page<?>) result).items();
+                assertThat(comments).as("the comment and its reply").hasSize(2);
+                requireOriginal((PullRequestReviewComment) comments.getFirst(), context);
+                assertThat(((PullRequestReviewComment) comments.getLast()).inReplyToId())
+                        .as("the reply names the first comment")
+                        .isEqualTo(context.reviewComment());
+            }
+            case resolveOutdated -> {
+                var thread =
+                        ((GitHubGraphQl.ResolveResponse) result)
+                                .data()
+                                .resolveReviewThread()
+                                .thread();
+                assertThat(thread.id()).as("the run's thread").isEqualTo(context.reviewThread());
+                assertThat(thread.isResolved()).as("is resolved").isTrue();
+            }
+            case outdatedThreadResolved -> {
+                var thread =
+                        Objects.requireNonNull(
+                                ((GitHubGraphQl.ThreadResponse) result).data().node(),
+                                "the thread");
+                assertThat(thread.isResolved()).as("the thread is resolved").isTrue();
+                assertThat(thread.isOutdated()).as("and still outdated").isTrue();
+                assertThat(thread.resolvedBy()).as("with its resolver").isNotNull();
+                assertThat(thread.comments().nodes()).as("and both comments").hasSize(2);
+            }
             case openIssueIds -> {
                 var page = (GitHubGraphQl.OpenIssueIds) result;
                 assertThat(page.ids())
@@ -2250,6 +2418,21 @@ final class GitHubIssueScenario implements AutoCloseable {
             }
             default -> {}
         }
+    }
+
+    /** An outdated comment still names the commit and the lines it was made on. */
+    private static void requireOriginal(
+            PullRequestReviewComment comment, GitHubIssueOperations.Context context) {
+        assertThat(comment.id()).as("the run's comment").isEqualTo(context.reviewComment());
+        assertThat(comment.originalCommitId())
+                .as("the commit commented on")
+                .isEqualTo(context.reviewedCommit());
+        assertThat(comment.originalStartLine())
+                .as("the first line commented on")
+                .isEqualTo(GitHubIssueOperations.COMMENTED_FROM);
+        assertThat(comment.originalLine())
+                .as("the last line commented on")
+                .isEqualTo(GitHubIssueOperations.COMMENTED_TO);
     }
 
     static Map<String, String> identities(String login) {
