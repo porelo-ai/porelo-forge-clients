@@ -24,6 +24,8 @@ class GraphQlCostTest {
                     "issueLabels",
                     "issueSubIssues",
                     "itemValues",
+                    "keptItemStampsUpdatedSince",
+                    "keptItemsUpdatedSince",
                     "projectFields",
                     "openIssueIds",
                     "projectItemStamps",

@@ -510,7 +510,9 @@ administrator, so the run closes its five issues as `not_planned`, and they stay
 times while GitHub answers it unavailable or rate-limited, a write whose repeat changes nothing, or that reads first,
 also after a lost answer; a lost answer to a write that makes an issue or the project fails the run. The batch's issues
 are waited for until GitHub resolves them; a recorded request is never tried again, so each recording stays one
-exchange. `exec:java@kept-github-issues` makes
+exchange. The run also puts its first issue on the kept project, records that project filtered to the run's day, whose
+two kept items are older, and takes the issue off again; `kept-github-issues` must have run once before, on an earlier
+day. `exec:java@kept-github-issues` makes
 the kept issue, its sub-issue, which also blocks it, and the kept project with their values, unless they are there,
 and `exec:java@live-github-issues` reads them strictly, both with the same token.
 

@@ -1,0 +1,73 @@
+{
+  "request_uri" : "/graphql",
+  "status" : 200,
+  "headers" : {
+    "content-type" : [ "application/json; charset=utf-8" ],
+    "date" : [ "Sun, 27 Dec 2026 20:21:39 GMT" ],
+    "x-github-request-id" : [ "fe72:1798:7f4baf7:c1e4b87:6b317352" ],
+    "x-ratelimit-limit" : [ "5000" ],
+    "x-ratelimit-remaining" : [ "4809" ],
+    "x-ratelimit-reset" : [ "1798406107" ]
+  },
+  "body" : "{\"data\":{\"organization\":{\"projectV2\":{\"items\":{\"totalCount\":2,\"nodes\":[{\"id\":\"PVTI_lADOFN-d0c4BsejwzhVnSRk\",\"isArchived\":false,\"updatedAt\":\"2026-12-27T20:21:31Z\",\"content\":{\"__typename\":\"Issue\",\"id\":\"I_kwDOVc0D888AAAABtBs_cw\",\"databaseId\":7316651891,\"number\":662,\"title\":\"forge-client-issues-5c3b9cb8-a\",\"body\":\"Fixture issue a, edited\",\"state\":\"OPEN\",\"stateReason\":null,\"updatedAt\":\"2026-12-27T20:21:00Z\",\"closedAt\":null,\"author\":{\"login\":\"fixture-reviewer\"},\"authorAssociation\":\"MEMBER\",\"assignees\":{\"totalCount\":0,\"nodes\":[]},\"repository\":{\"nameWithOwner\":\"fixture-org/fixture-repo\"},\"issueType\":{\"name\":\"Task\"},\"labels\":{\"totalCount\":0,\"nodes\":[],\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null}},\"parent\":null,\"subIssues\":{\"totalCount\":1,\"nodes\":[{\"id\":\"I_kwDOVc0D888AAAABtBtBOQ\",\"databaseId\":7316652345,\"number\":663,\"repository\":{\"nameWithOwner\":\"fixture-org/fixture-repo\"}}],\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":\"MQ\"}},\"blockedBy\":{\"totalCount\":1,\"nodes\":[{\"id\":\"I_kwDOV1dojc8AAAABtBtBzg\",\"databaseId\":7316652494,\"number\":142,\"repository\":{\"nameWithOwner\":\"fixture-org/fixture-other-repo\"}}],\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":\"MQ\"}},\"issueFieldValues\":{\"totalCount\":1,\"nodes\":[{\"__typename\":\"IssueFieldSingleSelectValue\",\"name\":\"High\",\"field\":{\"name\":\"Priority\"}}]}},\"fieldValues\":{\"totalCount\":3,\"nodes\":[{\"__typename\":\"ProjectV2ItemFieldRepositoryValue\"},{\"__typename\":\"ProjectV2ItemFieldTextValue\",\"text\":\"forge-client-issues-5c3b9cb8-a\",\"updatedAt\":\"2026-12-27T20:21:30Z\",\"field\":{\"id\":\"PVTF_lADOFN-d0c4BsejwzhqsjKE\"}},{\"__typename\":\"ProjectV2ItemFieldSingleSelectValue\",\"optionId\":\"f75ad846\",\"name\":\"Todo\",\"updatedAt\":\"2026-12-27T20:21:31Z\",\"field\":{\"id\":\"PVTSSF_lADOFN-d0c4BsejwzhqsjKM\"}}],\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":\"Mw\"}}},{\"id\":\"PVTI_lADOFN-d0c4BsejwzhVnSSg\",\"isArchived\":false,\"updatedAt\":\"2026-12-27T20:21:32Z\",\"content\":{\"__typename\":\"Issue\",\"id\":\"I_kwDOVc0D888AAAABtBtBOQ\",\"databaseId\":7316652345,\"number\":663,\"title\":\"forge-client-issues-5c3b9cb8-b\",\"body\":\"Fixture issue b\",\"state\":\"OPEN\",\"stateReason\":null,\"updatedAt\":\"2026-12-27T20:20:57Z\",\"closedAt\":null,\"author\":{\"login\":\"fixture-reviewer\"},\"authorAssociation\":\"MEMBER\",\"assignees\":{\"totalCount\":0,\"nodes\":[]},\"repository\":{\"nameWithOwner\":\"fixture-org/fixture-repo\"},\"issueType\":null,\"labels\":{\"totalCount\":0,\"nodes\":[],\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null}},\"parent\":{\"id\":\"I_kwDOVc0D888AAAABtBs_cw\",\"number\":662,\"repository\":{\"nameWithOwner\":\"fixture-org/fixture-repo\"}},\"subIssues\":{\"totalCount\":0,\"nodes\":[],\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null}},\"blockedBy\":{\"totalCount\":0,\"nodes\":[],\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null}},\"issueFieldValues\":{\"totalCount\":0,\"nodes\":[]}},\"fieldValues\":{\"totalCount\":3,\"nodes\":[{\"__typename\":\"ProjectV2ItemFieldRepositoryValue\"},{\"__typename\":\"ProjectV2ItemFieldTextValue\",\"text\":\"forge-client-issues-5c3b9cb8-b\",\"updatedAt\":\"2026-12-27T20:21:31Z\",\"field\":{\"id\":\"PVTF_lADOFN-d0c4BsejwzhqsjKE\"}},{\"__typename\":\"ProjectV2ItemFieldSingleSelectValue\",\"optionId\":\"f75ad846\",\"name\":\"Todo\",\"updatedAt\":\"2026-12-27T20:21:32Z\",\"field\":{\"id\":\"PVTSSF_lADOFN-d0c4BsejwzhqsjKM\"}}],\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":\"Mw\"}}}],\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":\"Y3Vyc29yOnYyOpKrMDAwMDAwMDAuMjXOFWdJKA==\"}}}},\"rateLimit\":{\"cost\":6,\"remaining\":4809,\"resetAt\":\"2026-12-27T21:15:07Z\"}}}",
+  "exchanges" : [ {
+    "request_uri" : "/graphql",
+    "status" : 200,
+    "headers" : {
+      "content-type" : [ "application/json; charset=utf-8" ],
+      "date" : [ "Sun, 27 Dec 2026 20:21:39 GMT" ],
+      "x-github-request-id" : [ "fe72:1798:7f4baf7:c1e4b87:6b317352" ],
+      "x-ratelimit-limit" : [ "5000" ],
+      "x-ratelimit-remaining" : [ "4809" ],
+      "x-ratelimit-reset" : [ "1798406107" ]
+    },
+    "body" : "{\"data\":{\"organization\":{\"projectV2\":{\"items\":{\"totalCount\":2,\"nodes\":[{\"id\":\"PVTI_lADOFN-d0c4BsejwzhVnSRk\",\"isArchived\":false,\"updatedAt\":\"2026-12-27T20:21:31Z\",\"content\":{\"__typename\":\"Issue\",\"id\":\"I_kwDOVc0D888AAAABtBs_cw\",\"databaseId\":7316651891,\"number\":662,\"title\":\"forge-client-issues-5c3b9cb8-a\",\"body\":\"Fixture issue a, edited\",\"state\":\"OPEN\",\"stateReason\":null,\"updatedAt\":\"2026-12-27T20:21:00Z\",\"closedAt\":null,\"author\":{\"login\":\"fixture-reviewer\"},\"authorAssociation\":\"MEMBER\",\"assignees\":{\"totalCount\":0,\"nodes\":[]},\"repository\":{\"nameWithOwner\":\"fixture-org/fixture-repo\"},\"issueType\":{\"name\":\"Task\"},\"labels\":{\"totalCount\":0,\"nodes\":[],\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null}},\"parent\":null,\"subIssues\":{\"totalCount\":1,\"nodes\":[{\"id\":\"I_kwDOVc0D888AAAABtBtBOQ\",\"databaseId\":7316652345,\"number\":663,\"repository\":{\"nameWithOwner\":\"fixture-org/fixture-repo\"}}],\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":\"MQ\"}},\"blockedBy\":{\"totalCount\":1,\"nodes\":[{\"id\":\"I_kwDOV1dojc8AAAABtBtBzg\",\"databaseId\":7316652494,\"number\":142,\"repository\":{\"nameWithOwner\":\"fixture-org/fixture-other-repo\"}}],\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":\"MQ\"}},\"issueFieldValues\":{\"totalCount\":1,\"nodes\":[{\"__typename\":\"IssueFieldSingleSelectValue\",\"name\":\"High\",\"field\":{\"name\":\"Priority\"}}]}},\"fieldValues\":{\"totalCount\":3,\"nodes\":[{\"__typename\":\"ProjectV2ItemFieldRepositoryValue\"},{\"__typename\":\"ProjectV2ItemFieldTextValue\",\"text\":\"forge-client-issues-5c3b9cb8-a\",\"updatedAt\":\"2026-12-27T20:21:30Z\",\"field\":{\"id\":\"PVTF_lADOFN-d0c4BsejwzhqsjKE\"}},{\"__typename\":\"ProjectV2ItemFieldSingleSelectValue\",\"optionId\":\"f75ad846\",\"name\":\"Todo\",\"updatedAt\":\"2026-12-27T20:21:31Z\",\"field\":{\"id\":\"PVTSSF_lADOFN-d0c4BsejwzhqsjKM\"}}],\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":\"Mw\"}}},{\"id\":\"PVTI_lADOFN-d0c4BsejwzhVnSSg\",\"isArchived\":false,\"updatedAt\":\"2026-12-27T20:21:32Z\",\"content\":{\"__typename\":\"Issue\",\"id\":\"I_kwDOVc0D888AAAABtBtBOQ\",\"databaseId\":7316652345,\"number\":663,\"title\":\"forge-client-issues-5c3b9cb8-b\",\"body\":\"Fixture issue b\",\"state\":\"OPEN\",\"stateReason\":null,\"updatedAt\":\"2026-12-27T20:20:57Z\",\"closedAt\":null,\"author\":{\"login\":\"fixture-reviewer\"},\"authorAssociation\":\"MEMBER\",\"assignees\":{\"totalCount\":0,\"nodes\":[]},\"repository\":{\"nameWithOwner\":\"fixture-org/fixture-repo\"},\"issueType\":null,\"labels\":{\"totalCount\":0,\"nodes\":[],\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null}},\"parent\":{\"id\":\"I_kwDOVc0D888AAAABtBs_cw\",\"number\":662,\"repository\":{\"nameWithOwner\":\"fixture-org/fixture-repo\"}},\"subIssues\":{\"totalCount\":0,\"nodes\":[],\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null}},\"blockedBy\":{\"totalCount\":0,\"nodes\":[],\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null}},\"issueFieldValues\":{\"totalCount\":0,\"nodes\":[]}},\"fieldValues\":{\"totalCount\":3,\"nodes\":[{\"__typename\":\"ProjectV2ItemFieldRepositoryValue\"},{\"__typename\":\"ProjectV2ItemFieldTextValue\",\"text\":\"forge-client-issues-5c3b9cb8-b\",\"updatedAt\":\"2026-12-27T20:21:31Z\",\"field\":{\"id\":\"PVTF_lADOFN-d0c4BsejwzhqsjKE\"}},{\"__typename\":\"ProjectV2ItemFieldSingleSelectValue\",\"optionId\":\"f75ad846\",\"name\":\"Todo\",\"updatedAt\":\"2026-12-27T20:21:32Z\",\"field\":{\"id\":\"PVTSSF_lADOFN-d0c4BsejwzhqsjKM\"}}],\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":\"Mw\"}}}],\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":\"Y3Vyc29yOnYyOpKrMDAwMDAwMDAuMjXOFWdJKA==\"}}}},\"rateLimit\":{\"cost\":6,\"remaining\":4809,\"resetAt\":\"2026-12-27T21:15:07Z\"}}}"
+  } ],
+  "context" : {
+    "owner" : "fixture-org",
+    "repo" : "fixture-repo",
+    "prefix" : "forge-client-issues-5c3b9cb8",
+    "number" : 662,
+    "other" : 663,
+    "subIssueId" : 7316652345,
+    "thirdIssueId" : 7316652494,
+    "otherRepo" : "fixture-other-repo",
+    "thirdNumber" : 142,
+    "since" : "2026-12-27T20:10:51Z",
+    "etag" : "\"549236009359850296fb95df286b2d913ab1d686c35a4181fe738c5c29b5f648\"",
+    "itemsEtag" : "pending",
+    "projectNumber" : 11,
+    "projectId" : "PVT_kwDOFN-d0c4Bsejw",
+    "repositoryId" : "R_kgDOVc0D8w",
+    "issueIds" : [ "I_kwDOVc0D888AAAABtBs_cw", "I_kwDOVc0D888AAAABtBtBOQ" ],
+    "unknownIssueId" : "I_kwDOAAAAAM4AAAAB",
+    "itemIds" : [ "PVTI_lADOFN-d0c4BsejwzhVnSRk", "PVTI_lADOFN-d0c4BsejwzhKdQ4Y", "PVTI_lADOFN-d0c4BsejwzhKdQ5Q" ],
+    "fieldId" : "PVTSSF_lADOFN-d0c4BxUjSzhvNGhU",
+    "statusFieldId" : "PVTSSF_lADOFN-d0c4BxUjSzhvNGgk",
+    "statusOptionId" : "f75ad846",
+    "textFieldId" : "PVTF_lADOFN-d0c4BxUjSzhvNGhY",
+    "numberFieldId" : "PVTF_lADOFN-d0c4BxUjSzhvNGkE",
+    "fieldDatabaseIds" : [ 466426377, 466426389, 466426390, 466426433 ],
+    "label" : "forge-client-issues-5c3b9cb8/topic a.b",
+    "account" : "pending",
+    "deployKey" : 0,
+    "pull" : 0,
+    "fork" : "pending",
+    "reviewThread" : "pending",
+    "reviewComment" : 0,
+    "reviewedCommit" : "pending"
+  },
+  "request_body" : {
+    "query" : "query ProjectItems($org: String!, $number: Int!, $first: Int!, $after: String, $query: String, $labels: Int!, $subIssues: Int!, $blockedBy: Int!, $fieldValues: Int!) { organization(login: $org) { projectV2(number: $number) { items(first: $first, after: $after, query: $query) { totalCount nodes { id isArchived updatedAt content { __typename ... on Issue { id databaseId number title body state stateReason updatedAt closedAt author { login } authorAssociation assignees(first: 10) { totalCount nodes { login } } repository { nameWithOwner } issueType { name } labels(first: $labels) { totalCount nodes { name } pageInfo { hasNextPage endCursor } } parent { id number repository { nameWithOwner } } subIssues(first: $subIssues) { totalCount nodes { id databaseId number repository { nameWithOwner } } pageInfo { hasNextPage endCursor } } blockedBy(first: $blockedBy) { totalCount nodes { id databaseId number repository { nameWithOwner } } pageInfo { hasNextPage endCursor } } issueFieldValues(first: 100) { totalCount nodes { __typename ... on IssueFieldSingleSelectValue { name field { ... on IssueFieldSingleSelect { name } } } } } } } fieldValues(first: $fieldValues) { totalCount nodes { __typename ... on ProjectV2ItemFieldSingleSelectValue { optionId name updatedAt field { ... on ProjectV2FieldCommon { id } } } ... on ProjectV2ItemFieldTextValue { text updatedAt field { ... on ProjectV2FieldCommon { id } } } ... on ProjectV2ItemFieldNumberValue { number updatedAt field { ... on ProjectV2FieldCommon { id } } } } pageInfo { hasNextPage endCursor } } } pageInfo { hasNextPage endCursor } } } } rateLimit { cost remaining resetAt } }",
+    "variables" : {
+      "org" : "fixture-org",
+      "number" : 11,
+      "first" : 100,
+      "query" : "updated:>=2026-12-27",
+      "labels" : 100,
+      "subIssues" : 100,
+      "blockedBy" : 100,
+      "fieldValues" : 50
+    }
+  }
+}

@@ -118,6 +118,13 @@ final class GitHubIssueScenario implements AutoCloseable {
     private long reviewComment;
     private String reviewedCommit = "pending";
 
+    // The kept board, once the run has found it: from then on it is put back at the end.
+    private volatile @Nullable String keptBoard;
+    private int keptBoardNumber;
+    private List<String> keptBoardItems = List.of();
+    // The filtered items' ids and times, which their stamps must repeat.
+    private List<String> keptAnswered = List.of();
+
     GitHubIssueScenario(HttpClient http, String token, String runId, Consumer<String> report) {
         this.token = token;
         this.http = http;
@@ -139,6 +146,18 @@ final class GitHubIssueScenario implements AutoCloseable {
                         new Http(http, HttpObserver.NONE),
                         Strictness.LENIENT);
         setupGraphql = new GitHubGraphQl(GitHubFixture.BASE, new Http(http, HttpObserver.NONE));
+    }
+
+    private GitHubIssueOperations.Context context(GitHubIssueOperations operation) {
+        return switch (operation) {
+            case keptItemsUpdatedSince, keptItemStampsUpdatedSince ->
+                    context()
+                            .onBoard(
+                                    keptBoardNumber,
+                                    Objects.requireNonNull(keptBoard, "the kept board"),
+                                    keptBoardItems);
+            default -> context();
+        };
     }
 
     private GitHubIssueOperations.Context context() {
@@ -209,7 +228,7 @@ final class GitHubIssueScenario implements AutoCloseable {
         List<GitHubScenario.Capture> captures = new ArrayList<>();
         for (var operation : GitHubIssueOperations.values()) {
             before(operation);
-            var context = context();
+            var context = context(operation);
             var body = body(operation);
             Object result = operation.invoke(client, graphql, token, context, body);
             for (int attempt = 1;
@@ -275,6 +294,7 @@ final class GitHubIssueScenario implements AutoCloseable {
                 orderPulls.add(branchPull(prefix + "-order-2"));
             }
             case addDeployKey -> deployPublicKey = GitHubFixture.newPublicKey();
+            case keptItemsUpdatedSince -> putOnKeptBoard();
             case outdatedThreads -> makeOutdatedThread();
             case issue -> {
                 var b =
@@ -519,6 +539,26 @@ final class GitHubIssueScenario implements AutoCloseable {
             }
             case userRepositories -> removeForks();
             case closePull -> removePullBranch();
+            case keptItemsUpdatedSince ->
+                    keptAnswered =
+                            ((GitHubGraphQl.ProjectItems) result)
+                                    .items().stream()
+                                            .map(item -> item.id() + " " + item.updatedAt())
+                                            .toList();
+            case keptItemStampsUpdatedSince -> {
+                var stamped =
+                        ((GitHubGraphQl.ItemStamps) result)
+                                .items().stream()
+                                        .map(stamp -> stamp.id() + " " + stamp.updatedAt())
+                                        .toList();
+                if (!stamped.equals(keptAnswered))
+                    throw new IllegalStateException(
+                            "The filtered stamps "
+                                    + stamped
+                                    + " are not the filtered items "
+                                    + keptAnswered);
+                clearKeptBoard();
+            }
             case outdatedComments, outdatedCommentsReplied ->
                     ((Page<?>) result)
                             .items().stream()
@@ -1588,6 +1628,124 @@ final class GitHubIssueScenario implements AutoCloseable {
                         + reviewedCommit.equals(comment.originalCommitId()));
     }
 
+    /**
+     * Takes everything but the two kept items off the kept board, puts the run's first issue on it
+     * and waits until GitHub's filter for the run's day answers that item, twice the same.
+     */
+    private void putOnKeptBoard() throws Exception {
+        JsonNode board = null;
+        for (JsonNode node :
+                data(
+                                "query($o: String!, $q: String!) { organization(login: $o) { projectsV2(first: 20, query: $q) { nodes { id number title closed } } } }",
+                                Map.of("o", GitHubFixture.OWNER, "q", GitHubIssueLiveCheck.PROJECT))
+                        .path("organization")
+                        .path("projectsV2")
+                        .path("nodes"))
+            if (node.path("title").asText().equals(GitHubIssueLiveCheck.PROJECT)
+                    && !node.path("closed").asBoolean()) board = node;
+        if (board == null)
+            throw new IllegalStateException("No kept board; run kept-github-issues first");
+        keptBoardNumber = board.path("number").asInt();
+        keptBoard = board.path("id").asText();
+        clearKeptBoard();
+        var kept = keptBoardRead(null);
+        report("kept items' times before: " + times(kept));
+        String added =
+                GitHubBoardSteps.saved(
+                        checkedStep(
+                                "put the first issue on the kept board",
+                                () ->
+                                        setupGraphql.addProjectItems(
+                                                token,
+                                                Objects.requireNonNull(keptBoard),
+                                                List.of(issueA))),
+                        "The add to the kept board");
+        List<String> ids = new ArrayList<>();
+        ids.add(added);
+        kept.forEach(item -> ids.add(item.id()));
+        keptBoardItems = List.copyOf(ids);
+        List<String> before = List.of();
+        for (int attempt = 0; attempt < 30; attempt++) {
+            var now = times(keptBoardRead(GitHubIssueOperations.updatedSince(since)));
+            if (now.equals(before) && now.stream().anyMatch(item -> item.startsWith(added))) {
+                report(
+                        "kept board's filter settled after about "
+                                + 2 * attempt
+                                + " s on "
+                                + now.size()
+                                + " items; the whole board: "
+                                + times(keptBoardRead(null)));
+                return;
+            }
+            before = now;
+            Thread.sleep(2000);
+        }
+        throw new IllegalStateException(
+                "GitHub's filter did not answer the item added to the kept board in a minute");
+    }
+
+    private List<GitHubGraphQl.ProjectItem> keptBoardRead(@Nullable String filter)
+            throws Exception {
+        return setupStep(
+                        "read the kept board",
+                        () ->
+                                setupGraphql.projectItems(
+                                        token,
+                                        GitHubFixture.OWNER,
+                                        keptBoardNumber,
+                                        null,
+                                        100,
+                                        filter))
+                .items();
+    }
+
+    private static List<String> times(List<GitHubGraphQl.ProjectItem> items) {
+        return items.stream().map(item -> item.id() + " " + item.updatedAt()).toList();
+    }
+
+    /**
+     * Takes every item but the two kept ones off the kept board, and fails unless the board then
+     * holds exactly those two, read twice, since GitHub's automation may add an item later.
+     */
+    private void clearKeptBoard() throws Exception {
+        String board = keptBoard;
+        if (board == null) return;
+        int clean = 0;
+        List<GitHubGraphQl.ProjectItem> items = List.of();
+        for (int attempt = 0; attempt < 30; attempt++) {
+            items = keptBoardRead(null);
+            var others = items.stream().filter(item -> !isKept(item)).toList();
+            // Nothing is taken off a board whose kept items are not both recognized.
+            if (items.size() - others.size() != 2)
+                throw new IllegalStateException(
+                        "The kept board does not hold its two kept items; run kept-github-issues");
+            if (others.isEmpty() && items.size() == 2) {
+                if (++clean == 2) {
+                    report("kept board holds its two items: " + times(items));
+                    return;
+                }
+            } else clean = 0;
+            if (!others.isEmpty())
+                setupGraphql.deleteProjectItems(
+                        token,
+                        board,
+                        others.stream()
+                                .limit(GitHubGraphQl.MAX_BATCH)
+                                .map(GitHubGraphQl.ProjectItem::id)
+                                .toList());
+            Thread.sleep(2000);
+        }
+        throw new IllegalStateException(
+                "The kept board does not hold exactly its two items but " + items.size());
+    }
+
+    private static boolean isKept(GitHubGraphQl.ProjectItem item) {
+        var issue = item.issue();
+        return issue != null
+                && List.of(GitHubIssueLiveCheck.ISSUE, GitHubIssueLiveCheck.SUB_ISSUE)
+                        .contains(issue.title());
+    }
+
     private void removePullBranch() throws Exception {
         if (pullBranch != null) {
             rest("DELETE", GitHubFixture.ROOT + "/git/refs/heads/" + pullBranch, null);
@@ -1879,6 +2037,11 @@ final class GitHubIssueScenario implements AutoCloseable {
             removeOrderPulls();
         } catch (Exception failed) {
             failures.add("pull requests " + orderPulls + " and branches " + orderBranches);
+        }
+        try {
+            clearKeptBoard();
+        } catch (Exception failed) {
+            failures.add("items on the kept board: " + failed.getMessage());
         }
         try {
             removeForks();
@@ -2309,6 +2472,20 @@ final class GitHubIssueScenario implements AutoCloseable {
                         .as("an item carries a value")
                         .anySatisfy(item -> assertThat(item.values()).isNotEmpty());
             }
+            case keptItemsUpdatedSince -> {
+                var page = (GitHubGraphQl.ProjectItems) result;
+                requireFiltered(
+                        page.items().stream().map(GitHubGraphQl.ProjectItem::id).toList(),
+                        page.totalCount(),
+                        context);
+            }
+            case keptItemStampsUpdatedSince -> {
+                var page = (GitHubGraphQl.ItemStamps) result;
+                requireFiltered(
+                        page.items().stream().map(GitHubGraphQl.ItemStamp::id).toList(),
+                        page.totalCount(),
+                        context);
+            }
             case outdatedThreads -> {
                 var threads =
                         ((GitHubGraphQl.ThreadsResponse) result)
@@ -2418,6 +2595,17 @@ final class GitHubIssueScenario implements AutoCloseable {
             }
             default -> {}
         }
+    }
+
+    /** The filter answers the run's item and neither kept one, and counts what it answers. */
+    private static void requireFiltered(
+            List<String> ids, int totalCount, GitHubIssueOperations.Context context) {
+        assertThat(context.itemIds()).as("the run's item and the two kept ones").hasSize(3);
+        assertThat(ids)
+                .as("the run's item, changed on its day, and neither kept one")
+                .contains(context.itemIds().getFirst())
+                .doesNotContainAnyElementsOf(context.itemIds().subList(1, 3));
+        assertThat(totalCount).as("counted under the filter").isEqualTo(ids.size());
     }
 
     /** An outdated comment still names the commit and the lines it was made on. */

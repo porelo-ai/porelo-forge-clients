@@ -63,6 +63,10 @@ enum GitHubIssueOperations {
     projectItemStamps("POST", "/graphql"),
     // The same stamps without sub-issues and blockers, the times alone.
     projectItemStampsLean("POST", "/graphql"),
+    // The kept board, which holds items older than the run's day, filtered to that day: its items,
+    // then their stamps alone, so both answers to one filter stand side by side.
+    keptItemsUpdatedSince("POST", "/graphql"),
+    keptItemStampsUpdatedSince("POST", "/graphql"),
     // The same board with each item's values and its issue's id and repository alone.
     projectItemValues("POST", "/graphql"),
     projectItemsIfChanged("GET", "/orgs/{owner}/projectsV2/{projectNumber}/items"),
@@ -256,9 +260,18 @@ enum GitHubIssueOperations {
                             null,
                             100,
                             "repo:" + c.owner() + "/" + c.repo());
-            case projectItemsUpdatedSince ->
+            case projectItemsUpdatedSince, keptItemsUpdatedSince ->
                     graphql.projectItems(
                             token, c.owner(), c.projectNumber(), null, 100, updatedSince(since));
+            case keptItemStampsUpdatedSince ->
+                    graphql.projectItemStamps(
+                            token,
+                            c.owner(),
+                            c.projectNumber(),
+                            null,
+                            100,
+                            updatedSince(since),
+                            false);
             case projectItemStamps ->
                     graphql.projectItemStamps(
                             token, c.owner(), c.projectNumber(), null, 100, null, true);
@@ -510,6 +523,43 @@ enum GitHubIssueOperations {
             issueIds = List.copyOf(issueIds);
             itemIds = List.copyOf(itemIds);
             fieldDatabaseIds = List.copyOf(fieldDatabaseIds);
+        }
+
+        /** The same run on another board, with that board's items. */
+        Context onBoard(int boardNumber, String boardId, List<String> boardItems) {
+            return new Context(
+                    owner,
+                    repo,
+                    prefix,
+                    number,
+                    other,
+                    subIssueId,
+                    thirdIssueId,
+                    otherRepo,
+                    thirdNumber,
+                    since,
+                    etag,
+                    itemsEtag,
+                    boardNumber,
+                    boardId,
+                    repositoryId,
+                    issueIds,
+                    unknownIssueId,
+                    boardItems,
+                    fieldId,
+                    statusFieldId,
+                    statusOptionId,
+                    textFieldId,
+                    numberFieldId,
+                    fieldDatabaseIds,
+                    label,
+                    account,
+                    deployKey,
+                    pull,
+                    fork,
+                    reviewThread,
+                    reviewComment,
+                    reviewedCommit);
         }
     }
 }
