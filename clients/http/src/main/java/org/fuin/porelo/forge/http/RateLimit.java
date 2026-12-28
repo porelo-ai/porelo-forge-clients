@@ -36,6 +36,17 @@ public record RateLimit(
         return found.equals(new RateLimit(null, null, null, null)) ? null : found;
     }
 
+    /**
+     * Returns the wait the answer asks for: its {@code retry-after}, else the time until the reset
+     * when no request is left, 0 for a time already past. Null when it asks for none.
+     */
+    public @Nullable Duration delay(Instant now) {
+        if (retryAfter != null) return retryAfter;
+        if (reset == null || remaining == null || remaining > 0) return null;
+        Duration until = Duration.between(now, reset);
+        return until.isNegative() ? Duration.ZERO : until;
+    }
+
     /** Keeps of an answer's headers those read here, each only when it can be read. */
     static HttpHeaders only(HttpHeaders headers) {
         return HttpHeaders.of(

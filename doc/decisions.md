@@ -13,7 +13,7 @@ What holds and why: one row per decision, and its full text below. How the recor
 | Recordings | [A cloud forge is recorded by hand and checked live on a schedule, never on a push](#a-cloud-forge-is-recorded-by-hand-and-checked-live-on-a-schedule-never-on-a-push) |
 | Recordings | [An open-source forge is recorded from a pinned container and checked live on every build](#an-open-source-forge-is-recorded-from-a-pinned-container-and-checked-live-on-every-build) |
 | GitHub | [Three credentials, since GitHub splits them](#three-credentials-since-github-splits-them) |
-| Calls | [Failsafe is the one library beside Jackson at run time](#failsafe-is-the-one-library-beside-jackson-at-run-time) |
+| Calls | [One small retry of our own, and no circuit breaker](#one-small-retry-of-our-own-and-no-circuit-breaker) |
 
 ## The generator is pinned to a release
 
@@ -75,12 +75,13 @@ App's id and key. Nobody can approve their own pull request, so a second test us
 token of their own. Everything else goes through the fine-grained token of the test user who administers the test
 repository. All three reach a run through its environment and are never written to a file.
 
-## Failsafe is the one library beside Jackson at run time
+## One small retry of our own, and no circuit breaker
 
-A client knows which of its forge's calls may be sent twice, so the time limit, the retries and the circuit breaker
-belong in the client rather than with each caller. Failsafe gives them in one library, so it is the one exception to
-a run time of the JDK's `HttpClient`, Jackson and records. It is taken only once its version, license, dependency
-tree and size, and a native build of a client's user, are measured.
+A failed call is tried again by one small class in `porelo-forge-http`, on the JDK alone, which serves the clients and
+every other caller of that module. The caller judges each failure, since only it knows which of its calls may be sent
+twice. A library such as Failsafe would add a dependency for this one loop. There is no circuit breaker: a client is made
+anew for each call and most callers are a process per call, so a breaker could never open. A rate limit goes to
+the caller at once, with the time to wait: the caller holds the budget and may space its other requests by it.
 
 ## One module sends every request and tells an observer of it
 

@@ -1,0 +1,2 @@
+title: Add a small retry to `porelo-forge-http` that tries a call again after a growing wait as its caller judges, within the caller's deadline, and the wait an answer's rate limit asks for.
+type: added

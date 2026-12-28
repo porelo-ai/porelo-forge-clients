@@ -31,13 +31,21 @@ public record RateLimit(
 
     /** How long to wait: what the answer asks, else until the reset, else the caller's wait. */
     static Duration delay(@Nullable RateLimit limit, Instant now, Duration withoutAWord) {
-        if (limit != null && limit.retryAfter() != null) {
-            return limit.retryAfter();
+        if (limit == null) {
+            return withoutAWord;
         }
-        if (limit != null && limit.reset() != null) {
+        Duration asked = limit.told().delay(now);
+        if (asked != null) {
+            return asked;
+        }
+        if (limit.reset() != null) {
             Duration until = Duration.between(now, limit.reset());
             return until.isNegative() ? Duration.ZERO : until;
         }
         return withoutAWord;
+    }
+
+    private org.fuin.porelo.forge.http.RateLimit told() {
+        return new org.fuin.porelo.forge.http.RateLimit(limit, remaining, reset, retryAfter);
     }
 }
