@@ -74,21 +74,30 @@ record GitHubWords(
         return new GitHubWords(requestId(headers, credentials), null, List.of());
     }
 
+    /** The credentials with the single sign-on page, a one-time address no text may repeat. */
+    static List<String> withPage(@Nullable String page, List<String> credentials) {
+        if (page == null) return credentials;
+        List<String> lent = new ArrayList<>(credentials);
+        lent.add(page);
+        return lent;
+    }
+
     /** A REST answer's request id, top-level {@code message} and {@code errors[]} entries. */
     static GitHubWords rest(
             HttpHeaders headers, @Nullable JsonNode body, List<String> credentials) {
         String id = requestId(headers, credentials);
         String singleSignOn = singleSignOn(headers, credentials);
         if (body == null) return new GitHubWords(id, null, List.of(), singleSignOn);
+        List<String> lent = withPage(singleSignOn, credentials);
         JsonNode message = body.path("message");
         List<String> details = new ArrayList<>();
         for (JsonNode error : body.path("errors")) {
             String detail = restDetail(error);
-            if (detail != null) details.add(GitHubJson.safe(detail, credentials));
+            if (detail != null) details.add(GitHubJson.safe(detail, lent));
         }
         return new GitHubWords(
                 id,
-                said(message) ? GitHubJson.safe(message.asText(), credentials) : null,
+                said(message) ? GitHubJson.safe(message.asText(), lent) : null,
                 details,
                 singleSignOn);
     }

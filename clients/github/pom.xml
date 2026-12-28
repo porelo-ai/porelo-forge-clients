@@ -19,6 +19,11 @@
     <dependencies>
         <dependency>
             <groupId>org.fuin.porelo</groupId>
+            <artifactId>porelo-forge-client-common</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.fuin.porelo</groupId>
             <artifactId>porelo-forge-http</artifactId>
             <version>${project.version}</version>
         </dependency>
@@ -62,6 +67,7 @@
                             <rules>
                                 <bannedDependencies>
                                     <includes combine.children="append">
+                                        <include>org.fuin.porelo:porelo-forge-client-common</include>
                                         <include>org.fuin.porelo:porelo-forge-http</include>
                                     </includes>
                                 </bannedDependencies>

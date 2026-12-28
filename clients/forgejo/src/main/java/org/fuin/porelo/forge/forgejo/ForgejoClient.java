@@ -17,12 +17,16 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
+import org.fuin.porelo.forge.common.ForgeAnswer;
+import org.fuin.porelo.forge.common.ScrubbedFailure;
 import org.fuin.porelo.forge.forgejo.model.*;
 import org.fuin.porelo.forge.http.Http;
 import org.fuin.porelo.forge.http.Route;
@@ -592,11 +596,11 @@ public final class ForgejoClient implements Forgejo {
             bytes = sent.response().body();
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
-            throw interrupted();
+            throw interrupted(ex, List.of());
         } catch (IOException | IllegalArgumentException ex) {
             // A transport may fail the exchange once the page stops reading; its verdict stands.
             ForgejoException verdict = page.verdict;
-            throw verdict != null ? verdict : failed(ex);
+            throw verdict != null ? verdict : failed(ex, List.of());
         }
         ForgejoException verdict = page.verdict;
         if (verdict != null) {
@@ -943,7 +947,7 @@ public final class ForgejoClient implements Forgejo {
                     throw new ForgejoException(response.statusCode(), "Invalid log redirect URI");
                 }
             } else {
-                check(response, List.of(token));
+                check(response, lent(token, null, uri));
                 return new JobLog(response.body(), answer.cut());
             }
         }
@@ -1025,12 +1029,7 @@ public final class ForgejoClient implements Forgejo {
                         true,
                         BoundedAnswer.json(rateLimitDelay, mostAnswerBytes),
                         timeout());
-        List<String> credentials = new ArrayList<>();
-        credentials.add(token);
-        if (body != null) {
-            collectCredentials(json.valueToTree(body), credentials);
-        }
-        credentials.sort(java.util.Comparator.comparingInt(String::length).reversed());
+        List<String> credentials = credentials(token, body);
         check(response, credentials);
         try {
             T value = ForgejoJson.read(json, response.body(), type, credentials);
@@ -1040,6 +1039,11 @@ public final class ForgejoClient implements Forgejo {
                             undecodable.status(),
                             Objects.requireNonNull(undecodable.getMessage()),
                             Delivery.ANSWERED,
+                            null,
+                            null,
+                            null,
+                            List.of(),
+                            new ForgeAnswer(response.statusCode(), null, null, null),
                             null)
                     .malformed();
         }
@@ -1080,14 +1084,14 @@ public final class ForgejoClient implements Forgejo {
             }
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
-            throw interrupted();
+            throw interrupted(ex, lent(token, body, uri));
         } catch (JsonProcessingException unwritable) {
             throw new ForgejoException(
                     0, "Forgejo request could not be written", Delivery.NOT_SENT, null);
         } catch (IOException | IllegalArgumentException ex) {
             // A transport may fail the exchange once the answer stops reading; its verdict stands.
             ForgejoException exceeded = answer.exceeded();
-            throw exceeded != null ? exceeded.malformed() : failed(ex);
+            throw exceeded != null ? exceeded.malformed() : failed(ex, lent(token, body, uri));
         }
         ForgejoException exceeded = answer.exceeded();
         if (exceeded != null) {
@@ -1096,27 +1100,65 @@ public final class ForgejoClient implements Forgejo {
         return response;
     }
 
-    private static ForgejoException interrupted() {
+    /** The token and every credential the body carries, to clean texts of. */
+    private List<String> credentials(String token, @Nullable Object body) {
+        List<String> credentials = new ArrayList<>();
+        credentials.add(token);
+        if (body != null) {
+            collectCredentials(json.valueToTree(body), credentials);
+        }
+        // Elsewhere a member of this name is no credential.
+        if (body instanceof CreateKeyOption deployKey) credentials.add(deployKey.key());
+        return credentials;
+    }
+
+    /** Every value a transport's failure is cleaned of: a signed address is a right by itself. */
+    private List<String> lent(String token, @Nullable Object body, URI uri) {
+        List<String> lent = credentials(token, body);
+        if (!sameOrigin(base, uri) || uri.getRawQuery() != null) {
+            lent.add(uri.toString());
+            if (uri.getRawQuery() != null) lent.add(uri.getRawQuery());
+        }
+        return lent;
+    }
+
+    private static ForgejoException interrupted(InterruptedException ex, List<String> lent) {
+        return unanswered("Forgejo request interrupted", Delivery.SENT_UNANSWERED, ex, lent);
+    }
+
+    private static ForgejoException unanswered(
+            String message, Delivery delivery, Exception cause, List<String> lent) {
         return new ForgejoException(
-                0, "Forgejo request interrupted", Delivery.SENT_UNANSWERED, null);
+                0,
+                message,
+                delivery,
+                null,
+                null,
+                null,
+                List.of(),
+                null,
+                ScrubbedFailure.of(cause, lent));
     }
 
     /**
      * The JDK does not say whether bytes left before a failure, so anything after the connection
-     * opened counts as sent. The message stays fixed: transport exceptions can include URLs,
-     * headers and credential-bearing input.
+     * opened counts as sent. The message stays fixed: what the transport said stands in the cause,
+     * a copy without the values lent to the call.
      */
-    private static ForgejoException failed(Exception ex) {
+    private static ForgejoException failed(Exception ex, List<String> lent) {
+        // Judged before the copy, which is no ConnectException.
         boolean notSent = ex instanceof IllegalArgumentException || neverConnected(ex);
-        return new ForgejoException(
-                0,
+        return unanswered(
                 "Forgejo request failed",
                 notSent ? Delivery.NOT_SENT : Delivery.SENT_UNANSWERED,
-                null);
+                ex,
+                lent);
     }
 
     private static boolean neverConnected(Throwable failure) {
-        for (Throwable t = failure; t != null; t = t.getCause()) {
+        // Each once, since a chain of causes may close a circle.
+        Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (Throwable t = failure; t != null && seen.add(t); t = t.getCause()) {
             if (t instanceof ConnectException || t instanceof HttpConnectTimeoutException) {
                 return true;
             }
@@ -1151,16 +1193,23 @@ public final class ForgejoClient implements Forgejo {
                     }
                 }
             } catch (JsonProcessingException ex) {
-                // A non-JSON error page is not safe to include in an exception.
+                // The answer names a page and gives another text's first line.
             }
             throw new ForgejoException(
                     response.statusCode(),
-                    forgeMessage != null ? forgeMessage : "Forgejo request failed",
+                    "Forgejo request failed",
                     Delivery.ANSWERED,
                     rateLimit(response.headers()),
                     rateLimitDelay,
                     forgeMessage,
-                    forgeDetails);
+                    forgeDetails,
+                    ForgeAnswer.read(
+                            response.statusCode(),
+                            response.headers(),
+                            response.body(),
+                            Instant.now(),
+                            credentials),
+                    null);
         }
     }
 

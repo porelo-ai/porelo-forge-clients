@@ -86,13 +86,18 @@ Page<PullRequest> open = forgejo.pulls(token, "owner", "repo", "open", "newest",
   no reply to a review comment.
 - Reading is lenient by default, ignoring fields Forgejo adds within its API version; `Strictness.STRICT` refuses
   them, as the tests do. In both, a required field may not be missing or null.
-- A failure is a `ForgejoException` with the HTTP status, or 0 when none applies; its message carries no token,
-  header or body. `delivery()` says whether the request may have reached Forgejo: `NOT_SENT`, `SENT_UNANSWERED`, or
+- A failure is a `ForgejoException` with the HTTP status, or 0 when none applies.
+  `delivery()` says whether the request may have reached Forgejo: `NOT_SENT`, `SENT_UNANSWERED`, or
   `ANSWERED`, the answer perhaps undecodable or over its bound. The JDK does not say whether bytes left before a
   failure, so a failure after the connection opened counts as sent.
+- `answer()` is what Forgejo answered to a failed call, as [common](../common/README.md)'s `ForgeAnswer`: status, error
+  code, message and the wait it asked for; null when no answer came. `getMessage()` is the client's own sentence and
+  that answer in the same format, such as `Forgejo request failed: HTTP 404 (Not Found)`. A transport's failure is kept
+  as the cause, a copy of the whole chain with class names and stack traces. Every text has the call's credentials
+  replaced by `***`. The client logs nothing: a caller logs the exception once, with its causes.
 - `forgeMessage()` is Forgejo's own message and `forgeDetails()` each text entry of its `errors` list, or an entry's
   `message`, scrubbed of the request's credentials, which Forgejo 17 echoes in a refusal; null and empty where Forgejo
-  said nothing, so the client's own words in `getMessage()` never pass as Forgejo's. `requestId()` is always null:
+  said nothing. `requestId()` is always null:
   Forgejo 17 sends no request id header, measured on its 401, 404 and 422 answers.
 - Forgejo 17 has no limiter for its API, measured with 6000 requests in 4 s, none refused and no rate-limit header; a
   429 can only come from what stands before it. `rateLimited()` is true on a 429, `rateLimit()` holds what the answer

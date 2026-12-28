@@ -78,12 +78,13 @@ checks and builds, webhooks, the account and its membership - one module per for
 adapters, in another repository, call them and translate what they return into Porelo's contracts.
 
 - **A client knows nothing of Porelo**: no Porelo contract, no SARIF, no dependency on any Porelo artifact but
-  the parent pom and this repository's own `porelo-forge-http`, through which every request goes. It speaks only its
-  forge's API, in that forge's own terms.
+  the parent pom and this repository's own `porelo-forge-http`, through which every request goes, and
+  `porelo-forge-client-common`, which says what a forge answered to a failed call. It speaks only its forge's API, in
+  that forge's own terms.
 - **Only what Porelo needs, never a complete client of an API**; what each module covers is said in its
   `README.md`.
-- **Small at run time: the JDK's `java.net.http.HttpClient`, `porelo-forge-http`, Jackson and records**, nothing
-  else.
+- **Small at run time: the JDK's `java.net.http.HttpClient`, `porelo-forge-http`, `porelo-forge-client-common`, Jackson and
+  records**, nothing else.
   Records may be generated at build time from a forge's published OpenAPI description, filtered to the paths used;
   the calls are written by hand.
 - **Every module is tested against its forge's recorded answers alone**, with no network and no Porelo running.

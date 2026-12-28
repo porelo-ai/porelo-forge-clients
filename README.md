@@ -41,7 +41,8 @@ the full snippet and a first call to see that it works.
   NullAway and read JSON as the clients need, built here and never published.
 
 A client knows nothing of Porelo and needs at run time only the JDK's `java.net.http.HttpClient`, Jackson and this
-repository's [http](clients/http/README.md), which can tell an observer of each request; a dependency on any other
+repository's [http](clients/http/README.md), which can tell an observer of each request, and
+[common](clients/common/README.md), which says what a forge answered to a failed call; a dependency on any other
 Porelo artifact fails the build. Its records are generated from its forge's OpenAPI description, as
 [doc/records.md](doc/records.md) describes, and its tests run against the forge's recorded answers, with no network.
 The decisions are in [doc/decisions.md](doc/decisions.md). It builds with `./mvnw -B -s settings.xml verify` on JDK 25;

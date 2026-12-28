@@ -196,7 +196,7 @@ class GitHubListenerTest {
             assertThatExceptionOfType(GitHubException.class)
                     .as("an answer past its bound keeps its own failure")
                     .isThrownBy(() -> bounded.ownKeys(TOKEN, 1, 1))
-                    .withMessage("GitHub answer exceeds 2 bytes");
+                    .withMessage("GitHub answer exceeds 2 bytes: HTTP 200");
         } finally {
             thread.setUncaughtExceptionHandler(before);
         }

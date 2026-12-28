@@ -166,7 +166,7 @@ class GitHubAttachmentsTest {
                 catchThrowableOfType(
                         GitHubException.class, () -> upload("a.png", AttachmentType.PNG, FILE));
         assertThat(refused.kind()).isEqualTo(kind);
-        assertThat(refused).hasMessage("said");
+        assertThat(refused).hasMessage("GitHub request failed: HTTP " + status + " (said)");
     }
 
     @Test
@@ -328,11 +328,14 @@ class GitHubAttachmentsTest {
         GitHubException refused = failed(ON_PAGE);
 
         assertThat(gone.kind()).isEqualTo(FailureKind.NOT_FOUND);
-        assertThat(gone).hasMessage("GitHub's file store refused the attachment");
+        assertThat(gone).hasMessage("GitHub's file store refused the attachment: HTTP 404");
         assertThat(lost.kind()).isEqualTo(FailureKind.UNAVAILABLE);
         for (GitHubException failure : List.of(gone, lost, refused)) {
-            assertThat(failure.toString()).doesNotContain(JWT, TOKEN, UUID);
-            assertThat(failure.getCause()).as("a cause would hold the address").isNull();
+            var trace = new java.io.StringWriter();
+            failure.printStackTrace(new java.io.PrintWriter(trace, true));
+            assertThat(trace.toString())
+                    .as("the failure with every cause")
+                    .doesNotContain(JWT, TOKEN, UUID);
         }
         assertThat(told)
                 .extracting(Exchange::path)
@@ -349,7 +352,7 @@ class GitHubAttachmentsTest {
     @Test
     void anIssueThatIsMissingIsNotTheAttachmentThatIs() {
         http.answer(404, Map.of(), "{\"message\":\"Not Found\"}");
-        assertThat(failed(ASSET)).hasMessage("Not Found");
+        assertThat(failed(ASSET)).hasMessage("GitHub request failed: HTTP 404 (Not Found)");
     }
 
     @Test

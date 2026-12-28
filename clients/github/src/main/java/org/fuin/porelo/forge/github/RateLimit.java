@@ -48,7 +48,7 @@ public record RateLimit(
         return withoutAWord;
     }
 
-    private org.fuin.porelo.forge.http.RateLimit told() {
+    org.fuin.porelo.forge.http.RateLimit told() {
         return new org.fuin.porelo.forge.http.RateLimit(limit, remaining, reset, retryAfter);
     }
 }

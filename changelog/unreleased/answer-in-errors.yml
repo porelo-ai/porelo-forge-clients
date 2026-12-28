@@ -1,0 +1,2 @@
+title: Every failure of `GitHubClient`, `GitHubGraphQl` and `ForgejoClient` says what the forge answered in one format, its status, error code, message and wait, also as `answer()`, and keeps a lost connection's cause, with the call's credentials left out; `porelo-forge-client-common` holds that format.
+type: changed

@@ -3,10 +3,13 @@ package org.fuin.porelo.forge.github;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import org.fuin.porelo.forge.common.ForgeAnswer;
 import org.jspecify.annotations.Nullable;
 
 /**
  * A sanitized API, transport or payload failure, without request headers or raw response bodies.
+ * The cause of a transport failure or an interrupt is a cleaned copy that names the original's
+ * class.
  */
 public final class GitHubException extends RuntimeException {
 
@@ -22,6 +25,7 @@ public final class GitHubException extends RuntimeException {
     private final boolean resourceLimited;
     private final @Nullable Duration rateLimitDelay;
     private final GitHubWords words;
+    private final @Nullable ForgeAnswer answer;
     private boolean credentialRefused;
     private boolean write;
     private boolean mayHaveApplied;
@@ -72,7 +76,61 @@ public final class GitHubException extends RuntimeException {
             boolean resourceLimited,
             @Nullable Duration rateLimitDelay,
             GitHubWords words) {
-        super(message);
+        this(
+                status,
+                message,
+                delivery,
+                rateLimit,
+                rateLimited,
+                acceptedPermissions,
+                resourceLimited,
+                rateLimitDelay,
+                words,
+                answer(status, words.message(), rateLimit),
+                null);
+    }
+
+    /** Makes a failure in the client's own words, followed by what GitHub answered, if it did. */
+    GitHubException(
+            int status,
+            String message,
+            Delivery delivery,
+            @Nullable RateLimit rateLimit,
+            boolean rateLimited,
+            @Nullable String acceptedPermissions,
+            boolean resourceLimited,
+            @Nullable Duration rateLimitDelay,
+            GitHubWords words,
+            @Nullable ForgeAnswer answer,
+            @Nullable Throwable cause) {
+        this(
+                answer == null ? message : message + ": " + answer.rendered(),
+                status,
+                delivery,
+                rateLimit,
+                rateLimited,
+                acceptedPermissions,
+                resourceLimited,
+                rateLimitDelay,
+                words,
+                answer,
+                cause);
+    }
+
+    /** Makes a failure whose message is given whole. */
+    private GitHubException(
+            String message,
+            int status,
+            Delivery delivery,
+            @Nullable RateLimit rateLimit,
+            boolean rateLimited,
+            @Nullable String acceptedPermissions,
+            boolean resourceLimited,
+            @Nullable Duration rateLimitDelay,
+            GitHubWords words,
+            @Nullable ForgeAnswer answer,
+            @Nullable Throwable cause) {
+        super(message, cause);
         if (rateLimited && rateLimitDelay == null) {
             throw new IllegalArgumentException(
                     "A rate limit needs the wait to use when its answer names none");
@@ -85,6 +143,30 @@ public final class GitHubException extends RuntimeException {
         this.resourceLimited = resourceLimited;
         this.rateLimitDelay = rateLimitDelay;
         this.words = words;
+        this.answer = answer;
+    }
+
+    private static @Nullable ForgeAnswer answer(
+            int status, @Nullable String message, @Nullable RateLimit limit) {
+        if (status == 0) return null;
+        Duration wait = limit == null ? null : limit.told().delay(Instant.now());
+        return new ForgeAnswer(status, null, message, wait);
+    }
+
+    /** A failure a caller's test makes, whose message stays as it is given. */
+    private static GitHubException given(int status, String message, @Nullable Duration wait) {
+        return new GitHubException(
+                message,
+                status,
+                Delivery.ANSWERED,
+                null,
+                wait != null,
+                null,
+                false,
+                wait,
+                GitHubWords.NONE,
+                new ForgeAnswer(status, null, message, wait),
+                null);
     }
 
     /** A token that is blank or holds a character outside visible ASCII, refused before sending. */
@@ -135,7 +217,7 @@ public final class GitHubException extends RuntimeException {
         if (status < 400 || status > 599) {
             throw new IllegalArgumentException("A refusal's status lies between 400 and 599");
         }
-        return new GitHubException(status, message);
+        return given(status, message, null);
     }
 
     /**
@@ -155,15 +237,17 @@ public final class GitHubException extends RuntimeException {
                             + " github.com");
         }
         return new GitHubException(
-                403,
                 message,
+                403,
                 Delivery.ANSWERED,
                 null,
                 false,
                 null,
                 false,
                 null,
-                new GitHubWords(null, message, List.of(), page));
+                new GitHubWords(null, message, List.of(), page),
+                ForgeAnswer.of(403, null, message, null, List.of(page)),
+                null);
     }
 
     /**
@@ -175,25 +259,24 @@ public final class GitHubException extends RuntimeException {
     public static GitHubException of(FailureKind kind, String message, @Nullable Duration delay) {
         GitHubException failure =
                 switch (kind) {
-                    case CREDENTIAL_REFUSED -> new GitHubException(401, message);
-                    case NOT_FOUND -> new GitHubException(404, message);
+                    case CREDENTIAL_REFUSED -> given(401, message, null);
+                    case NOT_FOUND -> given(404, message, null);
                     case RATE_LIMITED ->
-                            new GitHubException(
+                            given(
                                     429,
                                     message,
-                                    Delivery.ANSWERED,
-                                    null,
-                                    true,
-                                    null,
-                                    false,
                                     delay != null ? delay : GitHubClient.DEFAULT_RATE_LIMIT_DELAY);
                     case WRITE_OUTCOME_UNKNOWN ->
                             new GitHubException(0, message, Delivery.SENT_UNANSWERED, null, false)
                                     .onWrite(true);
-                    case REFUSED -> new GitHubException(422, message);
-                    case MALFORMED -> new GitHubException(200, message).malformed();
-                    case UNAVAILABLE -> new GitHubException(503, message);
-                    case ATTACHMENT_NOT_SHOWN -> attachmentNotShown(message);
+                    case REFUSED -> given(422, message, null);
+                    case MALFORMED -> given(200, message, null).malformed();
+                    case UNAVAILABLE -> given(503, message, null);
+                    case ATTACHMENT_NOT_SHOWN -> {
+                        GitHubException shown = given(200, message, null);
+                        shown.own = FailureKind.ATTACHMENT_NOT_SHOWN;
+                        yield shown;
+                    }
                 };
         return failure;
     }
@@ -300,18 +383,9 @@ public final class GitHubException extends RuntimeException {
         return words.singleSignOnUrl();
     }
 
-    /** Whether any GraphQL error is of that type, as {@link #forgeDetails()} words it. */
+    /** Whether any GraphQL error is of that type. */
     private boolean typed(String type) {
-        for (String detail : words.details()) {
-            int at = detail.lastIndexOf(" (type ");
-            if (at >= 0 && detail.endsWith(")")) {
-                String where = detail.substring(at + " (type ".length(), detail.length() - 1);
-                if (where.equals(type) || where.startsWith(type + ", path ")) {
-                    return true;
-                }
-            }
-        }
-        return false;
+        return words.errorTypes().contains(type);
     }
 
     /**
@@ -334,17 +408,17 @@ public final class GitHubException extends RuntimeException {
     }
 
     /**
-     * Returns GitHub's own message word for word, scrubbed of the request's credentials, or null
-     * when GitHub's answer gave none; {@link #getMessage()} may then be the client's own words.
+     * Returns GitHub's own message, cleaned as {@link ForgeAnswer} says, or null when GitHub's
+     * answer gave none.
      */
     public @Nullable String forgeMessage() {
         return words.message();
     }
 
     /**
-     * Returns each error detail GitHub gave, in its order and scrubbed of the request's
-     * credentials: a REST entry's message, else its resource, field and code; a GraphQL error's
-     * message with its type and path. Empty when it gave none.
+     * Returns each error detail GitHub gave, in its order and cleaned as {@link ForgeAnswer} says:
+     * a REST entry's message, else its resource, field and code; a GraphQL error's message with its
+     * type and path. Empty when it gave none.
      */
     public List<String> forgeDetails() {
         return words.details();
@@ -356,6 +430,14 @@ public final class GitHubException extends RuntimeException {
      */
     public boolean resourceLimited() {
         return resourceLimited;
+    }
+
+    /**
+     * Returns what GitHub answered, which {@link #getMessage()} ends with, or null when no answer
+     * came. It never holds the single sign-on page.
+     */
+    public @Nullable ForgeAnswer answer() {
+        return answer;
     }
 
     /**

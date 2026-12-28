@@ -3,10 +3,13 @@ package org.fuin.porelo.forge.forgejo;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import org.fuin.porelo.forge.common.ForgeAnswer;
 import org.jspecify.annotations.Nullable;
 
 /**
  * A sanitized API, transport or payload failure, without request headers or raw response bodies.
+ * The cause of a transport failure or an interrupt is a cleaned copy that names the original's
+ * class.
  */
 public final class ForgejoException extends RuntimeException {
     private static final int TOO_MANY_REQUESTS = 429;
@@ -16,6 +19,7 @@ public final class ForgejoException extends RuntimeException {
     private final @Nullable Duration rateLimitDelay;
     private final @Nullable String forgeMessage;
     private final List<String> forgeDetails;
+    private final @Nullable ForgeAnswer answer;
     private boolean credentialRefused;
     private boolean write;
     private boolean malformed;
@@ -34,9 +38,19 @@ public final class ForgejoException extends RuntimeException {
             Delivery delivery,
             @Nullable RateLimit rateLimit,
             @Nullable Duration rateLimitDelay) {
-        this(status, message, delivery, rateLimit, rateLimitDelay, null, List.of());
+        this(
+                status,
+                message,
+                delivery,
+                rateLimit,
+                rateLimitDelay,
+                null,
+                List.of(),
+                answer(status, rateLimit),
+                null);
     }
 
+    /** Makes a failure in the client's own words, followed by what Forgejo answered, if it did. */
     ForgejoException(
             int status,
             String message,
@@ -44,8 +58,33 @@ public final class ForgejoException extends RuntimeException {
             @Nullable RateLimit rateLimit,
             @Nullable Duration rateLimitDelay,
             @Nullable String forgeMessage,
-            List<String> forgeDetails) {
-        super(message);
+            List<String> forgeDetails,
+            @Nullable ForgeAnswer answer,
+            @Nullable Throwable cause) {
+        this(
+                answer == null ? message : message + ": " + answer.rendered(),
+                status,
+                delivery,
+                rateLimit,
+                rateLimitDelay,
+                forgeMessage,
+                forgeDetails,
+                answer,
+                cause);
+    }
+
+    /** Makes a failure whose message is given whole. */
+    private ForgejoException(
+            String message,
+            int status,
+            Delivery delivery,
+            @Nullable RateLimit rateLimit,
+            @Nullable Duration rateLimitDelay,
+            @Nullable String forgeMessage,
+            List<String> forgeDetails,
+            @Nullable ForgeAnswer answer,
+            @Nullable Throwable cause) {
+        super(message, cause);
         if (status == TOO_MANY_REQUESTS && rateLimitDelay == null) {
             throw new IllegalArgumentException(
                     "A rate limit needs the wait to use when its answer names none");
@@ -56,6 +95,27 @@ public final class ForgejoException extends RuntimeException {
         this.rateLimit = rateLimit;
         this.forgeMessage = forgeMessage;
         this.forgeDetails = List.copyOf(forgeDetails);
+        this.answer = answer;
+    }
+
+    private static @Nullable ForgeAnswer answer(int status, @Nullable RateLimit limit) {
+        if (status == 0) return null;
+        Duration wait = limit == null ? null : limit.told().delay(Instant.now());
+        return new ForgeAnswer(status, null, null, wait);
+    }
+
+    /** A failure a caller's test makes, whose message stays as it is given. */
+    private static ForgejoException given(int status, String message, @Nullable Duration wait) {
+        return new ForgejoException(
+                message,
+                status,
+                Delivery.ANSWERED,
+                null,
+                wait,
+                null,
+                List.of(),
+                new ForgeAnswer(status, null, message, wait),
+                null);
     }
 
     /** A token that is blank or holds a character outside visible ASCII, refused before sending. */
@@ -87,7 +147,7 @@ public final class ForgejoException extends RuntimeException {
         if (status < 400 || status > 599) {
             throw new IllegalArgumentException("A refusal's status lies between 400 and 599");
         }
-        return new ForgejoException(status, message);
+        return given(status, message, null);
     }
 
     /**
@@ -98,20 +158,18 @@ public final class ForgejoException extends RuntimeException {
      */
     public static ForgejoException of(FailureKind kind, String message, @Nullable Duration delay) {
         return switch (kind) {
-            case CREDENTIAL_REFUSED -> new ForgejoException(401, message);
-            case NOT_FOUND -> new ForgejoException(404, message);
+            case CREDENTIAL_REFUSED -> given(401, message, null);
+            case NOT_FOUND -> given(404, message, null);
             case RATE_LIMITED ->
-                    new ForgejoException(
+                    given(
                             TOO_MANY_REQUESTS,
                             message,
-                            Delivery.ANSWERED,
-                            null,
                             delay != null ? delay : ForgejoClient.DEFAULT_RATE_LIMIT_DELAY);
             case WRITE_OUTCOME_UNKNOWN ->
                     new ForgejoException(0, message, Delivery.SENT_UNANSWERED, null).onWrite(true);
-            case REFUSED -> new ForgejoException(422, message);
-            case MALFORMED -> new ForgejoException(200, message).malformed();
-            case UNAVAILABLE -> new ForgejoException(503, message);
+            case REFUSED -> given(422, message, null);
+            case MALFORMED -> given(200, message, null).malformed();
+            case UNAVAILABLE -> given(503, message, null);
         };
     }
 
@@ -165,19 +223,27 @@ public final class ForgejoException extends RuntimeException {
     }
 
     /**
-     * Returns Forgejo's own message word for word, scrubbed of the request's credentials, or null
-     * when Forgejo's answer gave none; {@link #getMessage()} may then be the client's own words.
+     * Returns Forgejo's own message, cleaned as {@link ForgeAnswer} says, or null when Forgejo's
+     * answer gave none.
      */
     public @Nullable String forgeMessage() {
         return forgeMessage;
     }
 
     /**
-     * Returns each entry of Forgejo's {@code errors} list in its order, scrubbed of the request's
-     * credentials, or an empty list when it gave none.
+     * Returns each entry of Forgejo's {@code errors} list in its order, cleaned as {@link
+     * ForgeAnswer} says, or an empty list when it gave none.
      */
     public List<String> forgeDetails() {
         return forgeDetails;
+    }
+
+    /**
+     * Returns what Forgejo answered, which {@link #getMessage()} ends with, or null when no answer
+     * came.
+     */
+    public @Nullable ForgeAnswer answer() {
+        return answer;
     }
 
     /** Returns the HTTP status, or zero for a transport, validation, payload or webhook failure. */

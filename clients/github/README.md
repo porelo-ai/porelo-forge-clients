@@ -93,10 +93,15 @@ Page<PullRequestSimple> open = github.pulls(token, "owner", "repo", "open", 1, 5
   `mergeCommit`. A missing repository or pull request fails as GitHub answers it. The recorder merges a pull request
   between two branches of its own run, deleted with it, to record this; the merged pull request stays, closed.
 - `GitHubException.status()` is the HTTP status GitHub answered with, also for an answer that cannot be decoded, or
-  zero when no answer came. Diagnostics scrub credentials and do not attach raw payloads or transport causes.
+  zero when no answer came.
   `delivery()` says whether the request may have reached GitHub: `NOT_SENT`, `SENT_UNANSWERED`, or `ANSWERED`, the
   answer perhaps undecodable or over its bound. The JDK does not say whether bytes left before a failure, so a failure
   after the connection opened counts as sent.
+- `answer()` is what GitHub answered to a failed call, as [common](../common/README.md)'s `ForgeAnswer`: status, error
+  code, message and the wait it asked for; null when no answer came. `getMessage()` is the client's own sentence and
+  that answer in the same format, such as `GitHub request failed: HTTP 404 (Not Found)`. A transport's failure is kept
+  as the cause, a copy of the whole chain with class names and stack traces. Every text has the call's credentials
+  replaced by `***`. The client logs nothing: a caller logs the exception once, with its causes.
 - `rateLimited()` is true on a 429, on a 403 with `x-ratelimit-remaining: 0`, a `Retry-After` or a message naming a
   rate limit, and on a GraphQL answer with an error of type `RATE_LIMITED`, or of type `UNPROCESSABLE` saying "was
   submitted too quickly", past GitHub's limit on new content a minute; any other 403 is a refusal. `rateLimit()` holds
@@ -134,7 +139,7 @@ Page<PullRequestSimple> open = github.pulls(token, "owner", "repo", "open", 1, 5
   when it is a plain list of permissions, else null.
 - `requestId()` is the answer's `X-GitHub-Request-Id` when it is a plain token, `forgeMessage()` GitHub's own message
   and `forgeDetails()` each REST `errors[]` entry or GraphQL error, all scrubbed of the request's credentials; null and
-  empty where GitHub said nothing, so the client's own words in `getMessage()` never pass as GitHub's.
+  empty where GitHub said nothing.
 - `forgeErrorTypes()` names each GraphQL error's `type` in GitHub's order, such as `FORBIDDEN` or `NOT_FOUND`, kept
   only when it is a plain word of capitals and underscores; empty for a REST failure and the client's own. As recorded,
   resolving a review thread with a token that holds no right on its repository answers 200 with `resolveReviewThread`

@@ -365,7 +365,7 @@ class ForgejoClientTest {
                         () ->
                                 new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
                                         .user(TOKEN))
-                .withMessage("refused [redacted]")
+                .withMessage("Forgejo request failed: HTTP 403 (refused ***)")
                 .withNoCause()
                 .satisfies(
                         ex ->

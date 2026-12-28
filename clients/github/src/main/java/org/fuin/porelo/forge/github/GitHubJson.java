@@ -14,6 +14,7 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import java.util.List;
 import java.util.Objects;
 import java.util.regex.Pattern;
+import org.fuin.porelo.forge.common.ForgeWords;
 import org.jspecify.annotations.Nullable;
 
 final class GitHubJson {
@@ -244,12 +245,6 @@ final class GitHubJson {
     }
 
     static String safe(String message, List<String> credentials) {
-        String result = message;
-        for (String credential : credentials) {
-            if (!credential.isEmpty()) {
-                result = result.replace(credential, "[redacted]");
-            }
-        }
-        return result;
+        return ForgeWords.clean(message, credentials);
     }
 }

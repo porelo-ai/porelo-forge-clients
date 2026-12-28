@@ -38,7 +38,9 @@ class PackageRelationsTest {
      * exact.
      */
     private static final Map<String, String> ALLOWED =
-            Map.of("porelo-forge-http", "org.fuin.porelo.forge.http");
+            Map.of(
+                    "porelo-forge-client-common", "org.fuin.porelo.forge.common",
+                    "porelo-forge-http", "org.fuin.porelo.forge.http");
 
     @Test
     void usesOnlyThePackagesOfWhatItsPomDeclares() {

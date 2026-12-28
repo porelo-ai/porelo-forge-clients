@@ -12,6 +12,7 @@
     <description>Published clients of individual forge APIs</description>
     <modules>
         <module>http</module>
+        <module>common</module>
         <module>forgejo</module>
         <module>github</module>
         <module>github-test</module>

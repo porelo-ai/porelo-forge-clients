@@ -73,6 +73,7 @@
                                 <bannedDependencies>
                                     <includes combine.children="append">
                                         <include>org.fuin.porelo:porelo-forge-client-github</include>
+                                        <include>org.fuin.porelo:porelo-forge-client-common</include>
                                         <include>org.fuin.porelo:porelo-forge-http</include>
                                     </includes>
                                 </bannedDependencies>

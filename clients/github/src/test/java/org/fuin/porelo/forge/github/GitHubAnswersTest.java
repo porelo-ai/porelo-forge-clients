@@ -432,7 +432,7 @@ class GitHubAnswersTest {
         assertThatExceptionOfType(GitHubException.class)
                 .as("the successful answer exceeds the caller's bound")
                 .isThrownBy(() -> client.ownKeys(TOKEN, 1, 1))
-                .withMessage("GitHub answer exceeds " + bound + " bytes")
+                .withMessage("GitHub answer exceeds " + bound + " bytes: HTTP 200")
                 .satisfies(
                         ex -> {
                             assertThat(ex.status()).as("the answer's status stays").isEqualTo(200);
@@ -475,7 +475,7 @@ class GitHubAnswersTest {
         assertThatExceptionOfType(GitHubException.class)
                 .as("changing a copy leaves the smaller bound intact")
                 .isThrownBy(() -> bounded.ownKeys(TOKEN, 1, 1))
-                .withMessage("GitHub answer exceeds " + (bytes - 1) + " bytes");
+                .withMessage("GitHub answer exceeds " + (bytes - 1) + " bytes: HTTP 200");
     }
 
     // Prevents a delete answer from bypassing the caller's successful-answer bound.
@@ -489,7 +489,7 @@ class GitHubAnswersTest {
         assertThatExceptionOfType(GitHubException.class)
                 .as("a delete also stops reading past the bound")
                 .isThrownBy(() -> client.deleteIssueComment(TOKEN, "o", "r", 1))
-                .withMessage("GitHub answer exceeds 2 bytes");
+                .withMessage("GitHub answer exceeds 2 bytes: HTTP 200");
     }
 
     // Prevents a conditional read from bypassing the caller's successful-answer bound.
@@ -505,7 +505,7 @@ class GitHubAnswersTest {
                         () ->
                                 client.issuesIfChanged(
                                         TOKEN, "o", "r", null, null, null, 1, 10, null))
-                .withMessage("GitHub answer exceeds 2 bytes");
+                .withMessage("GitHub answer exceeds 2 bytes: HTTP 200");
     }
 
     // Prevents an invalid bound from disabling the guard or overflowing an array size.
@@ -553,7 +553,7 @@ class GitHubAnswersTest {
         assertThatExceptionOfType(GitHubException.class)
                 .as("GraphQL uses the same successful-answer bound")
                 .isThrownBy(() -> client.reviewThreads(TOKEN, "o", "r", 1, null))
-                .withMessage("GitHub answer exceeds " + bound + " bytes")
+                .withMessage("GitHub answer exceeds " + bound + " bytes: HTTP 200")
                 .satisfies(
                         ex -> {
                             assertThat(ex.status()).as("the answer's status stays").isEqualTo(200);
@@ -630,7 +630,10 @@ class GitHubAnswersTest {
                         () ->
                                 new GitHubClient(BASE, new Http(http, HttpObserver.NONE))
                                         .ownKeys(TOKEN, 1, 1))
-                .withMessage("GitHub answer exceeds " + BoundedAnswer.ERROR_BYTES + " bytes")
+                .withMessage(
+                        "GitHub answer exceeds "
+                                + BoundedAnswer.ERROR_BYTES
+                                + " bytes: HTTP 429, retry after 3 s")
                 .satisfies(
                         ex -> {
                             assertThat(ex.status()).as("its status stays").isEqualTo(429);
@@ -655,7 +658,7 @@ class GitHubAnswersTest {
                         () ->
                                 new GitHubClient(BASE, new Http(within, HttpObserver.NONE))
                                         .ownKeys(TOKEN, 1, 1))
-                .withMessage("refused");
+                .withMessage("GitHub request failed: HTTP 403 (refused)");
     }
 
     // Prevents the reading from going on after its bound, which is what the bound is there to stop.
@@ -782,10 +785,10 @@ class GitHubAnswersTest {
                                 + "\"}]}");
         assertThat(refused.forgeMessage())
                 .as("GitHub's message without the token")
-                .isEqualTo("Bad credentials: [redacted]");
+                .isEqualTo("Bad credentials: ***");
         assertThat(refused.forgeDetails())
                 .as("the details without the token")
-                .containsExactly("token [redacted] is revoked", "resource=[redacted]");
+                .containsExactly("token *** is revoked", "resource=***");
         assertThat(refused.requestId()).as("a request id that holds the token").isNull();
         var graphQl =
                 graphQlRefused(
@@ -797,10 +800,10 @@ class GitHubAnswersTest {
                                 + "\"]}]}");
         assertThat(graphQl.forgeMessage())
                 .as("a GraphQL message without the token")
-                .isEqualTo("no [redacted]");
+                .isEqualTo("no ***");
         assertThat(graphQl.forgeDetails())
                 .as("a GraphQL detail without the token")
-                .containsExactly("no [redacted] (path [redacted])");
+                .containsExactly("no *** (path ***)");
     }
 
     // Prevents the client's own fallback wording from passing as GitHub's words.
@@ -813,7 +816,7 @@ class GitHubAnswersTest {
                         "<html>" + SECRET_BODY + "</html>");
         assertThat(page.getMessage())
                 .as("the client's fallback")
-                .isEqualTo("GitHub request failed");
+                .isEqualTo("GitHub request failed: HTTP 502 (an HTML page)");
         assertThat(page.forgeMessage()).as("no forge message for a page").isNull();
         assertThat(page.forgeDetails()).as("no details for a page").isEmpty();
         assertThat(page.requestId())
@@ -1091,6 +1094,6 @@ class GitHubAnswersTest {
         assertThat(blank.forgeMessage()).as("a blank message is none").isNull();
         assertThat(blank.getMessage())
                 .as("the client's fallback")
-                .isEqualTo("GitHub request failed");
+                .isEqualTo("GitHub request failed: HTTP 422");
     }
 }

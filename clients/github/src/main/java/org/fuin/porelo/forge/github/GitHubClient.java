@@ -26,6 +26,8 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -34,8 +36,11 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.fuin.porelo.forge.common.ForgeAnswer;
+import org.fuin.porelo.forge.common.ScrubbedFailure;
 import org.fuin.porelo.forge.github.model.*;
 import org.fuin.porelo.forge.http.Http;
 import org.fuin.porelo.forge.http.Route;
@@ -825,12 +830,12 @@ public final class GitHubClient implements GitHub {
             bytes = sent.response().body();
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
-            throw interrupted();
+            throw interrupted(ex, List.of());
         } catch (IOException | IllegalArgumentException ex) {
             // A transport may fail the exchange once the page stops reading; its verdict stands.
             GitHubException verdict = page.verdict;
             throw told(
-                    verdict != null ? verdict : failed(ex),
+                    verdict != null ? verdict : failed(ex, List.of()),
                     "GET",
                     uri,
                     page.status(),
@@ -1141,7 +1146,12 @@ public final class GitHubClient implements GitHub {
                                         HttpRequest.BodyPublishers.ofInputStream(file::once),
                                         length));
         try (Sent<String> sent =
-                send(asked, uri, request, BoundedAnswer.json(rateLimitDelay, mostAnswerBytes))) {
+                send(
+                        asked,
+                        uri,
+                        request,
+                        BoundedAnswer.json(rateLimitDelay, mostAnswerBytes),
+                        () -> List.of(token))) {
             check(sent.response(), List.of(token));
             return Attachment.of(uploaded(sent.response()), name, type);
         } catch (GitHubException failure) {
@@ -1236,7 +1246,7 @@ public final class GitHubClient implements GitHub {
         URI uri = URI.create(file.address().toASCIIString());
         HttpRequest.Builder request = HttpRequest.newBuilder(uri).timeout(timeout()).GET();
         String location;
-        try (Sent<String> sent = send(asked, uri, request, answer)) {
+        try (Sent<String> sent = send(asked, uri, request, answer, List::of)) {
             HttpResponse<String> response = sent.response();
             List<String> locations = response.headers().allValues("Location");
             if (response.statusCode() >= 400) check(response, List.of());
@@ -1271,10 +1281,10 @@ public final class GitHubClient implements GitHub {
             failure = sink.verdict();
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
-            failure = interrupted();
+            failure = interrupted(ex, signedAddress(signed));
         } catch (IOException | IllegalArgumentException ex) {
             GitHubException verdict = sink.verdict();
-            failure = verdict != null ? verdict : failed(ex);
+            failure = verdict != null ? verdict : failed(ex, signedAddress(signed));
         } finally {
             sink.end();
         }
@@ -1989,20 +1999,32 @@ public final class GitHubClient implements GitHub {
          * rate or resource limit when any error says so.
          */
         GitHubException failure(JsonNode named) {
+            JsonNode type = named.path("type");
+            JsonNode code = type.isTextual() ? type : named.path("extensions").path("code");
+            JsonNode message = named.path("message");
             return failure(
-                    scrubbed(named),
-                    GitHubWords.graphQl(requestId, named, envelope.path("errors"), credentials));
+                    "GraphQL request failed",
+                    GitHubWords.graphQl(requestId, named, envelope.path("errors"), credentials),
+                    answer(
+                            code.isTextual() ? code.asText() : null,
+                            message.isTextual() ? message.asText() : null));
         }
 
         /**
          * A failure of the whole call in the client's own words, a limit when any error says so.
          */
         GitHubException failure(String message) {
-            return failure(message, new GitHubWords(requestId, null, List.of()));
+            return failure(
+                    message, new GitHubWords(requestId, null, List.of()), answer(null, null));
         }
 
-        private GitHubException failure(String message, GitHubWords words) {
-            var failure = failureOnly(message, words);
+        private ForgeAnswer answer(@Nullable String code, @Nullable String message) {
+            Duration wait = rateLimit == null ? null : rateLimit.told().delay(Instant.now());
+            return ForgeAnswer.of(status, code, message, wait, credentials);
+        }
+
+        private GitHubException failure(String message, GitHubWords words, ForgeAnswer answer) {
+            var failure = failureOnly(message, words, answer);
             return write && (answeredData() || endedUnnamed()) ? failure.mayHaveApplied() : failure;
         }
 
@@ -2059,7 +2081,7 @@ public final class GitHubClient implements GitHub {
             return false;
         }
 
-        private GitHubException failureOnly(String message, GitHubWords words) {
+        private GitHubException failureOnly(String message, GitHubWords words, ForgeAnswer answer) {
             return new GitHubException(
                     status,
                     message,
@@ -2069,7 +2091,9 @@ public final class GitHubClient implements GitHub {
                     null,
                     resourceLimited(),
                     rateLimitDelay,
-                    words);
+                    words,
+                    answer,
+                    null);
         }
     }
 
@@ -2140,7 +2164,7 @@ public final class GitHubClient implements GitHub {
                     throw new GitHubException(response.statusCode(), "Invalid log redirect URI");
                 }
             } else {
-                check(response, List.of(token));
+                check(response, lent(token, null, uri));
                 return new JobLog(response.body(), answer.cut());
             }
         }
@@ -2270,8 +2294,23 @@ public final class GitHubClient implements GitHub {
         if (body != null) {
             collectCredentials(json.valueToTree(body), credentials);
         }
+        // Elsewhere a member of this name is no credential.
+        if (body instanceof ReposCreateDeployKeyRequest deployKey) credentials.add(deployKey.key());
         credentials.sort(java.util.Comparator.comparingInt(String::length).reversed());
         return credentials;
+    }
+
+    /** Every value a transport's failure is cleaned of: a signed address is a right by itself. */
+    private List<String> lent(@Nullable String token, @Nullable Object body, URI uri) {
+        List<String> lent = credentials(token, body);
+        if (!sameOrigin(base, uri) || uri.getRawQuery() != null) lent.addAll(signedAddress(uri));
+        return lent;
+    }
+
+    /** A signed address, and its query alone, which a transport may name without the rest. */
+    private static List<String> signedAddress(URI uri) {
+        String query = uri.getRawQuery();
+        return query == null ? List.of(uri.toString()) : List.of(uri.toString(), query);
     }
 
     /** An answer GitHub gave that cannot be decoded, which is no failure to send the request. */
@@ -2282,10 +2321,7 @@ public final class GitHubClient implements GitHub {
             @Nullable String requestId) {
         return new GitHubException(
                 status,
-                "GitHub answered "
-                        + status
-                        + " with an answer that cannot be decoded: "
-                        + undecodable.getMessage(),
+                "GitHub's answer cannot be decoded: " + undecodable.getMessage(),
                 Delivery.ANSWERED,
                 limit,
                 false,
@@ -2319,6 +2355,7 @@ public final class GitHubClient implements GitHub {
         if (ifNoneMatch != null && !ENTITY_TAG.matcher(ifNoneMatch).matches()) {
             throw new IllegalArgumentException("Invalid entity tag");
         }
+        Supplier<List<String>> lent = () -> lent(token, body, uri);
         String method = asked.route().method();
         HttpRequest.Builder request;
         try {
@@ -2344,14 +2381,18 @@ public final class GitHubClient implements GitHub {
             throw new GitHubException(
                     0, "GitHub request could not be written", Delivery.NOT_SENT, null, false);
         } catch (IllegalArgumentException ex) {
-            throw failed(ex);
+            throw failed(ex, lent.get());
         }
-        return send(asked, uri, request, answer);
+        return send(asked, uri, request, answer, lent);
     }
 
     /** Sends a request as it is built and tells the listener of its answer. */
     private Sent<String> send(
-            Asked asked, URI uri, HttpRequest.Builder request, BoundedAnswer answer) {
+            Asked asked,
+            URI uri,
+            HttpRequest.Builder request,
+            BoundedAnswer answer,
+            Supplier<List<String>> lent) {
         String method = asked.route().method();
         Sent<String> sent;
         long started = System.nanoTime();
@@ -2359,12 +2400,12 @@ public final class GitHubClient implements GitHub {
             sent = http.send(asked.route(), request, answer);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
-            throw interrupted();
+            throw interrupted(ex, lent.get());
         } catch (IOException | IllegalArgumentException ex) {
             // A transport may fail the exchange once the answer stops reading; its verdict stands.
             GitHubException exceeded = answer.exceeded();
             throw told(
-                    exceeded != null ? exceeded.malformed() : failed(ex),
+                    exceeded != null ? exceeded.malformed() : failed(ex, lent.get()),
                     method,
                     uri,
                     answer.status(),
@@ -2393,28 +2434,45 @@ public final class GitHubClient implements GitHub {
         }
     }
 
-    private static GitHubException interrupted() {
+    private static GitHubException interrupted(InterruptedException ex, List<String> lent) {
+        return unanswered("GitHub request interrupted", Delivery.SENT_UNANSWERED, ex, lent);
+    }
+
+    private static GitHubException unanswered(
+            String message, Delivery delivery, Exception cause, List<String> lent) {
         return new GitHubException(
-                0, "GitHub request interrupted", Delivery.SENT_UNANSWERED, null, false);
+                0,
+                message,
+                delivery,
+                null,
+                false,
+                null,
+                false,
+                null,
+                GitHubWords.NONE,
+                null,
+                ScrubbedFailure.of(cause, lent));
     }
 
     /**
      * The JDK does not say whether bytes left before a failure, so anything after the connection
-     * opened counts as sent. The message stays fixed: transport exceptions can include URLs,
-     * headers and credential-bearing input.
+     * opened counts as sent. The message stays fixed: what the transport said stands in the cause,
+     * a copy without the values lent to the call.
      */
-    private static GitHubException failed(Exception ex) {
+    private static GitHubException failed(Exception ex, List<String> lent) {
+        // Judged before the copy, which is no ConnectException.
         boolean notSent = ex instanceof IllegalArgumentException || neverConnected(ex);
-        return new GitHubException(
-                0,
+        return unanswered(
                 "GitHub request failed",
                 notSent ? Delivery.NOT_SENT : Delivery.SENT_UNANSWERED,
-                null,
-                false);
+                ex,
+                lent);
     }
 
     private static boolean neverConnected(Throwable failure) {
-        for (Throwable t = failure; t != null; t = t.getCause()) {
+        // Each once, since a chain of causes may close a circle.
+        Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (Throwable t = failure; t != null && seen.add(t); t = t.getCause()) {
             if (t instanceof ConnectException || t instanceof HttpConnectTimeoutException) {
                 return true;
             }
@@ -2427,31 +2485,39 @@ public final class GitHubClient implements GitHub {
             int status, String message, HttpHeaders headers, Duration rateLimitDelay) {
         // GitHub's tokens hold an underscore, which no request id may, so none is scrubbed here.
         return refusal(
-                status,
+                message,
                 message,
                 headers,
                 rateLimitDelay,
-                GitHubWords.requestIdOf(headers, List.of()));
+                GitHubWords.requestIdOf(headers, List.of()),
+                ForgeAnswer.read(status, headers, "", Instant.now(), List.of()));
     }
 
-    /** Makes the failure of a refused answer that carries GitHub's own words. */
-    static GitHubException refusal(
-            int status,
+    /**
+     * Makes the failure of a refused answer that carries GitHub's own words.
+     *
+     * @param said GitHub's message uncut, by which a rate limit is told, or the client's own
+     */
+    private static GitHubException refusal(
             String message,
+            String said,
             HttpHeaders headers,
             Duration rateLimitDelay,
-            GitHubWords words) {
+            GitHubWords words,
+            ForgeAnswer answer) {
         RateLimit limit = RateLimit.read(headers, Instant.now());
         return new GitHubException(
-                status,
+                answer.status(),
                 message,
                 Delivery.ANSWERED,
                 limit,
-                isRateLimit(status, message, limit),
+                isRateLimit(answer.status(), said, limit),
                 acceptedPermissions(headers),
                 false,
                 rateLimitDelay,
-                words);
+                words,
+                answer,
+                null);
     }
 
     /**
@@ -2489,16 +2555,24 @@ public final class GitHubClient implements GitHub {
             try {
                 value = json.readTree(response.body());
             } catch (JsonProcessingException ex) {
-                // A non-JSON error page is not safe to include in an exception.
+                // The answer names a page and gives another text's first line.
             }
             GitHubWords words = GitHubWords.rest(response.headers(), value, credentials);
-            String message = words.message();
+            String message = "GitHub request failed";
             throw refusal(
-                    response.statusCode(),
-                    message != null ? message : "GitHub request failed",
+                    message,
+                    words.message() != null && value != null
+                            ? value.path("message").asText()
+                            : message,
                     response.headers(),
                     rateLimitDelay,
-                    words);
+                    words,
+                    ForgeAnswer.read(
+                            response.statusCode(),
+                            response.headers(),
+                            response.body(),
+                            Instant.now(),
+                            GitHubWords.withPage(words.singleSignOnUrl(), credentials)));
         }
     }
 

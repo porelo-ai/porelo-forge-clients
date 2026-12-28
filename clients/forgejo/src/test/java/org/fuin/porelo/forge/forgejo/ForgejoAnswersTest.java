@@ -327,7 +327,7 @@ class ForgejoAnswersTest {
         assertThatExceptionOfType(ForgejoException.class)
                 .as("the successful answer exceeds the caller's bound")
                 .isThrownBy(() -> client.ownKeys(TOKEN, 1, 1))
-                .withMessage("Forgejo answer exceeds " + bound + " bytes")
+                .withMessage("Forgejo answer exceeds " + bound + " bytes: HTTP 200")
                 .satisfies(
                         ex -> {
                             assertThat(ex.status()).as("the answer's status stays").isEqualTo(200);
@@ -366,7 +366,7 @@ class ForgejoAnswersTest {
         assertThatExceptionOfType(ForgejoException.class)
                 .as("changing a copy leaves the smaller bound intact")
                 .isThrownBy(() -> bounded.ownKeys(TOKEN, 1, 1))
-                .withMessage("Forgejo answer exceeds " + (bytes - 1) + " bytes");
+                .withMessage("Forgejo answer exceeds " + (bytes - 1) + " bytes: HTTP 200");
     }
 
     // Prevents a delete answer from bypassing the caller's successful-answer bound.
@@ -380,7 +380,7 @@ class ForgejoAnswersTest {
         assertThatExceptionOfType(ForgejoException.class)
                 .as("a delete also stops reading past the bound")
                 .isThrownBy(() -> client.deleteIssueComment(TOKEN, "o", "r", 1))
-                .withMessage("Forgejo answer exceeds 2 bytes");
+                .withMessage("Forgejo answer exceeds 2 bytes: HTTP 200");
     }
 
     // Prevents an invalid bound from disabling the guard or overflowing an array size.
@@ -423,7 +423,10 @@ class ForgejoAnswersTest {
                         () ->
                                 new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
                                         .user(TOKEN))
-                .withMessage("Forgejo answer exceeds " + BoundedAnswer.ERROR_BYTES + " bytes")
+                .withMessage(
+                        "Forgejo answer exceeds "
+                                + BoundedAnswer.ERROR_BYTES
+                                + " bytes: HTTP 429, retry after 3 s")
                 .satisfies(
                         ex -> {
                             assertThat(ex.status()).as("its status stays").isEqualTo(429);
@@ -449,7 +452,7 @@ class ForgejoAnswersTest {
                         () ->
                                 new ForgejoClient(BASE, new Http(within, HttpObserver.NONE))
                                         .user(TOKEN))
-                .withMessage("refused");
+                .withMessage("Forgejo request failed: HTTP 403 (refused)");
     }
 
     // Prevents the reading from going on after its bound, which is what the bound is there to stop.
@@ -550,10 +553,10 @@ class ForgejoAnswersTest {
                                 + "\"]}");
         assertThat(refused.forgeMessage())
                 .as("Forgejo's message without the token")
-                .isEqualTo("task with token \"[redacted]\": resource does not exist");
+                .isEqualTo("task with token \"***\": resource does not exist");
         assertThat(refused.forgeDetails())
                 .as("the details without the token")
-                .containsExactly("token [redacted]");
+                .containsExactly("token ***");
     }
 
     // Prevents the client's own fallback wording from passing as Forgejo's words.
@@ -562,7 +565,7 @@ class ForgejoAnswersTest {
         var page = refused(502, "<html>" + SECRET_BODY + "</html>");
         assertThat(page.getMessage())
                 .as("the client's fallback")
-                .isEqualTo("Forgejo request failed");
+                .isEqualTo("Forgejo request failed: HTTP 502 (an HTML page)");
         assertThat(page.forgeMessage()).as("no forge message for a page").isNull();
         assertThat(page.forgeDetails()).as("no details for a page").isEmpty();
         var silent = refused(404, "{\"url\":\"x\"}");
@@ -577,7 +580,7 @@ class ForgejoAnswersTest {
         assertThat(blank.forgeMessage()).as("a blank message is none").isNull();
         assertThat(blank.getMessage())
                 .as("the client's fallback")
-                .isEqualTo("Forgejo request failed");
+                .isEqualTo("Forgejo request failed: HTTP 422");
         assertThat(blank.forgeDetails()).as("only an entry with words").containsExactly("kept");
     }
 }

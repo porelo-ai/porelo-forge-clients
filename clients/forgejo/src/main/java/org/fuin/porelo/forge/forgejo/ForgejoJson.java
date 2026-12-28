@@ -11,6 +11,7 @@ import com.fasterxml.jackson.databind.exc.UnrecognizedPropertyException;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import java.util.List;
 import java.util.Objects;
+import org.fuin.porelo.forge.common.ForgeWords;
 
 final class ForgejoJson {
     private ForgejoJson() {}
@@ -95,12 +96,6 @@ final class ForgejoJson {
     }
 
     static String safe(String message, List<String> credentials) {
-        String result = message;
-        for (String credential : credentials) {
-            if (!credential.isEmpty()) {
-                result = result.replace(credential, "[redacted]");
-            }
-        }
-        return result;
+        return ForgeWords.clean(message, credentials);
     }
 }

@@ -555,7 +555,7 @@ class GitHubClientTest {
                         () ->
                                 GitHubJson.read(
                                         mapper, "{\"" + TOKEN + "\":[" + value + "]}", type, TOKEN))
-                .withMessageContaining("[redacted][0]")
+                .withMessageContaining("***[0]")
                 .withMessageNotContaining(TOKEN)
                 .withMessageNotContaining("value-that-must-not-leak")
                 .withNoCause();
@@ -576,7 +576,7 @@ class GitHubClientTest {
                                                 new Http(http, HttpObserver.NONE),
                                                 Strictness.STRICT)
                                         .reviewThreads(TOKEN, "owner", "repo", 1, null))
-                .withMessageEndingWith(": data")
+                .withMessageEndingWith(": data: HTTP 200")
                 .withNoCause();
     }
 
@@ -746,7 +746,7 @@ class GitHubClientTest {
                 .as("errors preserve useful status without credentials")
                 .isThrownBy(
                         () -> new GitHubClient(BASE, new Http(http, HttpObserver.NONE)).user(TOKEN))
-                .withMessage("refused [redacted]")
+                .withMessage("GitHub request failed: HTTP 403 (refused ***)")
                 .withNoCause()
                 .satisfies(
                         ex ->
@@ -773,7 +773,7 @@ class GitHubClientTest {
                                                 new Http(http, HttpObserver.NONE),
                                                 Strictness.STRICT)
                                         .runs(TOKEN, "owner", "repo", "abc", 1, 50))
-                .withMessageContaining("[redacted]")
+                .withMessageContaining("***")
                 .withMessageNotContaining(TOKEN)
                 .withNoCause();
     }
@@ -798,7 +798,7 @@ class GitHubClientTest {
                                                 new Http(http, HttpObserver.NONE),
                                                 Strictness.STRICT)
                                         .reviewThreads(TOKEN, "owner", "repo", 1, null))
-                .withMessage("refused [redacted]")
+                .withMessage("GraphQL request failed: HTTP 200 (refused ***)")
                 .withNoCause()
                 .satisfies(
                         ex ->
