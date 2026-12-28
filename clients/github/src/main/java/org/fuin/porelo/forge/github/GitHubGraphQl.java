@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.Retry;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -228,6 +229,14 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
      */
     public GitHubGraphQl withListener(Consumer<Exchange> listener) {
         return new GitHubGraphQl(client.withListener(listener), sideBySide);
+    }
+
+    /**
+     * Returns a copy that tries a query again as {@link GitHubClient#withRetry} says; a mutation is
+     * sent once.
+     */
+    public GitHubGraphQl withRetry(Retry retry) {
+        return new GitHubGraphQl(client.withRetry(retry), sideBySide);
     }
 
     /** Reads a page of threads; a null cursor requests the first page. */

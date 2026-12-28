@@ -14,6 +14,7 @@ import org.fuin.porelo.forge.github.model.IssuesUpdateCommentRequest;
 import org.fuin.porelo.forge.github.replay.ReplayHttpClient;
 import org.fuin.porelo.forge.http.Http;
 import org.fuin.porelo.forge.http.HttpObserver;
+import org.fuin.porelo.forge.http.Retry;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -30,7 +31,10 @@ class GitHubInterfaceTest {
         var http = new ReplayHttpClient().answer(status, JSON, body);
         return catchThrowableOfType(
                 GitHubException.class,
-                () -> new GitHubClient(BASE, new Http(http, HttpObserver.NONE)).user(TOKEN));
+                () ->
+                        new GitHubClient(BASE, new Http(http, HttpObserver.NONE))
+                                .withRetry(Retry.NONE)
+                                .user(TOKEN));
     }
 
     // Prevents a caller from having to read GitHub's statuses and words to know what happened.
@@ -74,12 +78,14 @@ class GitHubInterfaceTest {
                         GitHubException.class,
                         () ->
                                 new GitHubGraphQl(BASE, new Http(mutation, HttpObserver.NONE))
+                                        .withRetry(Retry.NONE)
                                         .resolveReviewThread(TOKEN, "T1"));
         var read =
                 catchThrowableOfType(
                         GitHubException.class,
                         () ->
                                 new GitHubGraphQl(BASE, new Http(query, HttpObserver.NONE))
+                                        .withRetry(Retry.NONE)
                                         .reviewThreads(TOKEN, "o", "r", 1, null));
 
         assertThat(written.kind())
@@ -100,6 +106,7 @@ class GitHubInterfaceTest {
                         GitHubException.class,
                         () ->
                                 new GitHubClient(BASE, new Http(http, HttpObserver.NONE))
+                                        .withRetry(Retry.NONE)
                                         .user("bad token"));
 
         assertThat(failure.kind())
@@ -166,7 +173,8 @@ class GitHubInterfaceTest {
     @Test
     void aDeadlineCutsEachRequestsTimeoutAndSendsNothingOnceItPassed() throws Exception {
         var http = new ReplayHttpClient().recording("user");
-        GitHub client = new GitHubClient(BASE, new Http(http, HttpObserver.NONE));
+        GitHub client =
+                new GitHubClient(BASE, new Http(http, HttpObserver.NONE)).withRetry(Retry.NONE);
 
         var late =
                 catchThrowableOfType(
@@ -278,6 +286,7 @@ class GitHubInterfaceTest {
                         GitHubException.class,
                         () ->
                                 new GitHubClient(BASE, new Http(http, HttpObserver.NONE))
+                                        .withRetry(Retry.NONE)
                                         .deleteIssueComment(TOKEN, "o", "r", 1));
 
         assertThat(failure.kind())
@@ -298,12 +307,14 @@ class GitHubInterfaceTest {
                         GitHubException.class,
                         () ->
                                 new GitHubGraphQl(BASE, new Http(mutation, HttpObserver.NONE))
+                                        .withRetry(Retry.NONE)
                                         .resolveReviewThread(TOKEN, "T1"));
         var read =
                 catchThrowableOfType(
                         GitHubException.class,
                         () ->
                                 new GitHubGraphQl(BASE, new Http(query, HttpObserver.NONE))
+                                        .withRetry(Retry.NONE)
                                         .reviewThreads(TOKEN, "o", "r", 1, null));
 
         assertThat(written.kind())
@@ -342,7 +353,8 @@ class GitHubInterfaceTest {
     @Test
     void aSecondDeadlineNeverExtendsTheFirst() {
         var http = new ReplayHttpClient();
-        var client = new GitHubClient(BASE, new Http(http, HttpObserver.NONE));
+        var client =
+                new GitHubClient(BASE, new Http(http, HttpObserver.NONE)).withRetry(Retry.NONE);
 
         var late =
                 catchThrowableOfType(
@@ -366,6 +378,7 @@ class GitHubInterfaceTest {
                 .isThrownBy(
                         () ->
                                 new GitHubClient(BASE, new Http(http, HttpObserver.NONE))
+                                        .withRetry(Retry.NONE)
                                         .jobLogs(TOKEN, "o", "r", 1, -1));
         assertThat(http.requests()).as("nothing reaches GitHub").isEmpty();
     }
@@ -386,7 +399,8 @@ class GitHubInterfaceTest {
                         ? "{\"message\":\"Resource not accessible by personal access token\"}"
                         : "{\"message\":\"No\"}";
         var http = new ReplayHttpClient().answer(status, JSON, message);
-        GitHub github = new GitHubClient(BASE, new Http(http, HttpObserver.NONE));
+        GitHub github =
+                new GitHubClient(BASE, new Http(http, HttpObserver.NONE)).withRetry(Retry.NONE);
 
         var failure =
                 catchThrowableOfType(

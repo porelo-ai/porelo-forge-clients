@@ -15,6 +15,7 @@ import java.util.Arrays;
 import java.util.List;
 import org.fuin.porelo.forge.http.Http;
 import org.fuin.porelo.forge.http.HttpObserver;
+import org.fuin.porelo.forge.http.Retry;
 
 /**
  * A case moved from the adapters' recordings, in {@code recordings/cases/<case>.json}: its
@@ -56,9 +57,10 @@ final class RecordedCase {
         }
         client =
                 new ForgejoClient(
-                        URI.create("http://example.org/api/v1/"),
-                        new Http(transport, HttpObserver.NONE),
-                        Strictness.LENIENT);
+                                URI.create("http://example.org/api/v1/"),
+                                new Http(transport, HttpObserver.NONE),
+                                Strictness.LENIENT)
+                        .withRetry(Retry.NONE);
     }
 
     /** Loads a case and the client that replays it. */

@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import org.fuin.porelo.forge.http.Http;
 import org.fuin.porelo.forge.http.HttpObserver;
+import org.fuin.porelo.forge.http.Retry;
 
 /**
  * Makes the pull request the live check reads, which stays open between runs: labeled {@code
@@ -30,9 +31,10 @@ public final class GitHubKeptFixture {
                     ensure(
                             fixture,
                             new GitHubGraphQl(
-                                    GitHubFixture.BASE,
-                                    new Http(http, HttpObserver.NONE),
-                                    Strictness.STRICT));
+                                            GitHubFixture.BASE,
+                                            new Http(http, HttpObserver.NONE),
+                                            Strictness.STRICT)
+                                    .withRetry(Retry.NONE));
             System.out.println("kept pull request: " + number);
         }
     }

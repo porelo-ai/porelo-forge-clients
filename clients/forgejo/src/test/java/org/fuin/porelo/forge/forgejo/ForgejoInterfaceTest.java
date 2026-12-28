@@ -16,6 +16,7 @@ import java.util.Map;
 import org.fuin.porelo.forge.forgejo.model.CreateIssueCommentOption;
 import org.fuin.porelo.forge.http.Http;
 import org.fuin.porelo.forge.http.HttpObserver;
+import org.fuin.porelo.forge.http.Retry;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -32,7 +33,10 @@ class ForgejoInterfaceTest {
         var http = new ReplayHttpClient().answer(status, JSON, body);
         return catchThrowableOfType(
                 ForgejoException.class,
-                () -> new ForgejoClient(BASE, new Http(http, HttpObserver.NONE)).user(TOKEN));
+                () ->
+                        new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
+                                .withRetry(Retry.NONE)
+                                .user(TOKEN));
     }
 
     // Prevents a caller from having to read Forgejo's statuses and words to know what happened.
@@ -74,6 +78,7 @@ class ForgejoInterfaceTest {
                         ForgejoException.class,
                         () ->
                                 new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
+                                        .withRetry(Retry.NONE)
                                         .deleteIssueComment(TOKEN, "o", "r", 1));
 
         assertThat(failure.kind())
@@ -91,6 +96,7 @@ class ForgejoInterfaceTest {
                         ForgejoException.class,
                         () ->
                                 new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
+                                        .withRetry(Retry.NONE)
                                         .user("bad token"));
 
         assertThat(failure.kind())
@@ -158,7 +164,8 @@ class ForgejoInterfaceTest {
     @Test
     void aDeadlineCutsEachRequestsTimeoutAndSendsNothingOnceItPassed() {
         var http = new ReplayHttpClient().answer(200, JSON, "{\"login\":\"x\",\"id\":1}");
-        Forgejo client = new ForgejoClient(BASE, new Http(http, HttpObserver.NONE));
+        Forgejo client =
+                new ForgejoClient(BASE, new Http(http, HttpObserver.NONE)).withRetry(Retry.NONE);
 
         var late =
                 catchThrowableOfType(
@@ -245,6 +252,7 @@ class ForgejoInterfaceTest {
                         ForgejoException.class,
                         () ->
                                 new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
+                                        .withRetry(Retry.NONE)
                                         .within(Instant.now().minusSeconds(1))
                                         .within(Instant.now().plusSeconds(60))
                                         .user(TOKEN));
@@ -263,6 +271,7 @@ class ForgejoInterfaceTest {
                 .isThrownBy(
                         () ->
                                 new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
+                                        .withRetry(Retry.NONE)
                                         .jobLogs(TOKEN, "o", "r", 1, -1));
         assertThat(http.requests).as("nothing reaches Forgejo").isEmpty();
     }
@@ -287,7 +296,8 @@ class ForgejoInterfaceTest {
                     case 0 -> new ReplayHttpClient().lost(new IOException("Lost before an answer"));
                     default -> new ReplayHttpClient().answer(status, JSON, "{\"message\":\"No\"}");
                 };
-        Forgejo forgejo = new ForgejoClient(BASE, new Http(http, HttpObserver.NONE));
+        Forgejo forgejo =
+                new ForgejoClient(BASE, new Http(http, HttpObserver.NONE)).withRetry(Retry.NONE);
 
         var failure =
                 catchThrowableOfType(

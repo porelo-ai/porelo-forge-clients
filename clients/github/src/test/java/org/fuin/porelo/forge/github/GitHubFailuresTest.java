@@ -25,6 +25,7 @@ import org.fuin.porelo.forge.github.model.ReposCreateDeployKeyRequest;
 import org.fuin.porelo.forge.github.replay.ReplayHttpClient;
 import org.fuin.porelo.forge.http.Http;
 import org.fuin.porelo.forge.http.HttpObserver;
+import org.fuin.porelo.forge.http.Retry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -310,7 +311,7 @@ class GitHubFailuresTest {
     }
 
     private static GitHubClient client(HttpClient http) {
-        return new GitHubClient(BASE, new Http(http, HttpObserver.NONE));
+        return new GitHubClient(BASE, new Http(http, HttpObserver.NONE)).withRetry(Retry.NONE);
     }
 
     private static HttpClient answering(int status, String body) {

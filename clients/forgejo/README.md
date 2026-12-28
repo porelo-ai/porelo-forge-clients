@@ -102,6 +102,12 @@ Page<PullRequest> open = forgejo.pulls(token, "owner", "repo", "open", "newest",
 - Forgejo 17 has no limiter for its API, measured with 6000 requests in 4 s, none refused and no rate-limit header; a
   429 can only come from what stands before it. `rateLimited()` is true on a 429, `rateLimit()` holds what the answer
   said, and `delay()` is its `Retry-After`, else the time until its reset, else the client's `rateLimitDelay`.
+- A read, that is a GET, is sent again when its connection was lost or never made or Forgejo answered 5xx: at most 4
+  tries in all, after 1, 2 and 4 s or a longer `Retry-After` up to 60 s, never past `within`'s deadline. Within a try
+  the JDK's client may itself send a GET once more whose connection closed without an answer. Each page and
+  each step of a job log has its own tries. A write, a timeout, a rate limit and any other failure reach the caller at
+  once. `withRetry` takes another `Retry` of [http](../http/README.md), such as `Retry.NONE`, or one that tells the
+  caller of each failed try.
 - Each request carries the client's `requestTimeout` as its timeout, which holds until the answer's body is read; each
   request of a job log has five times as long. `within` cuts either to its deadline. Timeout and delay are constructor
   arguments of `ForgejoClient`, by default `DEFAULT_REQUEST_TIMEOUT` (60 s) and `DEFAULT_RATE_LIMIT_DELAY`

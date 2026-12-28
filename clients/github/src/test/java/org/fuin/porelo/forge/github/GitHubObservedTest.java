@@ -21,6 +21,7 @@ import org.fuin.porelo.forge.github.model.IssuesUpdateCommentRequest;
 import org.fuin.porelo.forge.github.replay.ReplayHttpClient;
 import org.fuin.porelo.forge.http.Before;
 import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.Retry;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -35,8 +36,9 @@ class GitHubObservedTest {
     private final ToldObserver told = new ToldObserver();
     private final ReplayHttpClient answers = new ReplayHttpClient();
     private final Http http = new Http(answers, told);
-    private final GitHubClient client = new GitHubClient(BASE, WEB, http, Strictness.LENIENT);
-    private final GitHubGraphQl graphQl = new GitHubGraphQl(BASE, http);
+    private final GitHubClient client =
+            new GitHubClient(BASE, WEB, http, Strictness.LENIENT).withRetry(Retry.NONE);
+    private final GitHubGraphQl graphQl = new GitHubGraphQl(BASE, http).withRetry(Retry.NONE);
 
     @Test
     void aReadIsToldOnceWithItsRouteAndTheRepositoryThatAnswered() {

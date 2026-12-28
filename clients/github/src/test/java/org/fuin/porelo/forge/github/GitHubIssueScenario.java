@@ -34,6 +34,7 @@ import org.fuin.porelo.forge.github.model.PullsCreateRequest;
 import org.fuin.porelo.forge.github.model.PullsCreateReviewCommentRequest;
 import org.fuin.porelo.forge.http.Http;
 import org.fuin.porelo.forge.http.HttpObserver;
+import org.fuin.porelo.forge.http.Retry;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -134,18 +135,24 @@ final class GitHubIssueScenario implements AutoCloseable {
         transport = new RecordingHttpClient(http);
         client =
                 new GitHubClient(
-                        GitHubFixture.BASE,
-                        GitHubFixture.WEB,
-                        new Http(transport, HttpObserver.NONE),
-                        Strictness.LENIENT);
-        graphql = new GitHubGraphQl(GitHubFixture.BASE, new Http(transport, HttpObserver.NONE));
+                                GitHubFixture.BASE,
+                                GitHubFixture.WEB,
+                                new Http(transport, HttpObserver.NONE),
+                                Strictness.LENIENT)
+                        .withRetry(Retry.NONE);
+        graphql =
+                new GitHubGraphQl(GitHubFixture.BASE, new Http(transport, HttpObserver.NONE))
+                        .withRetry(Retry.NONE);
         setup =
                 new GitHubClient(
-                        GitHubFixture.BASE,
-                        GitHubFixture.WEB,
-                        new Http(http, HttpObserver.NONE),
-                        Strictness.LENIENT);
-        setupGraphql = new GitHubGraphQl(GitHubFixture.BASE, new Http(http, HttpObserver.NONE));
+                                GitHubFixture.BASE,
+                                GitHubFixture.WEB,
+                                new Http(http, HttpObserver.NONE),
+                                Strictness.LENIENT)
+                        .withRetry(Retry.NONE);
+        setupGraphql =
+                new GitHubGraphQl(GitHubFixture.BASE, new Http(http, HttpObserver.NONE))
+                        .withRetry(Retry.NONE);
     }
 
     private GitHubIssueOperations.Context context(GitHubIssueOperations operation) {

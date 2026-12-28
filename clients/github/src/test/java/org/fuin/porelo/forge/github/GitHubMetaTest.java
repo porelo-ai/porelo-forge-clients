@@ -8,6 +8,7 @@ import java.util.Map;
 import org.fuin.porelo.forge.github.replay.ReplayHttpClient;
 import org.fuin.porelo.forge.http.Http;
 import org.fuin.porelo.forge.http.HttpObserver;
+import org.fuin.porelo.forge.http.Retry;
 import org.junit.jupiter.api.Test;
 
 class GitHubMetaTest {
@@ -28,6 +29,7 @@ class GitHubMetaTest {
                                 GitHubRecordingTest.BASE,
                                 new Http(http, HttpObserver.NONE),
                                 Strictness.STRICT)
+                        .withRetry(Retry.NONE)
                         .meta();
 
         assertThat(meta.sshKeys())
@@ -68,6 +70,7 @@ class GitHubMetaTest {
                                 GitHubRecordingTest.BASE,
                                 new Http(http, HttpObserver.NONE),
                                 Strictness.STRICT)
+                        .withRetry(Retry.NONE)
                         .meta();
 
         assertThat(meta.sshKeys()).as("no host keys named").isNull();
@@ -91,6 +94,7 @@ class GitHubMetaTest {
                                 new GitHubClient(
                                                 GitHubRecordingTest.BASE,
                                                 new Http(limited, HttpObserver.NONE))
+                                        .withRetry(Retry.NONE)
                                         .meta())
                 .satisfies(
                         failure -> assertThat(failure.kind()).isEqualTo(FailureKind.RATE_LIMITED))
@@ -101,6 +105,7 @@ class GitHubMetaTest {
                                 new GitHubClient(
                                                 GitHubRecordingTest.BASE,
                                                 new Http(lost, HttpObserver.NONE))
+                                        .withRetry(Retry.NONE)
                                         .meta())
                 .satisfies(
                         failure -> assertThat(failure.kind()).isEqualTo(FailureKind.UNAVAILABLE));

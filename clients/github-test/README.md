@@ -65,6 +65,8 @@ try (var github = FakeGitHub.start(board, CostModel.measured())) {
   its variables' defaults where a variable is not sent, the look's fields and `rateLimit` under their aliases. A
   read whose selection, list or object value or list type is nested deeper than 64 levels, or that gives one name to
   two different fields, is refused with an error and no data.
+- **A read is sent again:** the client repeats a query or a GET after a cut, a 502 or a 501, so a test that plans one
+  such fault for a read sees two requests; `withRetry(Retry.NONE)` sends each once.
 - **Gaps:** a request no route answers gets 501 naming it, and is recorded as `unknown`. A mutation's selection
   asking for a field the fake does not model is refused with a GraphQL error naming the field.
 - **Malformed requests:** a body above 10 MB gets 413 and one that is no JSON 400 `Problems parsing JSON`, both

@@ -22,6 +22,7 @@ import org.fuin.porelo.forge.common.ForgeAnswer;
 import org.fuin.porelo.forge.forgejo.model.CreateKeyOption;
 import org.fuin.porelo.forge.http.Http;
 import org.fuin.porelo.forge.http.HttpObserver;
+import org.fuin.porelo.forge.http.Retry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -240,7 +241,7 @@ class ForgejoFailuresTest {
     }
 
     private static ForgejoClient client(HttpClient http) {
-        return new ForgejoClient(BASE, new Http(http, HttpObserver.NONE));
+        return new ForgejoClient(BASE, new Http(http, HttpObserver.NONE)).withRetry(Retry.NONE);
     }
 
     private static HttpClient answering(int status, String body) {

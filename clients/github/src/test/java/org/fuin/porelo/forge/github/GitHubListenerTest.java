@@ -13,6 +13,7 @@ import java.util.Map;
 import org.fuin.porelo.forge.github.replay.ReplayHttpClient;
 import org.fuin.porelo.forge.http.Http;
 import org.fuin.porelo.forge.http.HttpObserver;
+import org.fuin.porelo.forge.http.Retry;
 import org.junit.jupiter.api.Test;
 
 /** What a client's listener is told of each answer it reads. */
@@ -41,7 +42,9 @@ class GitHubListenerTest {
                         .answer(304, Map.of("etag", List.of("W/\"t\"")), "")
                         .answer(404, Map.of(), refused);
         var client =
-                new GitHubClient(BASE, new Http(http, HttpObserver.NONE)).withListener(told::add);
+                new GitHubClient(BASE, new Http(http, HttpObserver.NONE))
+                        .withRetry(Retry.NONE)
+                        .withListener(told::add);
 
         client.ownKeys(TOKEN, 1, 1);
         client.issuesIfChanged(TOKEN, "o", "r", null, null, null, 1, 10, "W/\"t\"");
@@ -70,7 +73,9 @@ class GitHubListenerTest {
         String body = "{\"data\":{\"viewer\":{\"login\":\"someone\"}}}";
         var http = new ReplayHttpClient().answer(200, Map.of(), body);
         var graphQl =
-                new GitHubGraphQl(BASE, new Http(http, HttpObserver.NONE)).withListener(told::add);
+                new GitHubGraphQl(BASE, new Http(http, HttpObserver.NONE))
+                        .withRetry(Retry.NONE)
+                        .withListener(told::add);
 
         graphQl.reviewThreads(TOKEN, "o", "r", 1, null);
 
@@ -89,7 +94,9 @@ class GitHubListenerTest {
         String body = "{\"errors\":[{\"message\":\"refused\"}]}";
         var http = new ReplayHttpClient().answer(200, Map.of(), body);
         var graphQl =
-                new GitHubGraphQl(BASE, new Http(http, HttpObserver.NONE)).withListener(told::add);
+                new GitHubGraphQl(BASE, new Http(http, HttpObserver.NONE))
+                        .withRetry(Retry.NONE)
+                        .withListener(told::add);
 
         assertThatExceptionOfType(GitHubException.class)
                 .isThrownBy(() -> graphQl.reviewThreads(TOKEN, "o", "r", 1, null));
@@ -108,6 +115,7 @@ class GitHubListenerTest {
         var http = new ChunkedTransport(200, Map.of(), " []");
         var client =
                 new GitHubClient(BASE, new Http(http, HttpObserver.NONE))
+                        .withRetry(Retry.NONE)
                         .withMostAnswerBytes(2)
                         .withListener(told::add);
 
@@ -124,7 +132,7 @@ class GitHubListenerTest {
     void copiesKeepTheListener() {
         var http = new ReplayHttpClient();
         for (int i = 0; i < 3; i++) http.answer(200, Map.of(), "[]");
-        var plain = new GitHubClient(BASE, new Http(http, HttpObserver.NONE));
+        var plain = new GitHubClient(BASE, new Http(http, HttpObserver.NONE)).withRetry(Retry.NONE);
         var listened = plain.withListener(told::add);
 
         plain.ownKeys(TOKEN, 1, 1);
@@ -139,7 +147,9 @@ class GitHubListenerTest {
     void aRequestWithoutAnswerIsNotTold() {
         var http = new ReplayHttpClient().answer(0, Map.of(), "");
         var client =
-                new GitHubClient(BASE, new Http(http, HttpObserver.NONE)).withListener(told::add);
+                new GitHubClient(BASE, new Http(http, HttpObserver.NONE))
+                        .withRetry(Retry.NONE)
+                        .withListener(told::add);
 
         assertThatExceptionOfType(GitHubException.class)
                 .isThrownBy(() -> client.ownKeys(TOKEN, 1, 1))
@@ -170,6 +180,7 @@ class GitHubListenerTest {
                             .answer(404, Map.of(), "{\"message\":\"Not Found\"}");
             var client =
                     new GitHubClient(BASE, new Http(http, HttpObserver.NONE))
+                            .withRetry(Retry.NONE)
                             .withListener(
                                     exchange -> {
                                         throw failing;
@@ -188,6 +199,7 @@ class GitHubListenerTest {
                                     new Http(
                                             new ChunkedTransport(200, Map.of(), " []"),
                                             HttpObserver.NONE))
+                            .withRetry(Retry.NONE)
                             .withMostAnswerBytes(2)
                             .withListener(
                                     exchange -> {
@@ -218,6 +230,7 @@ class GitHubListenerTest {
                                 GitHubClient.WEB,
                                 new Http(http, HttpObserver.NONE),
                                 Strictness.LENIENT)
+                        .withRetry(Retry.NONE)
                         .withListener(told::add);
 
         assertThatExceptionOfType(GitHubException.class)
@@ -235,7 +248,9 @@ class GitHubListenerTest {
         var http = new ReplayHttpClient();
         for (int i = 0; i < 2; i++) http.answer(200, Map.of(), body);
         var listened =
-                new GitHubGraphQl(BASE, new Http(http, HttpObserver.NONE)).withListener(told::add);
+                new GitHubGraphQl(BASE, new Http(http, HttpObserver.NONE))
+                        .withRetry(Retry.NONE)
+                        .withListener(told::add);
 
         listened.within(Instant.MAX).reviewThreads(TOKEN, "o", "r", 1, null);
         listened.withMostAnswerBytes(1000).reviewThreads(TOKEN, "o", "r", 1, null);
@@ -256,6 +271,7 @@ class GitHubListenerTest {
                                 GitHubClient.WEB,
                                 new Http(http, HttpObserver.NONE),
                                 Strictness.LENIENT)
+                        .withRetry(Retry.NONE)
                         .withListener(told::add);
 
         client.plainKeys("someone");

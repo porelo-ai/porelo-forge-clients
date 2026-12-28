@@ -7,6 +7,7 @@ import java.util.concurrent.Callable;
 import org.fuin.porelo.forge.github.model.*;
 import org.fuin.porelo.forge.http.Http;
 import org.fuin.porelo.forge.http.HttpObserver;
+import org.fuin.porelo.forge.http.Retry;
 
 /** Validates that fixtures exercise useful API data rather than empty envelopes. */
 final class GitHubScenario {
@@ -38,11 +39,14 @@ final class GitHubScenario {
         transport = new RecordingHttpClient(http);
         client =
                 new GitHubClient(
-                        GitHubFixture.BASE,
-                        GitHubFixture.WEB,
-                        new Http(transport, HttpObserver.NONE),
-                        Strictness.LENIENT);
-        graphql = new GitHubGraphQl(GitHubFixture.BASE, new Http(transport, HttpObserver.NONE));
+                                GitHubFixture.BASE,
+                                GitHubFixture.WEB,
+                                new Http(transport, HttpObserver.NONE),
+                                Strictness.LENIENT)
+                        .withRetry(Retry.NONE);
+        graphql =
+                new GitHubGraphQl(GitHubFixture.BASE, new Http(transport, HttpObserver.NONE))
+                        .withRetry(Retry.NONE);
     }
 
     /** What the operations so far have made, for the next one to address. */

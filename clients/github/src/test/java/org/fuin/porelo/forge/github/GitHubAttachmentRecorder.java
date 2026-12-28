@@ -22,6 +22,7 @@ import org.fuin.porelo.forge.github.model.PublicUser;
 import org.fuin.porelo.forge.github.model.UsersGetAuthenticated200Response;
 import org.fuin.porelo.forge.http.Http;
 import org.fuin.porelo.forge.http.HttpObserver;
+import org.fuin.porelo.forge.http.Retry;
 
 /**
  * Manual-only recorder of the attachment calls, with the organization member's token: a picture and
@@ -62,10 +63,11 @@ public final class GitHubAttachmentRecorder {
             var transport = new RecordingHttpClient(http);
             var client =
                     new GitHubClient(
-                            GitHubFixture.BASE,
-                            GitHubFixture.WEB,
-                            new Http(transport, HttpObserver.NONE),
-                            Strictness.STRICT);
+                                    GitHubFixture.BASE,
+                                    GitHubFixture.WEB,
+                                    new Http(transport, HttpObserver.NONE),
+                                    Strictness.STRICT)
+                            .withRetry(Retry.NONE);
             String login = login(client.user(token));
             var repository = client.repository(token, GitHubFixture.OWNER, GitHubFixture.REPO);
             assertThat(repository._private()).as("the test repository is private").isTrue();

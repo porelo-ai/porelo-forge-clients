@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import org.fuin.porelo.forge.http.Http;
 import org.fuin.porelo.forge.http.HttpObserver;
+import org.fuin.porelo.forge.http.Retry;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -36,6 +37,7 @@ class ForgejoAnswersTest {
                         ForgejoException.class,
                         () ->
                                 new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
+                                        .withRetry(Retry.NONE)
                                         .user(TOKEN));
         assertThat(thrown).as("a status of %s is a failure", status).isNotNull();
         return thrown;
@@ -116,6 +118,7 @@ class ForgejoAnswersTest {
                         ForgejoException.class,
                         () ->
                                 new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
+                                        .withRetry(Retry.NONE)
                                         .user(TOKEN));
         assertThat(thrown).as("%s fails the call", failure.getClass()).isNotNull();
         assertThat(thrown.getMessage())
@@ -161,6 +164,7 @@ class ForgejoAnswersTest {
                 .isThrownBy(
                         () ->
                                 new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
+                                        .withRetry(Retry.NONE)
                                         .user(TOKEN))
                 .satisfies(
                         ex ->
@@ -197,13 +201,16 @@ class ForgejoAnswersTest {
                         new Case("a full page and nothing else", Map.of(), true))) {
             var http = new ReplayHttpClient().answer(200, c.headers(), one);
             var page =
-                    new ForgejoClient(BASE, new Http(http, HttpObserver.NONE)).ownKeys(TOKEN, 1, 1);
+                    new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
+                            .withRetry(Retry.NONE)
+                            .ownKeys(TOKEN, 1, 1);
             assertThat(page.more()).as(c.why()).isEqualTo(c.more());
             assertThat(page.items()).as("the page keeps its item").hasSize(1);
         }
         var shortPage = new ReplayHttpClient().answer(200, Map.of(), one);
         assertThat(
                         new ForgejoClient(BASE, new Http(shortPage, HttpObserver.NONE))
+                                .withRetry(Retry.NONE)
                                 .ownKeys(TOKEN, 1, 2)
                                 .more())
                 .as("a short page and nothing else is the last one")
@@ -218,7 +225,8 @@ class ForgejoAnswersTest {
                 new ReplayHttpClient()
                         .answer(200, Map.of(), keys(30, 1))
                         .answer(200, Map.of(), keys(10, 31));
-        var client = new ForgejoClient(BASE, new Http(http, HttpObserver.NONE));
+        var client =
+                new ForgejoClient(BASE, new Http(http, HttpObserver.NONE)).withRetry(Retry.NONE);
         int read = 0;
         int page = 1;
         for (boolean more = true; more; page++) {
@@ -239,7 +247,8 @@ class ForgejoAnswersTest {
                         .answer(200, Map.of(), keys(30, 1))
                         .answer(200, Map.of(), keys(30, 31))
                         .answer(200, Map.of(), "[]");
-        var client = new ForgejoClient(BASE, new Http(http, HttpObserver.NONE));
+        var client =
+                new ForgejoClient(BASE, new Http(http, HttpObserver.NONE)).withRetry(Retry.NONE);
         int read = 0;
         int page = 1;
         for (boolean more = true; more; page++) {
@@ -265,6 +274,7 @@ class ForgejoAnswersTest {
                         .answer(200, Map.of(), "{\"total_count\":2,\"workflow_runs\":[]}");
         assertThat(
                         new ForgejoClient(BASE, new Http(more, HttpObserver.NONE))
+                                .withRetry(Retry.NONE)
                                 .runs(TOKEN, "o", "r", "abc", 1, 1)
                                 .more())
                 .as("two runs at one per page continue")
@@ -274,6 +284,7 @@ class ForgejoAnswersTest {
                         .answer(200, Map.of(), "{\"total_count\":1,\"workflow_runs\":[]}");
         assertThat(
                         new ForgejoClient(BASE, new Http(whole, HttpObserver.NONE))
+                                .withRetry(Retry.NONE)
                                 .runs(TOKEN, "o", "r", "abc", 1, 1)
                                 .more())
                 .as("one run at one per page ends")
@@ -282,6 +293,7 @@ class ForgejoAnswersTest {
                 new ReplayHttpClient().answer(200, Map.of(), "{\"workflow_runs\":[{\"id\":1}]}");
         assertThat(
                         new ForgejoClient(BASE, new Http(uncounted, HttpObserver.NONE))
+                                .withRetry(Retry.NONE)
                                 .runs(TOKEN, "o", "r", "abc", 1, 1)
                                 .more())
                 .as("a full page of runs without a count or a header may continue")
@@ -290,6 +302,7 @@ class ForgejoAnswersTest {
                 new ReplayHttpClient().answer(200, Map.of(), "{\"workflow_runs\":[{\"id\":1}]}");
         assertThat(
                         new ForgejoClient(BASE, new Http(shortRuns, HttpObserver.NONE))
+                                .withRetry(Retry.NONE)
                                 .runs(TOKEN, "o", "r", "abc", 1, 2)
                                 .more())
                 .as("a short page of runs without a count or a header ends")
@@ -305,6 +318,7 @@ class ForgejoAnswersTest {
         var http = new ReplayHttpClient().answer(200, Map.of(), body);
         assertThat(
                         new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
+                                .withRetry(Retry.NONE)
                                 .ownKeys(TOKEN, 1, 1)
                                 .items())
                 .as("an answer over 16 MiB is read")
@@ -321,6 +335,7 @@ class ForgejoAnswersTest {
         var http = new ReplayHttpClient().answer(200, Map.of(), body);
         var bounded =
                 new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
+                        .withRetry(Retry.NONE)
                         .withMostAnswerBytes(bound);
         var client = withDeadline ? bounded.within(Instant.MAX) : bounded;
 
@@ -349,7 +364,8 @@ class ForgejoAnswersTest {
         for (int i = 0; i < 4; i++) {
             http.answer(200, Map.of(), body);
         }
-        var original = new ForgejoClient(BASE, new Http(http, HttpObserver.NONE));
+        var original =
+                new ForgejoClient(BASE, new Http(http, HttpObserver.NONE)).withRetry(Retry.NONE);
         var bounded = original.withMostAnswerBytes(bytes - 1);
         var exact = bounded.withMostAnswerBytes(bytes);
         var restored = bounded.withMostAnswerBytes(ForgejoClient.DEFAULT_MOST_ANSWER_BYTES);
@@ -375,7 +391,9 @@ class ForgejoAnswersTest {
         String body = " []";
         var http = new ReplayHttpClient().answer(200, Map.of(), body);
         var client =
-                new ForgejoClient(BASE, new Http(http, HttpObserver.NONE)).withMostAnswerBytes(2);
+                new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
+                        .withRetry(Retry.NONE)
+                        .withMostAnswerBytes(2);
 
         assertThatExceptionOfType(ForgejoException.class)
                 .as("a delete also stops reading past the bound")
@@ -386,7 +404,9 @@ class ForgejoAnswersTest {
     // Prevents an invalid bound from disabling the guard or overflowing an array size.
     @Test
     void anAnswerBoundOutsideTheArrayRangeIsRefused() {
-        var client = new ForgejoClient(BASE, new Http(new ReplayHttpClient(), HttpObserver.NONE));
+        var client =
+                new ForgejoClient(BASE, new Http(new ReplayHttpClient(), HttpObserver.NONE))
+                        .withRetry(Retry.NONE);
         for (int bound : List.of(0, -1, ForgejoClient.DEFAULT_MOST_ANSWER_BYTES + 1)) {
             assertThatExceptionOfType(IllegalArgumentException.class)
                     .as("%s is outside the supported byte range", bound)
@@ -402,6 +422,7 @@ class ForgejoAnswersTest {
         var http = new ReplayHttpClient().answer(200, Map.of(), body);
         var read =
                 new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
+                        .withRetry(Retry.NONE)
                         .withMostAnswerBytes(32)
                         .jobLogs(TOKEN, "o", "r", 1);
 
@@ -422,6 +443,7 @@ class ForgejoAnswersTest {
                 .isThrownBy(
                         () ->
                                 new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
+                                        .withRetry(Retry.NONE)
                                         .user(TOKEN))
                 .withMessage(
                         "Forgejo answer exceeds "
@@ -451,6 +473,7 @@ class ForgejoAnswersTest {
                 .isThrownBy(
                         () ->
                                 new ForgejoClient(BASE, new Http(within, HttpObserver.NONE))
+                                        .withRetry(Retry.NONE)
                                         .user(TOKEN))
                 .withMessage("Forgejo request failed: HTTP 403 (refused)");
     }
@@ -467,6 +490,7 @@ class ForgejoAnswersTest {
                 .isThrownBy(
                         () ->
                                 new ForgejoClient(BASE, new Http(error, HttpObserver.NONE))
+                                        .withRetry(Retry.NONE)
                                         .user(TOKEN));
         assertThat(error.delivered.getFirst())
                 .as("an error answer stops at the crossing buffer")
@@ -476,6 +500,7 @@ class ForgejoAnswersTest {
     private static JobLog log(String text) {
         var http = new ReplayHttpClient().answer(200, Map.of(), text);
         return new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
+                .withRetry(Retry.NONE)
                 .jobLogs(TOKEN, "o", "r", 1);
     }
 
@@ -505,6 +530,7 @@ class ForgejoAnswersTest {
         var http = new ReplayHttpClient().answer(200, Map.of(), text);
         var read =
                 new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
+                        .withRetry(Retry.NONE)
                         .jobLogs(TOKEN, "o", "r", 1);
         assertThat(http.delivered.getFirst()).as("the whole log was read").isEqualTo(text.length());
         assertThat(read.text()).as("its last mebibyte").isEqualTo(end);
@@ -518,6 +544,7 @@ class ForgejoAnswersTest {
                         ForgejoException.class,
                         () ->
                                 new ForgejoClient(BASE, new Http(http, HttpObserver.NONE))
+                                        .withRetry(Retry.NONE)
                                         .user(TOKEN));
         assertThat(thrown).as("a status of %s is a failure", status).isNotNull();
         return thrown;

@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JavaType;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.net.ConnectException;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -13,6 +14,7 @@ import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -24,11 +26,13 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import org.fuin.porelo.forge.common.ForgeAnswer;
 import org.fuin.porelo.forge.common.ScrubbedFailure;
 import org.fuin.porelo.forge.forgejo.model.*;
 import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.Retry;
 import org.fuin.porelo.forge.http.Route;
 import org.fuin.porelo.forge.http.Sent;
 import org.jspecify.annotations.Nullable;
@@ -69,6 +73,7 @@ public final class ForgejoClient implements Forgejo {
     private final Duration rateLimitDelay;
     private final int mostAnswerBytes;
     private final @Nullable Instant deadline;
+    private final Retry retry;
 
     /** Creates a lenient reader with an API base such as {@code https://example.org/api/v1/}. */
     public ForgejoClient(URI base, Http http) {
@@ -108,9 +113,11 @@ public final class ForgejoClient implements Forgejo {
         json = ForgejoJson.mapper(strictness);
         deadline = null;
         mostAnswerBytes = DEFAULT_MOST_ANSWER_BYTES;
+        retry = Retry.STANDARD;
     }
 
-    private ForgejoClient(ForgejoClient from, @Nullable Instant deadline, int mostAnswerBytes) {
+    private ForgejoClient(
+            ForgejoClient from, @Nullable Instant deadline, int mostAnswerBytes, Retry retry) {
         base = from.base;
         http = from.http;
         json = from.json;
@@ -118,6 +125,20 @@ public final class ForgejoClient implements Forgejo {
         rateLimitDelay = from.rateLimitDelay;
         this.deadline = deadline;
         this.mostAnswerBytes = mostAnswerBytes;
+        this.retry = Objects.requireNonNull(retry, "retry");
+    }
+
+    /**
+     * Returns a copy that tries a read again as this says, keeping every other setting; {@link
+     * Retry#NONE} sends each request once. A read is tried again when its connection was lost or
+     * never made or Forgejo answered 5xx, within the deadline, each page of a list and each step of
+     * a job log by itself. A write, a timeout, a rate limit and any other failure reach the caller
+     * at once.
+     *
+     * @param retry how often and after what waits, {@link Retry#STANDARD} by default
+     */
+    public ForgejoClient withRetry(Retry retry) {
+        return new ForgejoClient(this, deadline, mostAnswerBytes, retry);
     }
 
     /**
@@ -132,7 +153,8 @@ public final class ForgejoClient implements Forgejo {
                 this.deadline != null && this.deadline.isBefore(deadline)
                         ? this.deadline
                         : deadline,
-                mostAnswerBytes);
+                mostAnswerBytes,
+                retry);
     }
 
     /**
@@ -149,7 +171,7 @@ public final class ForgejoClient implements Forgejo {
             throw new IllegalArgumentException(
                     "The answer bound must be positive and at most " + DEFAULT_MOST_ANSWER_BYTES);
         }
-        return new ForgejoClient(this, deadline, mostAnswerBytes);
+        return new ForgejoClient(this, deadline, mostAnswerBytes, retry);
     }
 
     /** The timeout of the next request: the configured one, cut to the deadline's time left. */
@@ -576,6 +598,10 @@ public final class ForgejoClient implements Forgejo {
      */
     @Override
     public List<String> plainKeys(String login) {
+        return read(() -> plainKeysOnce(login));
+    }
+
+    private List<String> plainKeysOnce(String login) {
         if (!base.getRawPath().endsWith("/api/v1/")) {
             throw new IllegalStateException(
                     "The API base must end in /api/v1/ to find the web root");
@@ -900,17 +926,12 @@ public final class ForgejoClient implements Forgejo {
         boolean inApi = true;
         boolean authenticate = true;
         for (int redirects = 0; redirects <= 5; redirects++) {
-            BoundedAnswer answer = BoundedAnswer.log(rateLimitDelay);
-            HttpResponse<String> response =
-                    send(
-                            token,
-                            inApi ? asked.route() : ForgejoRoutes.LOG_STORE,
-                            inApi ? asked.repository() : null,
-                            uri,
-                            null,
-                            authenticate,
-                            answer,
-                            longTimeout());
+            Route route = inApi ? asked.route() : ForgejoRoutes.LOG_STORE;
+            String repository = inApi ? asked.repository() : null;
+            URI at = uri;
+            boolean withToken = authenticate;
+            LogAnswer answer = read(() -> logOnce(token, route, repository, at, withToken));
+            HttpResponse<String> response = answer.response();
             if (List.of(301, 302, 303, 307, 308).contains(response.statusCode())) {
                 if (redirects == 5) {
                     throw new ForgejoException(response.statusCode(), "Too many log redirects");
@@ -952,6 +973,17 @@ public final class ForgejoClient implements Forgejo {
             }
         }
         throw new ForgejoException(0, "Too many log redirects");
+    }
+
+    private record LogAnswer(HttpResponse<String> response, boolean cut) {}
+
+    private LogAnswer logOnce(
+            String token, Route route, @Nullable String repository, URI uri, boolean authenticate) {
+        BoundedAnswer answer = BoundedAnswer.log(rateLimitDelay);
+        HttpResponse<String> response =
+                send(token, route, repository, uri, null, authenticate, answer, longTimeout());
+        if (response.statusCode() >= 500) check(response, lent(token, null, uri));
+        return new LogAnswer(response, answer.cut());
     }
 
     private <T> T call(String token, Asked asked, @Nullable Object body, JavaType type) {
@@ -1009,12 +1041,27 @@ public final class ForgejoClient implements Forgejo {
     /** Calls the API; a failure says whether the call was a write. */
     private <T> Answered<T> exchange(
             String token, Asked asked, @Nullable Object body, JavaType type) {
+        String method = asked.route().method();
+        boolean write = !method.equals("GET") && !method.equals("HEAD");
         try {
-            return exchangeOnce(token, asked, body, type);
+            return write
+                    ? exchangeOnce(token, asked, body, type)
+                    : read(() -> exchangeOnce(token, asked, body, type));
         } catch (ForgejoException failure) {
-            String method = asked.route().method();
-            throw failure.onWrite(!method.equals("GET") && !method.equals("HEAD"));
+            throw failure.onWrite(write);
         }
+    }
+
+    /** Runs one read with its answer and its check, again as the retry says. */
+    private <T extends @Nullable Object> T read(ScopedValue.CallableOp<T, RuntimeException> once) {
+        Duration left = deadline == null ? null : Duration.between(Instant.now(), deadline);
+        return retry.call(
+                left,
+                failure ->
+                        failure instanceof ForgejoException refused
+                                ? refused.again()
+                                : Retry.Again.NO,
+                once);
     }
 
     private <T> Answered<T> exchangeOnce(
@@ -1149,19 +1196,30 @@ public final class ForgejoClient implements Forgejo {
         // Judged before the copy, which is no ConnectException.
         boolean notSent = ex instanceof IllegalArgumentException || neverConnected(ex);
         return unanswered(
-                "Forgejo request failed",
-                notSent ? Delivery.NOT_SENT : Delivery.SENT_UNANSWERED,
-                ex,
-                lent);
+                        "Forgejo request failed",
+                        notSent ? Delivery.NOT_SENT : Delivery.SENT_UNANSWERED,
+                        ex,
+                        lent)
+                .onLostConnection(ex instanceof IOException && !timedOut(ex));
     }
 
     private static boolean neverConnected(Throwable failure) {
+        return causedBy(
+                failure,
+                t -> t instanceof ConnectException || t instanceof HttpConnectTimeoutException);
+    }
+
+    private static boolean timedOut(Throwable failure) {
+        return causedBy(
+                failure,
+                t -> t instanceof HttpTimeoutException || t instanceof InterruptedIOException);
+    }
+
+    private static boolean causedBy(Throwable failure, Predicate<Throwable> wanted) {
         // Each once, since a chain of causes may close a circle.
         Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
         for (Throwable t = failure; t != null && seen.add(t); t = t.getCause()) {
-            if (t instanceof ConnectException || t instanceof HttpConnectTimeoutException) {
-                return true;
-            }
+            if (wanted.test(t)) return true;
         }
         return false;
     }

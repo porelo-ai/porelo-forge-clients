@@ -13,6 +13,7 @@ import org.fuin.porelo.forge.http.Before;
 import org.fuin.porelo.forge.http.Http;
 import org.fuin.porelo.forge.http.HttpObserver;
 import org.fuin.porelo.forge.http.Observed;
+import org.fuin.porelo.forge.http.Retry;
 import org.fuin.porelo.forge.http.Route;
 import org.junit.jupiter.api.Test;
 
@@ -28,7 +29,8 @@ class ForgejoObservedTest {
 
     private final ReplayHttpClient transport = new ReplayHttpClient();
     private final Recorder observer = new Recorder();
-    private final ForgejoClient client = new ForgejoClient(BASE, new Http(transport, observer));
+    private final ForgejoClient client =
+            new ForgejoClient(BASE, new Http(transport, observer)).withRetry(Retry.NONE);
 
     // Harm: a key the collector does not know is dropped without a word.
     @Test

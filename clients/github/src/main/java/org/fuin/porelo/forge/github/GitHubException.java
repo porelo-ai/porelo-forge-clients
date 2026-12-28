@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import org.fuin.porelo.forge.common.ForgeAnswer;
+import org.fuin.porelo.forge.http.Retry;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -30,6 +31,7 @@ public final class GitHubException extends RuntimeException {
     private boolean write;
     private boolean mayHaveApplied;
     private boolean malformed;
+    private boolean connectionLost;
     private @Nullable FailureKind own;
 
     GitHubException(int status, String message) {
@@ -201,6 +203,20 @@ public final class GitHubException extends RuntimeException {
     GitHubException malformed() {
         this.malformed = true;
         return this;
+    }
+
+    /** Records whether the connection was lost or never made, rather than timed out. */
+    GitHubException onLostConnection(boolean lost) {
+        this.connectionLost = lost;
+        return this;
+    }
+
+    /** Says whether a read that failed so may be sent again, and no sooner than when. */
+    Retry.Again again() {
+        if (connectionLost) return Retry.Again.YES;
+        if (status / 100 != 5 || malformed || rateLimited || resourceLimited) return Retry.Again.NO;
+        Duration told = answer == null ? null : answer.retryAfter();
+        return told == null ? Retry.Again.YES : Retry.Again.after(told);
     }
 
     /**

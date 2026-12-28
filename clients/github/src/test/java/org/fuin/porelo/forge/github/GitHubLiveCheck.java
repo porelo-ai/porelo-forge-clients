@@ -16,6 +16,7 @@ import org.fuin.porelo.forge.github.model.SimpleUser;
 import org.fuin.porelo.forge.github.model.SshSigningKey;
 import org.fuin.porelo.forge.http.Http;
 import org.fuin.porelo.forge.http.HttpObserver;
+import org.fuin.porelo.forge.http.Retry;
 import org.jspecify.annotations.Nullable;
 
 /** Scheduled strict reading against a retained fixture; only Actions dispatch writes new data. */
@@ -87,15 +88,17 @@ public final class GitHubLiveCheck {
             fixture.beginLiveCheck();
             var client =
                     new GitHubClient(
-                            GitHubFixture.BASE,
-                            GitHubFixture.WEB,
-                            new Http(http, HttpObserver.NONE),
-                            Strictness.STRICT);
+                                    GitHubFixture.BASE,
+                                    GitHubFixture.WEB,
+                                    new Http(http, HttpObserver.NONE),
+                                    Strictness.STRICT)
+                            .withRetry(Retry.NONE);
             var graphql =
                     new GitHubGraphQl(
-                            GitHubFixture.BASE,
-                            new Http(http, HttpObserver.NONE),
-                            Strictness.STRICT);
+                                    GitHubFixture.BASE,
+                                    new Http(http, HttpObserver.NONE),
+                                    Strictness.STRICT)
+                            .withRetry(Retry.NONE);
             List<PullRequestSimple> selected = new ArrayList<>();
             for (int page = 1; page <= 1000; page++) {
                 final int current = page;

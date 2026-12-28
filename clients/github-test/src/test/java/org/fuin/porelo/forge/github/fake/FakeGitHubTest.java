@@ -32,6 +32,7 @@ import org.fuin.porelo.forge.github.Strictness;
 import org.fuin.porelo.forge.github.model.Issue;
 import org.fuin.porelo.forge.http.Http;
 import org.fuin.porelo.forge.http.HttpObserver;
+import org.fuin.porelo.forge.http.Retry;
 import org.junit.jupiter.api.Test;
 
 /** The fake as a server: reached by the client through its base, recording and faulting. */
@@ -54,7 +55,10 @@ class FakeGitHubTest {
         try (var github = FakeGitHub.start(board(), CostModel.measured())) {
             var client =
                     new GitHubClient(
-                            github.base(), new Http(http(), HttpObserver.NONE), Strictness.STRICT);
+                                    github.base(),
+                                    new Http(http(), HttpObserver.NONE),
+                                    Strictness.STRICT)
+                            .withRetry(Retry.NONE);
 
             assertThatExceptionOfType(GitHubException.class)
                     .isThrownBy(() -> client.ownKeys(TOKEN, 1, 1))
@@ -77,7 +81,10 @@ class FakeGitHubTest {
         try (var github = FakeGitHub.start(board(), CostModel.measured())) {
             var client =
                     new GitHubClient(
-                            github.base(), new Http(http(), HttpObserver.NONE), Strictness.STRICT);
+                                    github.base(),
+                                    new Http(http(), HttpObserver.NONE),
+                                    Strictness.STRICT)
+                            .withRetry(Retry.NONE);
             github.faults().next(1, "", Fault.RATE_LIMIT);
 
             assertThatExceptionOfType(GitHubException.class)
@@ -119,7 +126,10 @@ class FakeGitHubTest {
         try (var github = FakeGitHub.start(board, CostModel.measured())) {
             var graphQl =
                     new GitHubGraphQl(
-                            github.base(), new Http(http(), HttpObserver.NONE), Strictness.STRICT);
+                                    github.base(),
+                                    new Http(http(), HttpObserver.NONE),
+                                    Strictness.STRICT)
+                            .withRetry(Retry.NONE);
             github.faults().next(1, "GraphQL ProjectItems", Fault.RESOURCE_LIMITS);
 
             assertThatExceptionOfType(GitHubException.class)
@@ -141,7 +151,10 @@ class FakeGitHubTest {
         try (var github = FakeGitHub.start(HandBuiltBoard.make(), CostModel.measured())) {
             var graphQl =
                     new GitHubGraphQl(
-                            github.base(), new Http(http(), HttpObserver.NONE), Strictness.STRICT);
+                                    github.base(),
+                                    new Http(http(), HttpObserver.NONE),
+                                    Strictness.STRICT)
+                            .withRetry(Retry.NONE);
             github.faults().next(1, "GraphQL ProjectFields", Fault.CUT);
 
             assertThatExceptionOfType(GitHubException.class)
@@ -161,7 +174,10 @@ class FakeGitHubTest {
         try (var github = FakeGitHub.start(HandBuiltBoard.make(), CostModel.measured())) {
             var client =
                     new GitHubClient(
-                            github.base(), new Http(http(), HttpObserver.NONE), Strictness.STRICT);
+                                    github.base(),
+                                    new Http(http(), HttpObserver.NONE),
+                                    Strictness.STRICT)
+                            .withRetry(Retry.NONE);
             github.faults().next(1, "", Fault.SECONDARY_RATE_LIMIT);
 
             assertThatExceptionOfType(GitHubException.class)
@@ -182,7 +198,10 @@ class FakeGitHubTest {
         try (var github = FakeGitHub.start(HandBuiltBoard.make(), second.waiting(0.25))) {
             var client =
                     new GitHubClient(
-                            github.base(), new Http(http(), HttpObserver.NONE), Strictness.STRICT);
+                                    github.base(),
+                                    new Http(http(), HttpObserver.NONE),
+                                    Strictness.STRICT)
+                            .withRetry(Retry.NONE);
             client.labels(TOKEN, "fake-org", "one", 1, 30);
 
             long start = System.nanoTime();
@@ -201,7 +220,10 @@ class FakeGitHubTest {
         try (var github = FakeGitHub.start(HandBuiltBoard.make(), CostModel.measured())) {
             var client =
                     new GitHubClient(
-                            github.base(), new Http(http(), HttpObserver.NONE), Strictness.STRICT);
+                                    github.base(),
+                                    new Http(http(), HttpObserver.NONE),
+                                    Strictness.STRICT)
+                            .withRetry(Retry.NONE);
 
             Conditional<Page<Issue>> first =
                     client.issuesIfChanged(
@@ -241,10 +263,16 @@ class FakeGitHubTest {
                 ExecutorService pool = Executors.newFixedThreadPool(clients)) {
             var graphQl =
                     new GitHubGraphQl(
-                            github.base(), new Http(http(), HttpObserver.NONE), Strictness.STRICT);
+                                    github.base(),
+                                    new Http(http(), HttpObserver.NONE),
+                                    Strictness.STRICT)
+                            .withRetry(Retry.NONE);
             var rest =
                     new GitHubClient(
-                            github.base(), new Http(http(), HttpObserver.NONE), Strictness.STRICT);
+                                    github.base(),
+                                    new Http(http(), HttpObserver.NONE),
+                                    Strictness.STRICT)
+                            .withRetry(Retry.NONE);
             List<Callable<Integer>> work = new ArrayList<>();
             for (int client = 0; client < clients; client++) {
                 String itemId = board.items.get(client).id;

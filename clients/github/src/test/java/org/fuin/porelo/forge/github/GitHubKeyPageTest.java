@@ -25,6 +25,7 @@ import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLParameters;
 import org.fuin.porelo.forge.http.Http;
 import org.fuin.porelo.forge.http.HttpObserver;
+import org.fuin.porelo.forge.http.Retry;
 import org.junit.jupiter.api.Test;
 
 /** The key page as the JDK's transport delivers it: in several buffers, and failing on a stop. */
@@ -76,10 +77,11 @@ class GitHubKeyPageTest {
     void aTransportThatFailsOnTheStopKeepsTheRefusal() {
         var client =
                 new GitHubClient(
-                        BASE,
-                        BASE,
-                        new Http(new FailingOnStop(404), HttpObserver.NONE),
-                        Strictness.STRICT);
+                                BASE,
+                                BASE,
+                                new Http(new FailingOnStop(404), HttpObserver.NONE),
+                                Strictness.STRICT)
+                        .withRetry(Retry.NONE);
 
         assertThatExceptionOfType(GitHubException.class)
                 .isThrownBy(() -> client.plainKeys("octocat"))

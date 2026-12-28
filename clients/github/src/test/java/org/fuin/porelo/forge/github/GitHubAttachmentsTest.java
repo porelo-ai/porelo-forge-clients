@@ -26,6 +26,7 @@ import org.fuin.porelo.forge.github.replay.ReplayHttpClient;
 import org.fuin.porelo.forge.github.replay.ReplayHttpClient.Answer;
 import org.fuin.porelo.forge.http.Http;
 import org.fuin.porelo.forge.http.HttpObserver;
+import org.fuin.porelo.forge.http.Retry;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -53,6 +54,7 @@ class GitHubAttachmentsTest {
     private GitHubClient client(String base) {
         return new GitHubClient(
                         URI.create(base), new Http(http, HttpObserver.NONE), Strictness.STRICT)
+                .withRetry(Retry.NONE)
                 .withListener(told::add);
     }
 
@@ -349,6 +351,18 @@ class GitHubAttachmentsTest {
         assertThat(into.size()).as("nothing of an error answer is written").isZero();
     }
 
+    // Prevents a download from failing on a short failure of the issue's read before it.
+    @Test
+    void theIssueOfADownloadIsReadAgain() throws Exception {
+        http.answer(503, Map.of(), "")
+                .answer(html(shown("img", SIGNED)))
+                .answer(new Answer(200, Map.of("Content-Type", List.of("image/png")), FILE));
+        client.withRetry(new Retry(2, Duration.ZERO, Duration.ZERO))
+                .downloadAttachment(TOKEN, "o", "r", 5, ASSET, into);
+        assertThat(http.requests()).as("the issue twice, the file once").hasSize(3);
+        assertThat(into.toByteArray()).as("the file").isEqualTo(FILE);
+    }
+
     @Test
     void anIssueThatIsMissingIsNotTheAttachmentThatIs() {
         http.answer(404, Map.of(), "{\"message\":\"Not Found\"}");
@@ -407,9 +421,10 @@ class GitHubAttachmentsTest {
         lost.answer(html(shown("img", SIGNED)));
         var over =
                 new GitHubClient(
-                        URI.create("https://api.github.com/"),
-                        new Http(lost, HttpObserver.NONE),
-                        Strictness.STRICT);
+                                URI.create("https://api.github.com/"),
+                                new Http(lost, HttpObserver.NONE),
+                                Strictness.STRICT)
+                        .withRetry(Retry.NONE);
 
         var failure =
                 catchThrowableOfType(
@@ -450,9 +465,10 @@ class GitHubAttachmentsTest {
         early.answer(201, Map.of(), answer).answer(201, Map.of(), answer);
         var github =
                 new GitHubClient(
-                        URI.create("https://api.github.com/"),
-                        new Http(early, HttpObserver.NONE),
-                        Strictness.STRICT);
+                                URI.create("https://api.github.com/"),
+                                new Http(early, HttpObserver.NONE),
+                                Strictness.STRICT)
+                        .withRetry(Retry.NONE);
 
         github.uploadAttachment(TOKEN, 7, "a.png", AttachmentType.PNG, file, 20);
 

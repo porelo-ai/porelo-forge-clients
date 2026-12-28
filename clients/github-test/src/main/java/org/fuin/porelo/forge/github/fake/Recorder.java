@@ -44,6 +44,7 @@ import org.fuin.porelo.forge.github.model.Issue;
 import org.fuin.porelo.forge.github.model.Label;
 import org.fuin.porelo.forge.http.Http;
 import org.fuin.porelo.forge.http.HttpObserver;
+import org.fuin.porelo.forge.http.Retry;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -99,9 +100,11 @@ public final class Recorder {
     public Recorder(URI base, HttpClient http, Strictness strictness) {
         rest =
                 new GitHubClient(base, new Http(http, HttpObserver.NONE), strictness)
+                        .withRetry(Retry.NONE)
                         .withListener(this::told);
         graphQl =
                 new GitHubGraphQl(base, new Http(http, HttpObserver.NONE), strictness)
+                        .withRetry(Retry.NONE)
                         .withListener(this::told);
     }
 

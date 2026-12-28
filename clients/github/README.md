@@ -107,6 +107,13 @@ Page<PullRequestSimple> open = github.pulls(token, "owner", "repo", "open", 1, 5
   submitted too quickly", past GitHub's limit on new content a minute; any other 403 is a refusal. `rateLimit()` holds
   what the answer said, and `delay()` is its `Retry-After`, else the time until its reset when no request remains,
   else the client's `rateLimitDelay`: with requests left the limit was a secondary one, which the reset does not end.
+- A read, that is a GET and a GraphQL query, is sent again when its connection was lost or never made or GitHub answered
+  5xx: at most 4 tries in all, after 1, 2 and 4 s or a longer `Retry-After` up to 60 s, never past `within`'s deadline.
+  Within a try the JDK's client may itself send a GET once more whose connection closed without an answer.
+  Each page and each step of a job log has its own tries. A write, a timeout, a rate limit, a query too costly for
+  GitHub, a download of an attachment and any other failure reach the caller at once. `withRetry` on `GitHubClient` and
+  `GitHubGraphQl` takes another `Retry` of [http](../http/README.md), such as `Retry.NONE`, or one that tells the caller
+  of each failed try.
 - Each request carries the client's `requestTimeout` as its timeout, which holds until the answer's body is read; each
   request of a job log has five times as long. `within` cuts either to its deadline. Timeout and delay are constructor
   arguments of `GitHubClient` and `GitHubGraphQl`, by default `DEFAULT_REQUEST_TIMEOUT` (60 s) and

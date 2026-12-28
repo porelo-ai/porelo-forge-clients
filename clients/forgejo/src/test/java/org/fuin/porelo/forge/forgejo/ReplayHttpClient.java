@@ -31,7 +31,7 @@ import javax.net.ssl.SSLSession;
 import org.jspecify.annotations.Nullable;
 
 /** Answers from memory or a recorded file without opening a socket. */
-final class ReplayHttpClient extends HttpClient {
+class ReplayHttpClient extends HttpClient {
     private final Queue<Answer> answers = new ArrayDeque<>();
     final List<HttpRequest> requests = new ArrayList<>();
 

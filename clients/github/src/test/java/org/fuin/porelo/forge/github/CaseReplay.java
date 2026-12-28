@@ -16,6 +16,7 @@ import java.util.Set;
 import org.fuin.porelo.forge.github.replay.ReplayHttpClient;
 import org.fuin.porelo.forge.http.Http;
 import org.fuin.porelo.forge.http.HttpObserver;
+import org.fuin.porelo.forge.http.Retry;
 
 /**
  * Replays one of the cases a caller's tests once proved GitHub's behavior with, through the real
@@ -62,11 +63,13 @@ final class CaseReplay {
     }
 
     GitHubClient client() {
-        return new GitHubClient(BASE, BASE, new Http(http, HttpObserver.NONE), Strictness.LENIENT);
+        return new GitHubClient(BASE, BASE, new Http(http, HttpObserver.NONE), Strictness.LENIENT)
+                .withRetry(Retry.NONE);
     }
 
     GitHubGraphQl graphQl() {
-        return new GitHubGraphQl(BASE, new Http(http, HttpObserver.NONE), Strictness.LENIENT);
+        return new GitHubGraphQl(BASE, new Http(http, HttpObserver.NONE), Strictness.LENIENT)
+                .withRetry(Retry.NONE);
     }
 
     HttpClient http() {

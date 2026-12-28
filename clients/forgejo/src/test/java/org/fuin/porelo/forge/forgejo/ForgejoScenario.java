@@ -28,6 +28,7 @@ import org.fuin.porelo.forge.forgejo.model.Repository;
 import org.fuin.porelo.forge.forgejo.model.User;
 import org.fuin.porelo.forge.http.Http;
 import org.fuin.porelo.forge.http.HttpObserver;
+import org.fuin.porelo.forge.http.Retry;
 import org.jspecify.annotations.Nullable;
 
 /** Drives all operations in dependency order in one isolated live environment. */
@@ -80,7 +81,8 @@ final class ForgejoScenario {
         transport = new RecordingHttpClient(fixture.transport());
         client =
                 new ForgejoClient(
-                        fixture.base(), new Http(transport, HttpObserver.NONE), strictness);
+                                fixture.base(), new Http(transport, HttpObserver.NONE), strictness)
+                        .withRetry(Retry.NONE);
         sha =
                 fixture.api("GET", ForgejoContainer.repoPath() + "/branches/feature", null)
                         .path("commit")

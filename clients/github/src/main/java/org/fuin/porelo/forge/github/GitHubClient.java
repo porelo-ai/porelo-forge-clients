@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.net.ConnectException;
@@ -19,6 +20,7 @@ import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -36,6 +38,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -43,6 +46,7 @@ import org.fuin.porelo.forge.common.ForgeAnswer;
 import org.fuin.porelo.forge.common.ScrubbedFailure;
 import org.fuin.porelo.forge.github.model.*;
 import org.fuin.porelo.forge.http.Http;
+import org.fuin.porelo.forge.http.Retry;
 import org.fuin.porelo.forge.http.Route;
 import org.fuin.porelo.forge.http.Sent;
 import org.jspecify.annotations.Nullable;
@@ -113,6 +117,7 @@ public final class GitHubClient implements GitHub {
     private final int mostAnswerBytes;
     private final @Nullable Instant deadline;
     private final @Nullable Consumer<Exchange> listener;
+    private final Retry retry;
 
     /** Creates a lenient reader with an API base such as {@code https://api.github.com/}. */
     public GitHubClient(URI base, Http http) {
@@ -162,17 +167,19 @@ public final class GitHubClient implements GitHub {
         deadline = null;
         mostAnswerBytes = DEFAULT_MOST_ANSWER_BYTES;
         listener = null;
+        retry = Retry.STANDARD;
     }
 
     private GitHubClient(GitHubClient from, @Nullable Instant deadline, int mostAnswerBytes) {
-        this(from, deadline, mostAnswerBytes, from.listener);
+        this(from, deadline, mostAnswerBytes, from.listener, from.retry);
     }
 
     private GitHubClient(
             GitHubClient from,
             @Nullable Instant deadline,
             int mostAnswerBytes,
-            @Nullable Consumer<Exchange> listener) {
+            @Nullable Consumer<Exchange> listener,
+            Retry retry) {
         base = from.base;
         web = from.web;
         http = from.http;
@@ -182,6 +189,20 @@ public final class GitHubClient implements GitHub {
         this.deadline = deadline;
         this.mostAnswerBytes = mostAnswerBytes;
         this.listener = listener;
+        this.retry = Objects.requireNonNull(retry, "retry");
+    }
+
+    /**
+     * Returns a copy that tries a read again as this says, keeping every other setting; {@link
+     * Retry#NONE} sends each request once. A read is tried again when its connection was lost or
+     * never made or GitHub answered 5xx, within the deadline, each page of a list and each step of
+     * a job log by itself. A write, a timeout, a rate limit and any other failure reach the caller
+     * at once.
+     *
+     * @param retry how often and after what waits, {@link Retry#STANDARD} by default
+     */
+    public GitHubClient withRetry(Retry retry) {
+        return new GitHubClient(this, deadline, mostAnswerBytes, listener, retry);
     }
 
     /**
@@ -197,7 +218,11 @@ public final class GitHubClient implements GitHub {
      */
     public GitHubClient withListener(Consumer<Exchange> listener) {
         return new GitHubClient(
-                this, deadline, mostAnswerBytes, Objects.requireNonNull(listener, "listener"));
+                this,
+                deadline,
+                mostAnswerBytes,
+                Objects.requireNonNull(listener, "listener"),
+                retry);
     }
 
     /** Tells the listener of an answer that failed the call while it was read. */
@@ -814,6 +839,10 @@ public final class GitHubClient implements GitHub {
      */
     @Override
     public List<String> plainKeys(String login) {
+        return read(() -> plainKeysOnce(login));
+    }
+
+    private List<String> plainKeysOnce(String login) {
         Asked asked = Asked.of(GitHubRoutes.KEY_PAGE, segment(login));
         URI uri = web.resolve(asked.path());
         GitHubKeyPage page = new GitHubKeyPage(rateLimitDelay);
@@ -1211,6 +1240,10 @@ public final class GitHubClient implements GitHub {
 
     /** Reads an issue's text as GitHub shows it, empty when it has none. */
     private String shownIssue(String token, String owner, String repo, long issueNumber) {
+        return read(() -> shownIssueOnce(token, owner, repo, issueNumber));
+    }
+
+    private String shownIssueOnce(String token, String owner, String repo, long issueNumber) {
         Asked asked = Asked.ofRepo(GitHubRoutes.ISSUES_GET, owner, repo, number(issueNumber));
         List<String> credentials = List.of(token);
         BoundedAnswer answer = BoundedAnswer.json(rateLimitDelay, mostAnswerBytes);
@@ -1728,7 +1761,13 @@ public final class GitHubClient implements GitHub {
             @Nullable String etag,
             BiFunction<T, HttpHeaders, R> value) {
         Objects.requireNonNull(token, "token");
-        HttpResponse<String> response = answer(token, asked, null, etag);
+        HttpResponse<String> response =
+                read(
+                        () -> {
+                            HttpResponse<String> once = answer(token, asked, null, etag);
+                            if (once.statusCode() >= 500) check(once, List.of(token));
+                            return once;
+                        });
         HttpHeaders headers = response.headers();
         RateLimit limit = RateLimit.read(headers, Instant.now());
         // A tag that could not be sent back is not kept, so the caller's next read can be sent.
@@ -2113,21 +2152,11 @@ public final class GitHubClient implements GitHub {
         URI uri = base.resolve(asked.path());
         boolean authenticate = true;
         for (int redirects = 0; redirects <= 5; redirects++) {
-            BoundedAnswer answer = BoundedAnswer.log(rateLimitDelay);
-            HttpResponse<String> response;
-            try (Sent<String> sent =
-                    send(
-                            token,
-                            asked,
-                            uri,
-                            null,
-                            authenticate,
-                            answer,
-                            null,
-                            longTimeout(),
-                            JSON)) {
-                response = sent.response();
-            }
+            Asked step = asked;
+            URI at = uri;
+            boolean withToken = authenticate;
+            LogAnswer answer = read(() -> logOnce(token, step, at, withToken));
+            HttpResponse<String> response = answer.response();
             if (List.of(301, 302, 303, 307, 308).contains(response.statusCode())) {
                 if (redirects == 5) {
                     throw new GitHubException(response.statusCode(), "Too many log redirects");
@@ -2169,6 +2198,18 @@ public final class GitHubClient implements GitHub {
             }
         }
         throw new GitHubException(0, "Too many log redirects");
+    }
+
+    private record LogAnswer(HttpResponse<String> response, boolean cut) {}
+
+    private LogAnswer logOnce(String token, Asked asked, URI uri, boolean authenticate) {
+        BoundedAnswer answer = BoundedAnswer.log(rateLimitDelay);
+        try (Sent<String> sent =
+                send(token, asked, uri, null, authenticate, answer, null, longTimeout(), JSON)) {
+            HttpResponse<String> response = sent.response();
+            if (response.statusCode() >= 500) check(response, lent(token, null, uri));
+            return new LogAnswer(response, answer.cut());
+        }
     }
 
     private <T> T call(String token, Asked asked, @Nullable Object body, JavaType type) {
@@ -2215,11 +2256,26 @@ public final class GitHubClient implements GitHub {
     /** Calls the API; a null token sends none. A failure says whether the call was a write. */
     private <T> Answered<T> exchange(
             @Nullable String token, Asked asked, @Nullable Object body, JavaType type) {
+        boolean write = writes(asked.route().method(), body);
         try {
-            return exchangeOnce(token, asked, body, type);
+            return write
+                    ? exchangeOnce(token, asked, body, type)
+                    : read(() -> exchangeOnce(token, asked, body, type));
         } catch (GitHubException failure) {
-            throw failure.onWrite(writes(asked.route().method(), body));
+            throw failure.onWrite(write);
         }
+    }
+
+    /** Runs one read with its answer and its check, again as the retry says. */
+    private <T extends @Nullable Object> T read(ScopedValue.CallableOp<T, RuntimeException> once) {
+        Duration left = deadline == null ? null : Duration.between(Instant.now(), deadline);
+        return retry.call(
+                left,
+                failure ->
+                        failure instanceof GitHubException refused
+                                ? refused.again()
+                                : Retry.Again.NO,
+                once);
     }
 
     /**
@@ -2463,19 +2519,30 @@ public final class GitHubClient implements GitHub {
         // Judged before the copy, which is no ConnectException.
         boolean notSent = ex instanceof IllegalArgumentException || neverConnected(ex);
         return unanswered(
-                "GitHub request failed",
-                notSent ? Delivery.NOT_SENT : Delivery.SENT_UNANSWERED,
-                ex,
-                lent);
+                        "GitHub request failed",
+                        notSent ? Delivery.NOT_SENT : Delivery.SENT_UNANSWERED,
+                        ex,
+                        lent)
+                .onLostConnection(ex instanceof IOException && !timedOut(ex));
     }
 
     private static boolean neverConnected(Throwable failure) {
+        return causedBy(
+                failure,
+                t -> t instanceof ConnectException || t instanceof HttpConnectTimeoutException);
+    }
+
+    private static boolean timedOut(Throwable failure) {
+        return causedBy(
+                failure,
+                t -> t instanceof HttpTimeoutException || t instanceof InterruptedIOException);
+    }
+
+    private static boolean causedBy(Throwable failure, Predicate<Throwable> wanted) {
         // Each once, since a chain of causes may close a circle.
         Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
         for (Throwable t = failure; t != null && seen.add(t); t = t.getCause()) {
-            if (t instanceof ConnectException || t instanceof HttpConnectTimeoutException) {
-                return true;
-            }
+            if (wanted.test(t)) return true;
         }
         return false;
     }

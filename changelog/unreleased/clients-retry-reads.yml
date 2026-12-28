@@ -1,0 +1,2 @@
+title: "`GitHubClient`, `GitHubGraphQl` and `ForgejoClient` send a read again after a lost connection or a 5xx, in at most 4 tries and within the deadline, never a write, a timeout, a rate limit or a download; `withRetry` sets how, and `Retry.NONE` turns it off."
+type: changed

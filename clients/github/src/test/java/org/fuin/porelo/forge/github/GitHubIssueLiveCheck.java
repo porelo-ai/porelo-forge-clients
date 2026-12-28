@@ -13,6 +13,7 @@ import org.fuin.porelo.forge.github.model.Issue;
 import org.fuin.porelo.forge.github.model.IssuesCreateRequest;
 import org.fuin.porelo.forge.http.Http;
 import org.fuin.porelo.forge.http.HttpObserver;
+import org.fuin.porelo.forge.http.Retry;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -35,13 +36,17 @@ public final class GitHubIssueLiveCheck {
         this.token = token;
         client =
                 new GitHubClient(
-                        GitHubFixture.BASE,
-                        GitHubFixture.WEB,
-                        new Http(http, HttpObserver.NONE),
-                        Strictness.STRICT);
+                                GitHubFixture.BASE,
+                                GitHubFixture.WEB,
+                                new Http(http, HttpObserver.NONE),
+                                Strictness.STRICT)
+                        .withRetry(Retry.NONE);
         graphql =
                 new GitHubGraphQl(
-                        GitHubFixture.BASE, new Http(http, HttpObserver.NONE), Strictness.STRICT);
+                                GitHubFixture.BASE,
+                                new Http(http, HttpObserver.NONE),
+                                Strictness.STRICT)
+                        .withRetry(Retry.NONE);
     }
 
     /** Runs {@code keep} or {@code check}; the token comes only from the environment. */
