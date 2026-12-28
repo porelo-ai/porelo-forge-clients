@@ -22,6 +22,7 @@ import org.fuin.porelo.forge.forgejo.model.PullRequest;
 import org.fuin.porelo.forge.forgejo.model.PullReview;
 import org.fuin.porelo.forge.forgejo.model.PullReviewComment;
 import org.fuin.porelo.forge.forgejo.model.Repository;
+import org.fuin.porelo.forge.forgejo.model.ServerVersion;
 import org.fuin.porelo.forge.forgejo.model.User;
 import org.jspecify.annotations.Nullable;
 
@@ -58,6 +59,12 @@ public interface Forgejo {
      *     ForgejoClient#DEFAULT_MOST_ANSWER_BYTES}
      */
     Forgejo withMostAnswerBytes(int mostAnswerBytes);
+
+    /**
+     * Reads the server's version, such as {@code 17.0.1+gitea-1.22.0}, for a caller whose request
+     * an older Forgejo accepts and only partly keeps.
+     */
+    ServerVersion version(String token);
 
     /** Creates a repository in an organization. */
     Repository createRepository(String token, String org, CreateRepoOption body);

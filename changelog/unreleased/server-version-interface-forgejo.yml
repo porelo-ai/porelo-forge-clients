@@ -1,0 +1,2 @@
+title: Offer the read of the server's version on the Forgejo interface, so a caller asks it before a request an older Forgejo accepts and only partly keeps; behavior unchanged.
+type: added

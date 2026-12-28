@@ -447,6 +447,7 @@ public final class ForgejoClient implements Forgejo {
     }
 
     /** Reads the server's version, such as {@code 17.0.1}. */
+    @Override
     public ServerVersion version(String token) {
         return call(
                 token, asked(ForgejoRoutes.VERSION), null, json.constructType(ServerVersion.class));
