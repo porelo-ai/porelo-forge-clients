@@ -612,10 +612,23 @@ final class ProjectBoard {
     /**
      * What a saved part read back: whether GitHub answered its payload, the item it found, null
      * when the part reads none back or its issue is on no item of the project among the issue's
-     * first {@value #READ_BACK_PROJECTS} projects, and that project's {@code updatedAt}.
+     * first {@value #READ_BACK_PROJECTS} projects, and that project's {@code updatedAt}; or why its
+     * answer could not be read, null when it was.
      */
     record ReadBack(
-            boolean answered, @Nullable ProjectItem item, @Nullable Instant projectUpdatedAt) {}
+            boolean answered,
+            @Nullable ProjectItem item,
+            @Nullable Instant projectUpdatedAt,
+            @Nullable String unreadable) {
+        ReadBack(boolean answered, @Nullable ProjectItem item, @Nullable Instant projectUpdatedAt) {
+            this(answered, item, projectUpdatedAt, null);
+        }
+
+        /** A part whose answer could not be read, in words that hold no value of it. */
+        static ReadBack unreadable(String why) {
+            return new ReadBack(true, null, null, why);
+        }
+    }
 
     /**
      * A part that reads back what it wrote: its {@link Part}, whose selection asks for the item,

@@ -1064,8 +1064,10 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
      * place. A part saved reads null when it reads nothing back, a comment or an item's place, or
      * when its issue has no item on the project among its first {@value
      * ProjectBoard#READ_BACK_PROJECTS} projects. A part GitHub answered without its payload, or
-     * with its payload and an error inside it, reads {@code UNKNOWN}. Each part that reads back
-     * weighs what reading it back was measured to take, so a request holds fewer.
+     * with its payload and an error inside it, reads {@code UNKNOWN}, as does a part whose payload
+     * cannot be read, its error naming the field; the other parts keep what they read back and the
+     * next request is sent. Each part that reads back weighs what reading it back was measured to
+     * take, so a request holds fewer.
      *
      * @param changes one or more, no two of one target
      */
@@ -1086,6 +1088,8 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
                 outcomes.add(
                         new Batch.Outcome<>(
                                 null, Objects.requireNonNull(outcome.error()), outcome.kind()));
+            } else if (back.unreadable() != null) {
+                outcomes.add(Batch.Outcome.unknown(back.unreadable()));
             } else if (!back.answered()) {
                 outcomes.add(
                         Batch.Outcome.unknown("GitHub answered the part without what it wrote"));
@@ -1134,7 +1138,19 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
                         token,
                         request,
                         parts.size(),
-                        (index, part) -> parts.get(index).read().apply(part));
+                        (index, part) -> readBack(parts.get(index), part));
+    }
+
+    /** Reads one part; what cannot be read costs that part alone, never the others beside it. */
+    private static ProjectBoard.ReadBack readBack(ProjectBoard.ReadBackPart part, JsonNode answer) {
+        try {
+            return part.read().apply(answer);
+        } catch (UnreadableAnswer
+                | NullPointerException
+                | IllegalArgumentException
+                | ArithmeticException unreadable) {
+            return ProjectBoard.ReadBack.unreadable(unreadableAnswer(unreadable));
+        }
     }
 
     /**
@@ -1767,10 +1783,7 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
                 | ArithmeticException unreadable) {
             throw new GitHubException(
                             answer.status(),
-                            "GitHub's GraphQL answer could not be read"
-                                    + (unreadable instanceof UnreadableAnswer missing
-                                            ? ": " + missing.getMessage()
-                                            : ""),
+                            unreadableAnswer(unreadable),
                             Delivery.ANSWERED,
                             answer.rateLimit(),
                             false,
@@ -1781,6 +1794,14 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
                     .malformed()
                     .onWrite(answer.write());
         }
+    }
+
+    /** Says that an answer could not be read, with the field where it is known, never a value. */
+    private static String unreadableAnswer(RuntimeException unreadable) {
+        return "GitHub's GraphQL answer could not be read"
+                + (unreadable instanceof UnreadableAnswer missing
+                        ? ": " + missing.getMessage()
+                        : "");
     }
 
     private <T> Batch<T> batch(

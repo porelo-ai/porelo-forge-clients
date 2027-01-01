@@ -401,7 +401,8 @@ variables; the document holds only fixed text and, in a batch, each part's index
   `assignable` for assignees): the sub-issue's (`subIssue`) for a sub-issue added or removed, the blocked issue's for a
   blocker, the parent's for a sub-issue's place. A comment and an item's place read nothing back, and an issue on no
   item of the project reads none: each is saved with a null value. A part GitHub answered without its payload, or with
-  its payload and an error inside it, is `UNKNOWN`. Each part that reads back weighs 0.4 s more, as measured (4 parts took 3.2 to 4.4 s with their read-backs), so a request holds 5 values.
+  its payload and an error inside it, is `UNKNOWN`; so is a part whose payload cannot be read, its error naming the
+  field, while the other parts keep their items and the next request is sent. Each part that reads back weighs 0.4 s more, as measured (4 parts took 3.2 to 4.4 s with their read-backs), so a request holds 5 values.
 - `closeIssues` closes each issue with its `StateReason`, `COMPLETED` or `NOT_PLANNED`, and `reopenIssues` reopens
   them; each saved part is the issue's node id. As measured, closing a closed issue saves and takes the new reason,
   and reopening an open one saves, so either is safe to send again. `addComments` adds each `NewComment`'s body to

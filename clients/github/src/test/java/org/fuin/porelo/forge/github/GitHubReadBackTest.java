@@ -307,6 +307,55 @@ class GitHubReadBackTest {
                 .isEqualTo(Instant.parse("2026-12-09T05:12:50Z"));
     }
 
+    // Prevents one part's unreadable read-back from throwing away the items the parts beside it
+    // read back, or from stopping the requests after it, so a caller reads its whole board again.
+    @Test
+    void aPartThatCannotBeReadLeavesTheOthersTheirItems() throws Exception {
+        ObjectNode recorded = recordedItem();
+        ObjectNode broken = withProject(recorded, null, "2026-12-09T09:00:00Z");
+        broken.put("id", "PVTI_1");
+        broken.remove("updatedAt");
+        ObjectNode data = JSON.createObjectNode();
+        List<ItemChange> changes = new java.util.ArrayList<>();
+        for (int index = 0; index < 5; index++) {
+            ObjectNode item = withProject(recorded, null, "2026-12-09T05:12:4" + index + "Z");
+            item.put("id", "PVTI_" + index);
+            data.putObject("a" + index).set("projectV2Item", index == 1 ? broken : item);
+            changes.add(new ItemChange.Value(FieldValue.number("PVTI_" + index, "F_1", index)));
+        }
+        ObjectNode next = JSON.createObjectNode();
+        ObjectNode last = withProject(recorded, null, "2026-12-09T05:12:40Z");
+        last.put("id", "PVTI_5");
+        next.putObject("a0").set("projectV2Item", last);
+        changes.add(new ItemChange.Value(FieldValue.number("PVTI_5", "F_1", 5)));
+        var http =
+                new ReplayHttpClient()
+                        .answer(200, Map.of(), JSON.writeValueAsString(Map.of("data", data)))
+                        .answer(200, Map.of(), JSON.writeValueAsString(Map.of("data", next)));
+
+        var written = graphQl(http).changeIssuesReadBack(TOKEN, PROJECT, changes);
+
+        var outcomes = written.batch().outcomes();
+        assertThat(http.requests()).as("the request after it is sent").hasSize(2);
+        assertThat(outcomes)
+                .extracting(Batch.Outcome::kind)
+                .containsExactly(
+                        Batch.Kind.SAVED,
+                        Batch.Kind.UNKNOWN,
+                        Batch.Kind.SAVED,
+                        Batch.Kind.SAVED,
+                        Batch.Kind.SAVED,
+                        Batch.Kind.SAVED);
+        assertThat(outcomes.get(0).value().id()).as("the part before it").isEqualTo("PVTI_0");
+        assertThat(outcomes.get(2).value().id()).as("the part after it").isEqualTo("PVTI_2");
+        assertThat(outcomes.get(1).error())
+                .as("the field, and no value of the answer")
+                .isEqualTo("GitHub's GraphQL answer could not be read: updatedAt");
+        assertThat(written.projectUpdatedAt())
+                .as("the unread part gives no time")
+                .isEqualTo(Instant.parse("2026-12-09T05:12:44Z"));
+    }
+
     // Prevents the read-back from leaving requests as heavy as GitHub cuts: each part that reads
     // back weighs what reading it back was measured to take, a comment and a place nothing.
     @Test
