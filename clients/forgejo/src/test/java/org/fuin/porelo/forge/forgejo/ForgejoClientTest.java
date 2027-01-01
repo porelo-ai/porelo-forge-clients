@@ -727,4 +727,25 @@ class ForgejoClientTest {
         assertThat(second.empty()).as("untold emptiness stays null").isNull();
         assertThat(second.defaultBranch()).as("an untold branch stays null").isNull();
     }
+
+    // Prevents a null inside a hook's untyped metadata from reaching a caller, who is promised
+    // none, in place of failing the read.
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"a\":null}", "[null]", "{\"a\":[{\"b\":null}]}"})
+    void aNullInsideAHooksMetadataIsRefused(String metadata) {
+        for (Strictness strictness : Strictness.values()) {
+            var http =
+                    new ReplayHttpClient()
+                            .answer(200, Map.of(), "[{\"id\":1,\"metadata\":" + metadata + "}]");
+            var client =
+                    new ForgejoClient(BASE, new Http(http, HttpObserver.NONE), strictness)
+                            .withRetry(Retry.NONE);
+
+            assertThatExceptionOfType(ForgejoException.class)
+                    .as("%s read %s", metadata, strictness)
+                    .isThrownBy(() -> client.hooks(TOKEN, "owner", "repo", 1, 50))
+                    .satisfies(
+                            failure -> assertThat(failure.kind()).isEqualTo(FailureKind.MALFORMED));
+        }
+    }
 }

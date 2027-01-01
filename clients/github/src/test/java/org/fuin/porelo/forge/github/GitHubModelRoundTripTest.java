@@ -68,8 +68,9 @@ class GitHubModelRoundTripTest {
             if (value != null) collectChangeable(value, type, false, changeable, seen);
         }
         assertThat(seen)
-                .as("the samples carry a list and a map, and both inside an untyped value")
-                .contains("list", "map", "untyped list", "untyped map");
+                .as(
+                        "the samples carry a list, a map and a list of maps, and the first two inside an untyped value")
+                .contains("list of maps", "list", "map", "untyped list", "untyped map");
         assertThat(changeable).as("no list, set or map read can be changed").isEmpty();
     }
 
@@ -97,6 +98,8 @@ class GitHubModelRoundTripTest {
             if (!refusesChange(map::clear)) changeable.add(path);
         } else if (value instanceof java.util.Collection<?> items) {
             seen.add(prefix + (items instanceof java.util.Set<?> ? "set" : "list"));
+            if (!untyped && items.stream().anyMatch(java.util.Map.class::isInstance))
+                seen.add("list of maps");
             int index = 0;
             for (Object item : items) {
                 if (item != null) {

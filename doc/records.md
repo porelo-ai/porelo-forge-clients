@@ -64,11 +64,13 @@ The changes:
   record's creator. `record.mustache` adds a compact constructor that refuses null in a required field the
   description does not let be null, naming the JSON field; a required field gets no default.
 - `record.mustache` gives every record one compact constructor, which also holds each list, set and map the record
-  carries as an unmodifiable copy: a list by `List.copyOf`, a set and a map in their order, and a list of maps or of
-  lists one level down as well. A null field stays null, since a null list means "not sent". A list of plain items,
-  or the inner list of a list of lists, whose items the description lets be null, a nullable type or any value
-  (`items: {}`), keeps a null item; anywhere else a caller's null item fails at construction, a null list or map
-  inside a list of lists or of maps too. Deeper nesting is a shape the extracts do not have yet. An untyped value is
+  carries as an unmodifiable copy: a set and a map in their order, and a list of maps or of lists one level down as
+  well. A null field stays null, since a null list means "not sent". A list or set of plain items, or the inner list
+  of a list of lists, whose items the description lets be null, a nullable type or any value (`items: {}`), keeps a
+  null item; anywhere else a null item is refused with the field's name, a null list or map inside a list of lists or
+  of maps too. A container it does not copy - a set or map of containers, a list of sets, or nesting deeper than one
+  level - writes a call of `<field>_is_a_container_the_templates_do_not_copy()`, which does not exist, so the compile
+  fails naming the field. An untyped value is
   made unmodifiable by each client's reader of untyped values, which copies every map and list inside it.
 - `enumClass.mustache`, `enumOuterClass.mustache`, `additionalProperties.mustache`, `oneof_interface.mustache` and the
   record's discriminator accessor say `@Nullable` where the generator's code returns null.

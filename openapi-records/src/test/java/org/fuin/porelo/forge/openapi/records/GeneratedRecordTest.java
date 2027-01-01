@@ -7,10 +7,16 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.lang.reflect.RecordComponent;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -299,7 +305,67 @@ class GeneratedRecordTest {
         var labels = Arrays.asList("x", null);
 
         assertThatExceptionOfType(NullPointerException.class)
-                .as("a label may not be null")
-                .isThrownBy(() -> new Table(java.util.List.of(), null, labels));
+                .as("a label may not be null, and the failure names the field")
+                .isThrownBy(() -> new Table(java.util.List.of(), null, labels))
+                .withMessage("labels may not hold null");
+    }
+
+    // Prevents a record from changing after it was made, when a caller goes on using the set, map
+    // or list it gave, or changes what the record gives back. It holds one field of each shape the
+    // template copies: a set, a map, a list of maps and a list of lists.
+    @Test
+    void aRecordKeepsWhatItWasMadeWithWhenTheCallerChangesItsCollections() {
+        var tags = new LinkedHashSet<>(Set.of("a"));
+        var counts = new LinkedHashMap<>(Map.of("a", 1));
+        var inner = new LinkedHashMap<>(Map.of("a", "b"));
+        var item = new ArrayList<Map<String, String>>(List.of(inner));
+        var row = new ArrayList<>(List.of("a"));
+        var names = new ArrayList<List<String>>(List.of(row));
+
+        var shapes = new Shapes(tags, counts, item, names);
+        tags.add("later");
+        counts.put("later", 2);
+        inner.put("later", "c");
+        item.add(Map.of());
+        row.add("later");
+        names.add(List.of());
+
+        var labels = new ArrayList<>(List.of("a"));
+        var table = new Table(List.of(), null, labels);
+        labels.add("later");
+
+        assertThat(table.labels()).as("the plain list").containsExactly("a");
+        assertThat(shapes.tags()).as("the set").containsExactly("a");
+        assertThat(shapes.counts()).as("the map").isEqualTo(Map.of("a", 1));
+        assertThat(shapes.item()).as("the list of maps").isEqualTo(List.of(Map.of("a", "b")));
+        assertThat(shapes.names()).as("the list of lists").isEqualTo(List.of(List.of("a")));
+        for (ThrowingCallable change :
+                List.<ThrowingCallable>of(
+                        () -> table.labels().clear(),
+                        () -> shapes.tags().clear(),
+                        () -> shapes.counts().clear(),
+                        () -> shapes.item().clear(),
+                        () -> shapes.item().get(0).clear(),
+                        () -> shapes.names().clear(),
+                        () -> shapes.names().get(0).clear())) {
+            assertThatExceptionOfType(UnsupportedOperationException.class).isThrownBy(change);
+        }
+    }
+
+    // Prevents a null item from failing without a word of which field held it.
+    @Test
+    void aNullItemIsRefusedByItsFieldsName() {
+        var nothing = new ArrayList<@Nullable String>(Arrays.asList("a", null));
+
+        refused("tags", () -> new Shapes(new LinkedHashSet<>(nothing), null, null, null));
+        refused("item", () -> new Shapes(null, null, Arrays.asList(Map.of(), null), null));
+        refused("names", () -> new Shapes(null, null, null, Arrays.asList(List.of(), null)));
+        refused("names", () -> new Shapes(null, null, null, List.of(nothing)));
+    }
+
+    private static void refused(String field, ThrowingCallable made) {
+        assertThatExceptionOfType(NullPointerException.class)
+                .isThrownBy(made)
+                .withMessage(field + " may not hold null");
     }
 }

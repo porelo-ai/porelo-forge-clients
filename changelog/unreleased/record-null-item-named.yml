@@ -1,0 +1,2 @@
+title: A record generated with `porelo-forge-client-openapi-templates` names the field when a list or set holds a null item its description does not allow.
+type: changed

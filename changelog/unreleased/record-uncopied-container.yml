@@ -1,0 +1,2 @@
+title: A record generated with `porelo-forge-client-openapi-templates` whose field is a container the templates do not copy, such as a map of lists, fails to compile, naming the field.
+type: changed
