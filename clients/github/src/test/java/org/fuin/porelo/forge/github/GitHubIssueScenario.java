@@ -707,15 +707,20 @@ final class GitHubIssueScenario implements AutoCloseable {
             }
             case createIssues -> {
                 var batch = (Batch<?>) result;
+                int created =
+                        ((GitHubGraphQl.CreatedIssue)
+                                        Objects.requireNonNull(batch.outcomes().get(1).value()))
+                                .number();
                 var child =
-                        setup.parentIssue(
-                                token,
-                                GitHubFixture.OWNER,
-                                GitHubFixture.REPO,
-                                ((GitHubGraphQl.CreatedIssue)
-                                                Objects.requireNonNull(
-                                                        batch.outcomes().get(1).value()))
-                                        .number());
+                        awaitParent(
+                                () ->
+                                        setup.parentIssue(
+                                                token,
+                                                GitHubFixture.OWNER,
+                                                GitHubFixture.REPO,
+                                                created),
+                                SetupRetry.CLOCK,
+                                this::report);
                 report(
                         "createIssue with parentIssueId: parent is the first issue="
                                 + child.nodeId().equals(issueA));
@@ -1966,6 +1971,28 @@ final class GitHubIssueScenario implements AutoCloseable {
     /** A setup step whose write may be repeated, since doing it twice changes nothing. */
     private <T> T checkedStep(String what, java.util.concurrent.Callable<T> step) throws Exception {
         return SetupRetry.runChecked(what, step, SetupRetry.CLOCK, this::report);
+    }
+
+    /**
+     * Reads a new issue's parent, waiting while GitHub answers 404: it does not know the issue yet,
+     * or not yet its parent, which read the same.
+     */
+    static <T> T awaitParent(
+            java.util.concurrent.Callable<T> read,
+            SetupRetry.Sleeper sleeper,
+            java.util.function.Consumer<String> report)
+            throws Exception {
+        for (int attempt = 0; attempt < 15; attempt++) {
+            try {
+                T parent = read.call();
+                report.accept("parent of a new issue read after about " + 2 * attempt + " s");
+                return parent;
+            } catch (GitHubException unknown) {
+                if (unknown.kind() != FailureKind.NOT_FOUND) throw unknown;
+            }
+            sleeper.sleep(java.time.Duration.ofSeconds(2));
+        }
+        throw new IllegalStateException("GitHub did not name the new issue's parent in 30 s");
     }
 
     /**
