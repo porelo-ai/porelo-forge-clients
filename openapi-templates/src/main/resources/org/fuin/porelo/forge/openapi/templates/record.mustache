@@ -163,7 +163,7 @@ public record {{classname}}(
       {{name}}_is_a_container_the_templates_do_not_copy();
       {{/items.items.isContainer}}
       {{^items.items.isContainer}}
-      {{name}} = {{name}}.stream().map(item$ -> java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(java.util.Objects.requireNonNull(item$, "{{baseName}} may not hold null")))).toList();
+      {{name}} = java.util.Collections.unmodifiableList(new java.util.ArrayList<>({{name}}.stream().map(item$ -> java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(java.util.Objects.requireNonNull(item$, "{{baseName}} may not hold null")))).toList()));
       {{/items.items.isContainer}}
       {{/items.isMap}}
       {{#items.isArray}}
@@ -176,14 +176,14 @@ public record {{classname}}(
       {{/items.items.isContainer}}
       {{^items.items.isContainer}}
       {{#items.items.isNullable}}
-      {{name}} = {{name}}.stream().map(item$ -> java.util.Collections.unmodifiableList(new java.util.ArrayList<>(java.util.Objects.requireNonNull(item$, "{{baseName}} may not hold null")))).toList();
+      {{name}} = java.util.Collections.unmodifiableList(new java.util.ArrayList<>({{name}}.stream().map(item$ -> java.util.Collections.unmodifiableList(new java.util.ArrayList<>(java.util.Objects.requireNonNull(item$, "{{baseName}} may not hold null")))).toList()));
       {{/items.items.isNullable}}
       {{^items.items.isNullable}}
       {{#items.items.isAnyType}}
-      {{name}} = {{name}}.stream().map(item$ -> java.util.Collections.unmodifiableList(new java.util.ArrayList<>(java.util.Objects.requireNonNull(item$, "{{baseName}} may not hold null")))).toList();
+      {{name}} = java.util.Collections.unmodifiableList(new java.util.ArrayList<>({{name}}.stream().map(item$ -> java.util.Collections.unmodifiableList(new java.util.ArrayList<>(java.util.Objects.requireNonNull(item$, "{{baseName}} may not hold null")))).toList()));
       {{/items.items.isAnyType}}
       {{^items.items.isAnyType}}
-      {{name}} = {{name}}.stream().map(item$ -> java.util.Objects.requireNonNull(item$, "{{baseName}} may not hold null").stream().map(cell$ -> java.util.Objects.requireNonNull(cell$, "{{baseName}} may not hold null")).toList()).toList();
+      {{name}} = java.util.Collections.unmodifiableList(new java.util.ArrayList<>({{name}}.stream().map(item$ -> java.util.Collections.unmodifiableList(new java.util.ArrayList<>(java.util.Objects.requireNonNull(item$, "{{baseName}} may not hold null").stream().map(cell$ -> java.util.Objects.requireNonNull(cell$, "{{baseName}} may not hold null")).toList()))).toList()));
       {{/items.items.isAnyType}}
       {{/items.items.isNullable}}
       {{/items.items.isContainer}}
@@ -198,7 +198,8 @@ public record {{classname}}(
       {{name}} = java.util.Collections.unmodifiableList(new java.util.ArrayList<>({{name}}));
       {{/items.isAnyType}}
       {{^items.isAnyType}}
-      {{name}} = {{name}}.stream().map(item$ -> java.util.Objects.requireNonNull(item$, "{{baseName}} may not hold null")).toList();
+      {{name}} = java.util.Collections.unmodifiableList(new java.util.ArrayList<>({{name}}));
+      {{name}}.forEach(item$ -> java.util.Objects.requireNonNull(item$, "{{baseName}} may not hold null"));
       {{/items.isAnyType}}
       {{/items.isNullable}}
       {{/items.isContainer}}

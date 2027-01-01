@@ -1,0 +1,68 @@
+{
+  "reflection": [
+    {
+      "type": "java.util.ImmutableCollections$AbstractImmutableCollection",
+      "allDeclaredFields": true
+    },
+    {
+      "type": "java.util.ImmutableCollections$AbstractImmutableList",
+      "allDeclaredFields": true
+    },
+    {
+      "type": "java.util.ImmutableCollections$AbstractImmutableMap",
+      "allDeclaredFields": true
+    },
+    {
+      "type": "java.util.ImmutableCollections$AbstractImmutableSet",
+      "allDeclaredFields": true
+    },
+    {
+      "type": "java.util.ImmutableCollections$List12",
+      "allDeclaredFields": true
+    },
+    {
+      "type": "java.util.ImmutableCollections$ListN",
+      "allDeclaredFields": true
+    },
+    {
+      "type": "java.util.ImmutableCollections$SubList",
+      "allDeclaredFields": true
+    },
+    {
+      "type": "java.util.ImmutableCollections$Set12",
+      "allDeclaredFields": true
+    },
+    {
+      "type": "java.util.ImmutableCollections$SetN",
+      "allDeclaredFields": true
+    },
+    {
+      "type": "java.util.ImmutableCollections$Map1",
+      "allDeclaredFields": true
+    },
+    {
+      "type": "java.util.ImmutableCollections$MapN",
+      "allDeclaredFields": true
+    },
+    {
+      "type": "java.util.Collections$UnmodifiableCollection",
+      "allDeclaredFields": true
+    },
+    {
+      "type": "java.util.Collections$UnmodifiableList",
+      "allDeclaredFields": true
+    },
+    {
+      "type": "java.util.Collections$UnmodifiableRandomAccessList",
+      "allDeclaredFields": true
+    },
+    {
+      "type": "java.util.Collections$UnmodifiableSet",
+      "allDeclaredFields": true
+    },
+    {
+      "type": "java.util.Collections$UnmodifiableMap",
+      "allDeclaredFields": true
+    }
+  ]
+}

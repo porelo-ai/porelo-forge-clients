@@ -488,6 +488,9 @@ the samples to `target/github-model-samples.json`; a missing entry fails it by i
     -Dsurefire.failIfNoSpecifiedTests=false test
 ```
 
+The test's image also registers the fields of the JDK's collections, as another library in a program may. Jackson then
+looks into the class of each list, and a list it can write only with an unregistered array fails the test.
+
 On the JVM the test also fails when the shipped file names a class that is neither the client's nor Jackson's, so a
 recording that caught a test class does not ship.
 

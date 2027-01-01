@@ -72,6 +72,9 @@ The changes:
   level - writes a call of `<field>_is_a_container_the_templates_do_not_copy()`, which does not exist, so the compile
   fails naming the field. An untyped value is
   made unmodifiable by each client's reader of untyped values, which copies every map and list inside it.
+  Each list is a `Collections.unmodifiableList` over an `ArrayList`, never `List.copyOf` or `Stream.toList()`: their
+  class holds an array field, for which Jackson creates an array of the item's class, and a native program that
+  registers the JDK's collections refuses an array class that is not registered.
 - `enumClass.mustache`, `enumOuterClass.mustache`, `additionalProperties.mustache`, `oneof_interface.mustache` and the
   record's discriminator accessor say `@Nullable` where the generator's code returns null.
 - `additionalProperties.mustache` refuses a null for an undeclared property, which Jackson hands to the setter past

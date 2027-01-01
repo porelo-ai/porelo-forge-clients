@@ -1,0 +1,2 @@
+title: A request with a list, such as an issue's field values or assignees, is written in a native program too. The records' lists are no longer of a JDK class whose fields make Jackson create an array of the item's class, which a native program refuses unless it is registered.
+type: fixed
