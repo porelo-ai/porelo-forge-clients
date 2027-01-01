@@ -240,6 +240,53 @@ class WriteCostTest {
         }
     }
 
+    // Prevents a 502 that applied parts from leaving the project's updatedAt, by which a caller
+    // finds that the board moved, or one that applied none from moving it.
+    @Test
+    void aBadGatewayMovesTheProjectsTimeOnlyWithThePartsApplied() throws Exception {
+        Edits.advance(board, Duration.ofMinutes(1));
+        try (var github = FakeGitHub.start(board, addsTaking(Duration.ofSeconds(11)))) {
+            addAnswered502(github, 0);
+            assertThat(onTheBoard(offBoard.get(0))).as("the first part passes the cut").isFalse();
+            assertThat(board.projectUpdatedAt).as("nothing applied").isEqualTo(T0);
+
+            github.faults().next(1, "GraphQL", Fault.BAD_GATEWAY);
+            addAnswered502(github, 0);
+            assertThat(onTheBoard(offBoard.get(0))).as("a planned 502's first part").isTrue();
+            assertThat(board.projectUpdatedAt).isEqualTo(T0.plusSeconds(60));
+        }
+
+        Edits.advance(board, Duration.ofMinutes(1));
+        try (var github = FakeGitHub.start(board, addsTaking(Duration.ofMillis(2500)))) {
+            addAnswered502(github, 5);
+            assertThat(onTheBoard(offBoard.get(5))).as("the part before the cut").isTrue();
+            assertThat(onTheBoard(offBoard.get(9))).as("the part after the cut").isFalse();
+            assertThat(board.projectUpdatedAt).isEqualTo(T0.plusSeconds(120));
+        }
+    }
+
+    private static CostModel addsTaking(Duration part) {
+        return new CostModel(
+                Map.of(),
+                Duration.ZERO,
+                Long.MAX_VALUE / 2,
+                0,
+                Map.of("addProjectV2ItemById", part),
+                TEN);
+    }
+
+    /** Adds five issues off the board, from the index given, in one write answered 502. */
+    private void addAnswered502(FakeGitHub github, int from) {
+        github.clearServed();
+        List<ItemChange> changes = new ArrayList<>();
+        for (int index = from; index < from + 5; index++)
+            changes.add(new ItemChange.AddToBoard(offBoard.get(index).id));
+        client(github).changeIssues(TOKEN, board.projectId(), changes);
+        assertThat(github.served())
+                .singleElement()
+                .satisfies(served -> assertThat(served.status()).isEqualTo(502));
+    }
+
     // Prevents a test's zero or plain cost model from charging parts or cutting a write.
     @Test
     void aZeroCostModelChargesNothingAndCutsNothing() throws Exception {

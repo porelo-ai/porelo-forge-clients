@@ -159,6 +159,48 @@ class RateBudgetTest {
         }
     }
 
+    // Prevents a write answered 502 from spending another budget than the fake means it to: a
+    // planned one nothing, one the cost model cuts a point, as any write. What GitHub itself
+    // charges for a write it cuts is not measured; this holds the fake to what it does.
+    @Test
+    void aPlannedBadGatewayOnAWriteSpendsNothingAndACutOneAPoint() throws Exception {
+        CostModel cutting =
+                new CostModel(
+                        Map.of(),
+                        Duration.ZERO,
+                        Long.MAX_VALUE / 2,
+                        0,
+                        Map.of("addComment", Duration.ofSeconds(11)),
+                        Duration.ofSeconds(10));
+        Board board = HandBuiltBoard.make();
+        String issue = board.issues.keySet().iterator().next();
+        try (var github = FakeGitHub.start(board, cutting)) {
+            github.rateLimit(100);
+            github.faults().next(1, "GraphQL", Fault.BAD_GATEWAY);
+
+            HttpResponse<String> planned = Raw.send(github, "POST", "graphql", comment(issue));
+            HttpResponse<String> cut = Raw.send(github, "POST", "graphql", comment(issue));
+
+            assertThat(planned.statusCode()).isEqualTo(502);
+            assertThat(header(planned, "x-ratelimit-remaining")).isEqualTo("100");
+            assertThat(cut.statusCode()).isEqualTo(502);
+            assertThat(header(cut, "x-ratelimit-remaining")).isEqualTo("99");
+        }
+    }
+
+    private static String comment(String issue) {
+        var envelope = Raw.JSON.createObjectNode();
+        envelope.put(
+                "query",
+                "mutation ChangeItems($v0: AddCommentInput!) { a0: addComment(input: $v0) {"
+                        + " commentEdge { node { id } } } }");
+        envelope.putObject("variables")
+                .putObject("v0")
+                .put("subjectId", issue)
+                .put("body", "echo marker");
+        return envelope.toString();
+    }
+
     private static HttpResponse<String> send(FakeGitHub github, boolean graphQl) throws Exception {
         return graphQl
                 ? Raw.send(github, "POST", "graphql", fieldsQuery())

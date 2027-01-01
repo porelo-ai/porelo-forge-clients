@@ -445,6 +445,73 @@ class GitHubChangeIssuesTest {
                 .allSatisfy(o -> assertThat(o.kind()).isEqualTo(Batch.Kind.NOT_SENT));
     }
 
+    // Prevents the token from reaching an outcome through GitHub's own failure, whose message a
+    // caller logs.
+    @Test
+    void aFailureOfGitHubNeverShowsTheToken() {
+        Batch<String> batch =
+                graphQl(new ReplayHttpClient())
+                        .send(
+                                TOKEN,
+                                "P_1",
+                                values(2),
+                                false,
+                                request ->
+                                        () -> {
+                                            throw new GitHubException(502, "broke with " + TOKEN);
+                                        });
+
+        assertThat(batch.outcomes())
+                .hasSize(2)
+                .allSatisfy(
+                        o -> assertThat(o.error()).contains("broke with").doesNotContain(TOKEN));
+    }
+
+    // Prevents a request refused while it is written, after one that was saved, from reading as
+    // anything but not sent, or from letting a later request go: one after the other and side by
+    // side alike.
+    @ParameterizedTest
+    @ValueSource(ints = {1, 3})
+    void aSecondRequestRefusedBeforeSendingKeepsTheFirstAndStopsTheThird(int sideBySide) {
+        // Three requests of 8 changes of the same 8 items, so side by side each waits for the one
+        // before it and the order is fixed.
+        List<ItemChange> changes = new java.util.ArrayList<>();
+        for (String field : List.of("F_A", "F_B", "F_C"))
+            for (int index = 0; index < 8; index++)
+                changes.add(new ItemChange.Value(FieldValue.number("PVTI_" + index, field, index)));
+        var written = new java.util.concurrent.atomic.AtomicInteger();
+
+        Batch<String> batch =
+                graphQl(new ReplayHttpClient())
+                        .withRequestsSideBySide(sideBySide)
+                        .send(
+                                TOKEN,
+                                "P_1",
+                                changes,
+                                false,
+                                request -> {
+                                    if (written.incrementAndGet() == 2)
+                                        throw new IllegalArgumentException("echo marker");
+                                    return () ->
+                                            new Batch<>(
+                                                    request.stream()
+                                                            .map(each -> Batch.Outcome.of("saved"))
+                                                            .toList(),
+                                                    null,
+                                                    java.time.Duration.ofSeconds(1));
+                                });
+
+        assertThat(written).as("the third request is not even written").hasValue(2);
+        assertThat(batch.outcomes().subList(0, 8))
+                .as("the first request")
+                .allSatisfy(o -> assertThat(o.kind()).isEqualTo(Batch.Kind.SAVED));
+        assertThat(batch.outcomes().subList(8, 24))
+                .as("the request refused and the one after it")
+                .hasSize(16)
+                .allSatisfy(o -> assertThat(o.kind()).isEqualTo(Batch.Kind.NOT_SENT));
+        assertThat(batch.outcomes().get(8).error()).contains("echo marker");
+    }
+
     // Prevents a failure outside GitHub's answer in one request side by side from throwing away
     // what the others saved: its parts read as unknown, and the call stops like after one.
     @Test
