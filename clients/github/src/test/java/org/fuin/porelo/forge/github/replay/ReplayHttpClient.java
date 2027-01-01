@@ -50,7 +50,7 @@ public class ReplayHttpClient extends HttpClient {
     /** The member of a recorded exchange that holds a body that is no text. */
     public static final String BODY_BASE64 = "body_base64";
 
-    private static final Pattern NAME = Pattern.compile("[A-Za-z][A-Za-z0-9-]*");
+    private static final Pattern NAME = Pattern.compile("(cases/)?[A-Za-z][A-Za-z0-9-]*");
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private final Queue<Answer> answers = new ArrayDeque<>();

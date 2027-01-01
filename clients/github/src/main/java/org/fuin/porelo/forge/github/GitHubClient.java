@@ -115,6 +115,7 @@ public final class GitHubClient implements GitHub {
     private final Duration requestTimeout;
     private final Duration rateLimitDelay;
     private final int mostAnswerBytes;
+
     private final @Nullable Instant deadline;
     private final @Nullable Consumer<Exchange> listener;
     private final Retry retry;
@@ -303,24 +304,37 @@ public final class GitHubClient implements GitHub {
     }
 
     /** The timeout of the next request: the configured one, cut to the deadline's time left. */
-    private Duration timeout() {
+    private TimeLimit timeout() {
         return timeout(requestTimeout);
     }
 
     /** The timeout of a request with no small bound on its bytes, cut to the deadline too. */
-    private Duration longTimeout() {
+    private TimeLimit longTimeout() {
         return timeout(requestTimeout.multipliedBy(LONG_REQUEST_TIMEOUTS));
     }
 
-    private Duration timeout(Duration whole) {
+    /** A request's timeout, whether the deadline cut it, and the nano time it was made at. */
+    private record TimeLimit(Duration time, boolean cut, long since) {
+        TimeLimit(Duration time, boolean cut) {
+            this(time, cut, System.nanoTime());
+        }
+
+        /** Whether the deadline ended the request, not a shorter timeout of the transport. */
+        boolean ranOutAtDeadline() {
+            return cut && System.nanoTime() - since >= time.toNanos();
+        }
+    }
+
+    private TimeLimit timeout(Duration whole) {
         if (deadline == null) {
-            return whole;
+            return new TimeLimit(whole, false);
         }
         Duration left = Duration.between(Instant.now(), deadline);
         if (left.isNegative() || left.isZero()) {
-            throw new GitHubException(0, "GitHub request not sent: the call's deadline passed");
+            throw new GitHubException(0, "GitHub request not sent: the call's deadline passed")
+                    .onExpiredDeadline(true);
         }
-        return left.compareTo(whole) < 0 ? left : whole;
+        return left.compareTo(whole) < 0 ? new TimeLimit(left, true) : new TimeLimit(whole, false);
     }
 
     /**
@@ -336,12 +350,26 @@ public final class GitHubClient implements GitHub {
 
     /** The API base of a web root: github.com's own host, or a path below an Enterprise root. */
     static URI apiOf(URI root, String enterprisePath) {
-        return "github.com".equalsIgnoreCase(root.getHost()) && root.getRawPath().equals("/")
-                ? URI.create("https://api.github.com/")
-                : root.resolve(enterprisePath);
+        if (!isGitHubs(root, "github.com") || !root.getRawPath().equals("/")) {
+            return root.resolve(enterprisePath);
+        }
+        return URI.create("https://api.github.com/");
     }
 
-    /** Checks a web address and gives it with one trailing slash. */
+    /**
+     * Whether a canonical address is that host of github.com, which answers over https on its
+     * default port alone; any other scheme or port of it is refused.
+     */
+    private static boolean isGitHubs(URI address, String host) {
+        if (!address.getHost().equals(host)) return false;
+        if (!address.getScheme().equals("https") || address.getPort() != -1) {
+            throw new IllegalArgumentException(
+                    host + " is reached only over https on its default port");
+        }
+        return true;
+    }
+
+    /** Checks a web address and gives it in its canonical spelling. */
     static URI webRoot(URI web) {
         String scheme = web.getScheme();
         if (!web.isAbsolute()
@@ -354,7 +382,7 @@ public final class GitHubClient implements GitHub {
                     "The web address must be http(s) with a host and no credentials, query or"
                             + " fragment");
         }
-        return URI.create(web.toASCIIString().replaceAll("/+$", "") + "/");
+        return canonical(web);
     }
 
     /**
@@ -365,7 +393,7 @@ public final class GitHubClient implements GitHub {
     public static GitHubClient forApi(URI api, Http http) {
         URI base = webRoot(api);
         URI web;
-        if ("api.github.com".equalsIgnoreCase(base.getHost()) && base.getRawPath().equals("/")) {
+        if (isGitHubs(base, "api.github.com") && base.getRawPath().equals("/")) {
             web = WEB;
         } else if (base.getRawPath().endsWith("/api/v3/")) {
             web = base.resolve("../../");
@@ -847,12 +875,13 @@ public final class GitHubClient implements GitHub {
         URI uri = web.resolve(asked.path());
         GitHubKeyPage page = new GitHubKeyPage(rateLimitDelay);
         byte[] bytes;
+        TimeLimit limit = timeout();
         long started = System.nanoTime();
         try (Sent<byte[]> sent =
                 http.send(
                         asked.route(),
                         HttpRequest.newBuilder(uri)
-                                .timeout(timeout())
+                                .timeout(limit.time())
                                 .header("Accept", "text/plain")
                                 .GET(),
                         page)) {
@@ -864,7 +893,7 @@ public final class GitHubClient implements GitHub {
             // A transport may fail the exchange once the page stops reading; its verdict stands.
             GitHubException verdict = page.verdict;
             throw told(
-                    verdict != null ? verdict : failed(ex, List.of()),
+                    verdict != null ? verdict : failed(ex, List.of(), limit),
                     "GET",
                     uri,
                     page.status(),
@@ -1163,9 +1192,10 @@ public final class GitHubClient implements GitHub {
                                         + number(repositoryId));
         URI uri = URI.create(UPLOADS).resolve(asked.path());
         OwnedStream file = new OwnedStream(bytes);
+        TimeLimit limit = longTimeout();
         HttpRequest.Builder request =
                 HttpRequest.newBuilder(uri)
-                        .timeout(longTimeout())
+                        .timeout(limit.time())
                         .header("Accept", JSON)
                         .header("X-GitHub-Api-Version", API_VERSION)
                         .header("Authorization", "Bearer " + token)
@@ -1180,6 +1210,7 @@ public final class GitHubClient implements GitHub {
                         uri,
                         request,
                         BoundedAnswer.json(rateLimitDelay, mostAnswerBytes),
+                        limit,
                         () -> List.of(token))) {
             check(sent.response(), List.of(token));
             return Attachment.of(uploaded(sent.response()), name, type);
@@ -1277,9 +1308,10 @@ public final class GitHubClient implements GitHub {
         BoundedAnswer answer = BoundedAnswer.json(rateLimitDelay, mostAnswerBytes);
         Asked asked = new Asked(GitHubRoutes.ATTACHMENT_ON_PAGE, "", null, null, null);
         URI uri = URI.create(file.address().toASCIIString());
-        HttpRequest.Builder request = HttpRequest.newBuilder(uri).timeout(timeout()).GET();
+        TimeLimit limit = timeout();
+        HttpRequest.Builder request = HttpRequest.newBuilder(uri).timeout(limit.time()).GET();
         String location;
-        try (Sent<String> sent = send(asked, uri, request, answer, List::of)) {
+        try (Sent<String> sent = send(asked, uri, request, answer, limit, List::of)) {
             HttpResponse<String> response = sent.response();
             List<String> locations = response.headers().allValues("Location");
             if (response.statusCode() >= 400) check(response, List.of());
@@ -1307,17 +1339,18 @@ public final class GitHubClient implements GitHub {
         Route route = GitHubRoutes.ATTACHMENT_STORE;
         AttachmentSink sink = new AttachmentSink(into, rateLimitDelay);
         GitHubException failure = null;
+        TimeLimit limit = longTimeout();
         long started = System.nanoTime();
         try (Sent<Long> sent =
                 http.send(
-                        route, HttpRequest.newBuilder(signed).timeout(longTimeout()).GET(), sink)) {
+                        route, HttpRequest.newBuilder(signed).timeout(limit.time()).GET(), sink)) {
             failure = sink.verdict();
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             failure = interrupted(ex, signedAddress(signed));
         } catch (IOException | IllegalArgumentException ex) {
             GitHubException verdict = sink.verdict();
-            failure = verdict != null ? verdict : failed(ex, signedAddress(signed));
+            failure = verdict != null ? verdict : failed(ex, signedAddress(signed), limit);
         } finally {
             sink.end();
         }
@@ -2404,7 +2437,7 @@ public final class GitHubClient implements GitHub {
             boolean authenticate,
             BoundedAnswer answer,
             @Nullable String ifNoneMatch,
-            Duration timeout,
+            TimeLimit limit,
             String accept) {
         if (token != null) requireToken(token);
         // A tag holding a line break would add a header of its own to the request.
@@ -2417,7 +2450,7 @@ public final class GitHubClient implements GitHub {
         try {
             request =
                     HttpRequest.newBuilder(uri)
-                            .timeout(timeout)
+                            .timeout(limit.time())
                             .header("Accept", accept)
                             .header("X-GitHub-Api-Version", API_VERSION);
             if (token != null && authenticate && sameOrigin(base, uri)) {
@@ -2437,9 +2470,9 @@ public final class GitHubClient implements GitHub {
             throw new GitHubException(
                     0, "GitHub request could not be written", Delivery.NOT_SENT, null, false);
         } catch (IllegalArgumentException ex) {
-            throw failed(ex, lent.get());
+            throw failed(ex, lent.get(), limit);
         }
-        return send(asked, uri, request, answer, lent);
+        return send(asked, uri, request, answer, limit, lent);
     }
 
     /** Sends a request as it is built and tells the listener of its answer. */
@@ -2448,6 +2481,7 @@ public final class GitHubClient implements GitHub {
             URI uri,
             HttpRequest.Builder request,
             BoundedAnswer answer,
+            TimeLimit limit,
             Supplier<List<String>> lent) {
         String method = asked.route().method();
         Sent<String> sent;
@@ -2461,7 +2495,7 @@ public final class GitHubClient implements GitHub {
             // A transport may fail the exchange once the answer stops reading; its verdict stands.
             GitHubException exceeded = answer.exceeded();
             throw told(
-                    exceeded != null ? exceeded.malformed() : failed(ex, lent.get()),
+                    exceeded != null ? exceeded.malformed() : failed(ex, lent.get(), limit),
                     method,
                     uri,
                     answer.status(),
@@ -2514,16 +2548,22 @@ public final class GitHubClient implements GitHub {
      * The JDK does not say whether bytes left before a failure, so anything after the connection
      * opened counts as sent. The message stays fixed: what the transport said stands in the cause,
      * a copy without the values lent to the call.
+     *
+     * @param limit the request's timeout, or null for a request that could not be built
      */
-    private static GitHubException failed(Exception ex, List<String> lent) {
+    private GitHubException failed(Exception ex, List<String> lent, @Nullable TimeLimit limit) {
         // Judged before the copy, which is no ConnectException.
         boolean notSent = ex instanceof IllegalArgumentException || neverConnected(ex);
+        boolean expired = limit != null && timedOut(ex) && limit.ranOutAtDeadline();
         return unanswered(
-                        "GitHub request failed",
+                        expired
+                                ? "GitHub request failed: the call's deadline passed"
+                                : "GitHub request failed",
                         notSent ? Delivery.NOT_SENT : Delivery.SENT_UNANSWERED,
                         ex,
                         lent)
-                .onLostConnection(ex instanceof IOException && !timedOut(ex));
+                .onLostConnection(ex instanceof IOException && !timedOut(ex))
+                .onExpiredDeadline(expired);
     }
 
     private static boolean neverConnected(Throwable failure) {
@@ -2713,7 +2753,7 @@ public final class GitHubClient implements GitHub {
         if (uri.getRawQuery() != null || uri.getRawFragment() != null) {
             throw new IllegalArgumentException("The " + name + " must have no query or fragment");
         }
-        return URI.create(uri.toASCIIString().replaceAll("/+$", "") + "/");
+        return canonical(uri);
     }
 
     private static void validateUri(URI uri) {
@@ -2733,8 +2773,26 @@ public final class GitHubClient implements GitHub {
 
     private static boolean sameOrigin(URI left, URI right) {
         return left.getScheme().equalsIgnoreCase(right.getScheme())
-                && left.getHost().equalsIgnoreCase(right.getHost())
+                && host(left).equals(host(right))
                 && port(left) == port(right);
+    }
+
+    /** The host in lower case, without the dot that ends a fully qualified name. */
+    private static String host(URI uri) {
+        String host = uri.getHost().toLowerCase(Locale.ROOT);
+        return host.endsWith(".") ? host.substring(0, host.length() - 1) : host;
+    }
+
+    /**
+     * A checked address in the one spelling every address of its server is compared and built with:
+     * its host as {@link #host} gives it, no port its scheme implies, and one slash at its end.
+     */
+    private static URI canonical(URI uri) {
+        String scheme = uri.getScheme().toLowerCase(Locale.ROOT);
+        int port = port(uri);
+        boolean implied = port == (scheme.equals("https") ? 443 : 80);
+        String path = URI.create(uri.toASCIIString()).getRawPath().replaceAll("/+$", "");
+        return URI.create(scheme + "://" + host(uri) + (implied ? "" : ":" + port) + path + "/");
     }
 
     private static int port(URI uri) {

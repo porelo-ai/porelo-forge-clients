@@ -25,6 +25,7 @@ public final class ForgejoException extends RuntimeException {
     private boolean write;
     private boolean malformed;
     private boolean connectionLost;
+    private boolean deadlineExpired;
 
     ForgejoException(int status, String message) {
         this(status, message, status == 0 ? Delivery.NOT_SENT : Delivery.ANSWERED, null);
@@ -138,6 +139,12 @@ public final class ForgejoException extends RuntimeException {
     /** Records whether the connection was lost or never made, rather than timed out. */
     ForgejoException onLostConnection(boolean lost) {
         this.connectionLost = lost;
+        return this;
+    }
+
+    /** Records whether the call's deadline ended it. */
+    ForgejoException onExpiredDeadline(boolean expired) {
+        this.deadlineExpired = expired;
         return this;
     }
 
@@ -265,6 +272,17 @@ public final class ForgejoException extends RuntimeException {
     /** Returns the HTTP status, or zero for a transport, validation, payload or webhook failure. */
     public int status() {
         return status;
+    }
+
+    /**
+     * Returns whether the deadline given to {@code within} ended the call: a request was not sent
+     * since it had passed, or its timeout was cut to it and ran out. It is false for any other
+     * failure, a request's own timeout and a lost connection among them. The kind stays {@link
+     * FailureKind#UNAVAILABLE}, or {@link FailureKind#WRITE_OUTCOME_UNKNOWN} for a write that was
+     * sent.
+     */
+    public boolean deadlineExpired() {
+        return deadlineExpired;
     }
 
     /** Returns whether the failed request may have reached Forgejo. */

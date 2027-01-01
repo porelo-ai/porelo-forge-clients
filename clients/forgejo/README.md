@@ -26,11 +26,11 @@ Page<PullRequest> open = forgejo.pulls(token, "owner", "repo", "open", "newest",
 - One `ForgejoClient` or `ForgejoWebhook` may serve several threads at once: an instance is immutable, and the JDK's
   `HttpClient` may be shared too; `ForgejoWebhook.read` copies neither the stream nor the secret it is given, so they
   stay unchanged while it runs.
-- The base is the API's, such as `https://forgejo.example.org/api/v1/`; `plainKeys` refuses one that does not end
-  in `/api/v1/`, since it finds the web root from there. The caller owns the `HttpClient` and its certificate
-  trust; one that follows redirects itself is refused, since the client sends the token only to the base's own
-  scheme, host and port.
-  A job log's redirect is followed by hand, at most five times, without the token to another origin.
+- The base is the API's, such as `https://forgejo.example.org/api/v1/`; `webRoot()`, the sign-in endpoints and
+  `plainKeys` refuse one that does not end in `/api/v1/`, since the web root is found from there. The caller owns the
+  `HttpClient` and its certificate trust; one that follows redirects itself is refused, since the client sends the
+  token only to the base's own scheme, host and port. A job log's redirect is followed by hand, at most five times,
+  without the token to another origin.
 - Every API call takes a token, passed with the call and never stored; Forgejo 17 asks for one even for an
   account's public keys. `plainKeys(login)` is the one call without a token: it reads the page `<login>.keys`
   at the web root beside the API, one key per line, and a missing login is a `ForgejoException` with status 404.
@@ -109,9 +109,11 @@ Page<PullRequest> open = forgejo.pulls(token, "owner", "repo", "open", "newest",
   once. `withRetry` takes another `Retry` of [http](../http/README.md), such as `Retry.NONE`, or one that tells the
   caller of each failed try.
 - Each request carries the client's `requestTimeout` as its timeout, which holds until the answer's body is read; each
-  request of a job log has five times as long. `within` cuts either to its deadline. Timeout and delay are constructor
-  arguments of `ForgejoClient`, by default `DEFAULT_REQUEST_TIMEOUT` (60 s) and `DEFAULT_RATE_LIMIT_DELAY`
-  (1 min); the caller scales them to its network.
+  request of a job log has five times as long. `within` cuts either to its deadline, and
+  `ForgejoException.deadlineExpired()` says that the deadline ended the call, before the request was sent or while it
+  ran, where `kind()` reads as for an outage. Timeout and delay are constructor arguments of `ForgejoClient`, by
+  default `DEFAULT_REQUEST_TIMEOUT` (60 s) and `DEFAULT_RATE_LIMIT_DELAY` (1 min); the caller scales them to its
+  network.
 - By default a successful answer is read whole, up to what one Java array holds (about 2 GiB): Forgejo names no
   maximum for a body, and some lists, such as `issueComments`, come unpaged. A caller may set a smaller bound with
   `withMostAnswerBytes`, which returns a copy keeping every other setting, including the deadline; the bound must be
@@ -129,7 +131,8 @@ A caller that must not know Forgejo's wire format depends on the interface `Forg
 implements, and mocks it in its tests.
 
 - `ForgejoClient.forWeb` takes an instance's web address and `forApi` its API address (`<root>api/v1/`); each
-  refuses credentials, a query or a fragment. `webRoot()`, `authorizeEndpoint()` and `accessTokenEndpoint()`
+  refuses credentials, a query or a fragment. A default port, a dot at the host's end and capitals make no other
+  address. `webRoot()`, `authorizeEndpoint()` and `accessTokenEndpoint()`
   follow from it.
 - `ForgejoException.kind()` says what a failure means: `CREDENTIAL_REFUSED`, `NOT_FOUND`, `RATE_LIMITED`,
   `WRITE_OUTCOME_UNKNOWN` (a write sent without a refusal of 4xx: never repeated), `REFUSED`, `MALFORMED` or

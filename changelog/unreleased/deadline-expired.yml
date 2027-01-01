@@ -1,0 +1,2 @@
+title: Both `GitHubException` and `ForgejoException` say with `deadlineExpired()` that the deadline given to `within` ended the call, which its kind alone does not tell from an outage.
+type: added

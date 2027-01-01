@@ -115,9 +115,11 @@ Page<PullRequestSimple> open = github.pulls(token, "owner", "repo", "open", 1, 5
   `GitHubGraphQl` takes another `Retry` of [http](../http/README.md), such as `Retry.NONE`, or one that tells the caller
   of each failed try.
 - Each request carries the client's `requestTimeout` as its timeout, which holds until the answer's body is read; each
-  request of a job log has five times as long. `within` cuts either to its deadline. Timeout and delay are constructor
-  arguments of `GitHubClient` and `GitHubGraphQl`, by default `DEFAULT_REQUEST_TIMEOUT` (60 s) and
-  `DEFAULT_RATE_LIMIT_DELAY` (1 min); the caller scales them to its network.
+  request of a job log has five times as long. `within` cuts either to its deadline, and
+  `GitHubException.deadlineExpired()` says that the deadline ended the call, before the request was sent or while it
+  ran, where `kind()` reads as for an outage. Timeout and delay are constructor arguments of `GitHubClient` and
+  `GitHubGraphQl`, by default `DEFAULT_REQUEST_TIMEOUT` (60 s) and `DEFAULT_RATE_LIMIT_DELAY` (1 min); the caller
+  scales them to its network.
 - By default a successful answer is read whole, up to what one Java array holds (about 2 GiB): GitHub names no
   maximum for a commit message, a diff hunk or a project's text value, which many answers carry. A caller of
   `GitHubClient` or `GitHubGraphQl` may set a smaller bound with `withMostAnswerBytes`, which returns a copy keeping
@@ -229,7 +231,9 @@ them in its tests.
 
 - `GitHubClient.forWeb` takes an instance's web address (`https://github.com/` or an Enterprise Server's root) and
   `forApi` its API address (`https://api.github.com/` or `<root>api/v3/`); each refuses credentials, a query or a
-  fragment. `webRoot()`, `deviceCodeEndpoint()` and `accessTokenEndpoint()` follow from it.
+  fragment. A default port, a dot at the host's end and capitals make no other address, and `github.com` and
+  `api.github.com` are refused on another port or without https. `webRoot()`, `deviceCodeEndpoint()` and
+  `accessTokenEndpoint()` follow from it.
 - `GitHubException.kind()` says what a failure means: `CREDENTIAL_REFUSED`, `NOT_FOUND`, `RATE_LIMITED`,
   `WRITE_OUTCOME_UNKNOWN` (a write, a GraphQL mutation among them, sent without a usable answer, or a mutation
   answered with data beside its errors, which may have been applied in part: never repeated),
@@ -402,7 +406,8 @@ variables; the document holds only fixed text and, in a batch, each part's index
   blocker, the parent's for a sub-issue's place. A comment and an item's place read nothing back, and an issue on no
   item of the project reads none: each is saved with a null value. A part GitHub answered without its payload, or with
   its payload and an error inside it, is `UNKNOWN`; so is a part whose payload cannot be read, its error naming the
-  field, while the other parts keep their items and the next request is sent. Each part that reads back weighs 0.4 s more, as measured (4 parts took 3.2 to 4.4 s with their read-backs), so a request holds 5 values.
+  field, while the other parts keep their items and the next request is sent. Each part that reads back weighs 0.4 s
+  more, as measured (4 parts took 3.2 to 4.4 s with their read-backs), so a request holds 5 values.
 - `closeIssues` closes each issue with its `StateReason`, `COMPLETED` or `NOT_PLANNED`, and `reopenIssues` reopens
   them; each saved part is the issue's node id. As measured, closing a closed issue saves and takes the new reason,
   and reopening an open one saves, so either is safe to send again. `addComments` adds each `NewComment`'s body to
@@ -453,7 +458,8 @@ after it, such as `pull` or `reviewThreads`. Each holds the `request_uri` it ans
 or a GraphQL query, the `status`, the kept `headers` and the `body` as text, and under `exchanges` every answer of the
 call, two for a job log, whose first answer GitHub redirects; `context` names the fixture's owner, repository, pull
 request and ids the requests used. Accounts, addresses and credentials are scrubbed, as below. The recordings change
-only when this repository records again.
+only when this repository records again. Those under `cases/` hold a whole case of several calls, such as
+`recorded("cases/many-jobs")`.
 
 ## Native image
 

@@ -1,0 +1,2 @@
+title: The factories `forWeb` and `forApi` of `GitHubClient`, `GitHubGraphQl` and `ForgejoClient` take a default port, a dot at the host's end and capitals for the same address, so `https://github.com:443/` is github.com and no Enterprise Server; `github.com` and `api.github.com` are refused on another port or without https.
+type: fixed

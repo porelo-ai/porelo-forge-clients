@@ -72,6 +72,7 @@ public final class ForgejoClient implements Forgejo {
     private final Duration requestTimeout;
     private final Duration rateLimitDelay;
     private final int mostAnswerBytes;
+
     private final @Nullable Instant deadline;
     private final Retry retry;
 
@@ -105,7 +106,7 @@ public final class ForgejoClient implements Forgejo {
         if (base.getRawQuery() != null || base.getRawFragment() != null) {
             throw new IllegalArgumentException("The API base must have no query or fragment");
         }
-        this.base = URI.create(base.toASCIIString().replaceAll("/+$", "") + "/");
+        this.base = canonical(base);
         this.http = Objects.requireNonNull(http);
         if (http.followRedirects() != Redirect.NEVER) {
             throw new IllegalArgumentException("The HTTP client must use Redirect.NEVER");
@@ -175,24 +176,37 @@ public final class ForgejoClient implements Forgejo {
     }
 
     /** The timeout of the next request: the configured one, cut to the deadline's time left. */
-    private Duration timeout() {
+    private TimeLimit timeout() {
         return timeout(requestTimeout);
     }
 
     /** The timeout of a request with no small bound on its bytes, cut to the deadline too. */
-    private Duration longTimeout() {
+    private TimeLimit longTimeout() {
         return timeout(requestTimeout.multipliedBy(LONG_REQUEST_TIMEOUTS));
     }
 
-    private Duration timeout(Duration whole) {
+    /** A request's timeout, whether the deadline cut it, and the nano time it was made at. */
+    private record TimeLimit(Duration time, boolean cut, long since) {
+        TimeLimit(Duration time, boolean cut) {
+            this(time, cut, System.nanoTime());
+        }
+
+        /** Whether the deadline ended the request, not a shorter timeout of the transport. */
+        boolean ranOutAtDeadline() {
+            return cut && System.nanoTime() - since >= time.toNanos();
+        }
+    }
+
+    private TimeLimit timeout(Duration whole) {
         if (deadline == null) {
-            return whole;
+            return new TimeLimit(whole, false);
         }
         Duration left = Duration.between(Instant.now(), deadline);
         if (left.isNegative() || left.isZero()) {
-            throw new ForgejoException(0, "Forgejo request not sent: the call's deadline passed");
+            throw new ForgejoException(0, "Forgejo request not sent: the call's deadline passed")
+                    .onExpiredDeadline(true);
         }
-        return left.compareTo(whole) < 0 ? left : whole;
+        return left.compareTo(whole) < 0 ? new TimeLimit(left, true) : new TimeLimit(whole, false);
     }
 
     /**
@@ -213,7 +227,7 @@ public final class ForgejoClient implements Forgejo {
                     "The web address must be http(s) with a host and no credentials, query or"
                             + " fragment");
         }
-        URI root = URI.create(web.toASCIIString().replaceAll("/+$", "") + "/");
+        URI root = canonical(web);
         return new ForgejoClient(root.resolve("api/v1/"), http);
     }
 
@@ -230,6 +244,10 @@ public final class ForgejoClient implements Forgejo {
 
     @Override
     public URI webRoot() {
+        if (!base.getRawPath().endsWith("/api/v1/")) {
+            throw new IllegalStateException(
+                    "The API base must end in /api/v1/ to find the web root");
+        }
         return base.resolve("../../");
     }
 
@@ -602,20 +620,17 @@ public final class ForgejoClient implements Forgejo {
     }
 
     private List<String> plainKeysOnce(String login) {
-        if (!base.getRawPath().endsWith("/api/v1/")) {
-            throw new IllegalStateException(
-                    "The API base must end in /api/v1/ to find the web root");
-        }
         Asked asked = asked(ForgejoRoutes.PLAIN_KEYS, segment(login));
         // The page lies at the web root, two levels above the API.
-        URI uri = base.resolve("../../" + asked.path());
+        URI uri = webRoot().resolve(asked.path());
         KeyPage page = new KeyPage();
+        TimeLimit limit = timeout();
         byte[] bytes;
         try (Sent<byte[]> sent =
                 http.send(
                         asked.route(),
                         HttpRequest.newBuilder(uri)
-                                .timeout(timeout())
+                                .timeout(limit.time())
                                 .header("Accept", "text/plain")
                                 .GET(),
                         page)) {
@@ -626,7 +641,7 @@ public final class ForgejoClient implements Forgejo {
         } catch (IOException | IllegalArgumentException ex) {
             // A transport may fail the exchange once the page stops reading; its verdict stands.
             ForgejoException verdict = page.verdict;
-            throw verdict != null ? verdict : failed(ex, List.of());
+            throw verdict != null ? verdict : failed(ex, List.of(), limit);
         }
         ForgejoException verdict = page.verdict;
         if (verdict != null) {
@@ -1104,7 +1119,7 @@ public final class ForgejoClient implements Forgejo {
             @Nullable Object body,
             boolean authenticate,
             BoundedAnswer answer,
-            Duration timeout) {
+            TimeLimit limit) {
         if (token.isBlank() || token.chars().anyMatch(c -> c < 33 || c > 126)) {
             throw ForgejoException.malformedToken();
         }
@@ -1112,7 +1127,7 @@ public final class ForgejoClient implements Forgejo {
         try {
             HttpRequest.Builder request =
                     HttpRequest.newBuilder(uri)
-                            .timeout(timeout)
+                            .timeout(limit.time())
                             .header("Accept", "application/json");
             if (authenticate && sameOrigin(base, uri)) {
                 request.header("Authorization", "token " + token);
@@ -1138,7 +1153,9 @@ public final class ForgejoClient implements Forgejo {
         } catch (IOException | IllegalArgumentException ex) {
             // A transport may fail the exchange once the answer stops reading; its verdict stands.
             ForgejoException exceeded = answer.exceeded();
-            throw exceeded != null ? exceeded.malformed() : failed(ex, lent(token, body, uri));
+            throw exceeded != null
+                    ? exceeded.malformed()
+                    : failed(ex, lent(token, body, uri), limit);
         }
         ForgejoException exceeded = answer.exceeded();
         if (exceeded != null) {
@@ -1191,16 +1208,22 @@ public final class ForgejoClient implements Forgejo {
      * The JDK does not say whether bytes left before a failure, so anything after the connection
      * opened counts as sent. The message stays fixed: what the transport said stands in the cause,
      * a copy without the values lent to the call.
+     *
+     * @param limit the request's timeout, or null for a request that could not be built
      */
-    private static ForgejoException failed(Exception ex, List<String> lent) {
+    private ForgejoException failed(Exception ex, List<String> lent, @Nullable TimeLimit limit) {
         // Judged before the copy, which is no ConnectException.
         boolean notSent = ex instanceof IllegalArgumentException || neverConnected(ex);
+        boolean expired = limit != null && timedOut(ex) && limit.ranOutAtDeadline();
         return unanswered(
-                        "Forgejo request failed",
+                        expired
+                                ? "Forgejo request failed: the call's deadline passed"
+                                : "Forgejo request failed",
                         notSent ? Delivery.NOT_SENT : Delivery.SENT_UNANSWERED,
                         ex,
                         lent)
-                .onLostConnection(ex instanceof IOException && !timedOut(ex));
+                .onLostConnection(ex instanceof IOException && !timedOut(ex))
+                .onExpiredDeadline(expired);
     }
 
     private static boolean neverConnected(Throwable failure) {
@@ -1400,8 +1423,26 @@ public final class ForgejoClient implements Forgejo {
 
     private static boolean sameOrigin(URI left, URI right) {
         return left.getScheme().equalsIgnoreCase(right.getScheme())
-                && left.getHost().equalsIgnoreCase(right.getHost())
+                && host(left).equals(host(right))
                 && port(left) == port(right);
+    }
+
+    /** The host in lower case, without the dot that ends a fully qualified name. */
+    private static String host(URI uri) {
+        String host = uri.getHost().toLowerCase(Locale.ROOT);
+        return host.endsWith(".") ? host.substring(0, host.length() - 1) : host;
+    }
+
+    /**
+     * A checked address in the one spelling every address of its server is compared and built with:
+     * its host as {@link #host} gives it, no port its scheme implies, and one slash at its end.
+     */
+    private static URI canonical(URI uri) {
+        String scheme = uri.getScheme().toLowerCase(Locale.ROOT);
+        int port = port(uri);
+        boolean implied = port == (scheme.equals("https") ? 443 : 80);
+        String path = URI.create(uri.toASCIIString()).getRawPath().replaceAll("/+$", "");
+        return URI.create(scheme + "://" + host(uri) + (implied ? "" : ":" + port) + path + "/");
     }
 
     private static int port(URI uri) {

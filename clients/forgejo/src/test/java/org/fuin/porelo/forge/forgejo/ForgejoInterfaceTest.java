@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** What a caller of the interface relies on without seeing Forgejo's wire format. */
 class ForgejoInterfaceTest {
@@ -206,6 +207,47 @@ class ForgejoInterfaceTest {
                                 .accessTokenEndpoint())
                 .as("the token endpoint lies below the web root")
                 .isEqualTo(URI.create("https://example.org/forgejo/login/oauth/access_token"));
+    }
+
+    // Prevents one server from being taken for two by the spelling of its address.
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "https://example.org:443/forgejo",
+                "https://example.org./forgejo/",
+                "https://Example.org/forgejo"
+            })
+    void everySpellingOfAnAddressGivesOneWebRoot(String address) {
+        var http = new Http(new ReplayHttpClient(), HttpObserver.NONE);
+        URI web = URI.create("https://example.org/forgejo/");
+
+        assertThat(ForgejoClient.forWeb(URI.create(address), http).webRoot()).isEqualTo(web);
+        assertThat(
+                        ForgejoClient.forApi(
+                                        URI.create(address.replaceAll("/$", "") + "/api/v1"), http)
+                                .webRoot())
+                .isEqualTo(web);
+    }
+
+    // Prevents a person from being sent to sign in, or a key page from being read, at an address
+    // guessed from a base that is no Forgejo API.
+    @Test
+    void aBaseThatIsNoApiHasNoWebRoot() {
+        var http = new ReplayHttpClient();
+        var client =
+                new ForgejoClient(
+                        URI.create("https://example.org/custom/"),
+                        new Http(http, HttpObserver.NONE));
+
+        for (org.assertj.core.api.ThrowableAssert.ThrowingCallable call :
+                java.util.List.<org.assertj.core.api.ThrowableAssert.ThrowingCallable>of(
+                        client::webRoot,
+                        client::authorizeEndpoint,
+                        client::accessTokenEndpoint,
+                        () -> client.plainKeys("alice"))) {
+            assertThatExceptionOfType(IllegalStateException.class).isThrownBy(call);
+        }
+        assertThat(http.requests).as("nothing sent").isEmpty();
     }
 
     // Prevents credentials or extra parts of an address from reaching a request.

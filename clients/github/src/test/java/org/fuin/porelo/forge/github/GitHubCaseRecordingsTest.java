@@ -3,9 +3,12 @@ package org.fuin.porelo.forge.github;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
+import java.util.Objects;
 import java.util.regex.Pattern;
-import org.fuin.porelo.forge.github.replay.ReplayHttpClient;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
@@ -75,13 +78,25 @@ class GitHubCaseRecordingsTest {
         return CASES;
     }
 
+    // Harm: a case added without its name here, so nothing checks it for a token.
+    @Test
+    void theListNamesExactlyTheCaseFilesPresent() throws Exception {
+        Path folder =
+                Path.of(Objects.requireNonNull(getClass().getResource(CaseReplay.CASES)).toURI());
+        try (var files = Files.list(folder)) {
+            assertThat(files.map(file -> file.getFileName().toString()))
+                    .as("the files of %s", CaseReplay.CASES)
+                    .containsExactlyInAnyOrderElementsOf(
+                            CASES.stream().map(name -> name + ".json").toList());
+        }
+    }
+
     // Harm: a token, a private host or a real account published with the test sources.
     @ParameterizedTest(name = "{0} is scrubbed")
     @MethodSource("cases")
     void aCaseRecordingHoldsNoCredentialPrivateHostOrRealAccount(String name) throws Exception {
         String text;
-        try (var input =
-                getClass().getResourceAsStream(ReplayHttpClient.RECORDINGS + name + ".json")) {
+        try (var input = getClass().getResourceAsStream(CaseReplay.CASES + name + ".json")) {
             assertThat(input).as("the recording %s exists", name).isNotNull();
             text = new String(input.readAllBytes(), StandardCharsets.UTF_8);
         }

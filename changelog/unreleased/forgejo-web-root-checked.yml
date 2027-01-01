@@ -1,0 +1,2 @@
+title: The methods `ForgejoClient.webRoot()` and those of the sign-in endpoints refuse an API base that does not end in `/api/v1/`, as `plainKeys` does.
+type: fixed

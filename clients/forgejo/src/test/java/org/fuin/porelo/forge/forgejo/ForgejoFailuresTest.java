@@ -8,11 +8,14 @@ import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.net.ConnectException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpTimeoutException;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -222,6 +225,128 @@ class ForgejoFailuresTest {
                         .isEqualTo(answer(made.status(), "said", wait));
             }
         }
+    }
+
+    // Prevents a caller's own deadline from reading as an outage of the forge, or an outage from
+    // reading as the deadline, by which a caller judges whether to wait for the forge.
+    @Test
+    void anExpiredDeadlineIsToldFromAnOutage() {
+        ForgejoException passed =
+                failed(
+                        () ->
+                                client(answering(200, "[]"))
+                                        .within(Instant.now().minusSeconds(1))
+                                        .ownKeys(TOKEN, 1, 1));
+        ForgejoException ranOut =
+                failed(
+                        () ->
+                                client(timingOutAfter(Duration.ofMillis(300)))
+                                        .within(Instant.now().plusMillis(250))
+                                        .ownKeys(TOKEN, 1, 1));
+        ForgejoException written =
+                failed(
+                        () ->
+                                client(timingOutAfter(Duration.ofMillis(300)))
+                                        .within(Instant.now().plusMillis(250))
+                                        .deleteKey(TOKEN, 1));
+
+        assertThat(passed.deadlineExpired()).as("not sent, the deadline passed").isTrue();
+        assertThat(passed.kind()).isEqualTo(FailureKind.UNAVAILABLE);
+        assertThat(ranOut.deadlineExpired()).as("cut to the deadline and ran out").isTrue();
+        assertThat(ranOut.kind()).isEqualTo(FailureKind.UNAVAILABLE);
+        assertThat(ranOut).hasMessageContaining("the call's deadline passed");
+        assertThat(written.deadlineExpired()).as("a write that was sent").isTrue();
+        assertThat(written.kind()).isEqualTo(FailureKind.WRITE_OUTCOME_UNKNOWN);
+
+        Instant later = Instant.now().plusSeconds(20);
+        assertThat(
+                        failed(
+                                        () ->
+                                                client(breaking(new ConnectException("refused")))
+                                                        .within(later)
+                                                        .ownKeys(TOKEN, 1, 1))
+                                .deadlineExpired())
+                .as("a refused connection")
+                .isFalse();
+        assertThat(
+                        failed(
+                                        () ->
+                                                client(
+                                                                breaking(
+                                                                        new HttpConnectTimeoutException(
+                                                                                "connect")))
+                                                        .within(later)
+                                                        .ownKeys(TOKEN, 1, 1))
+                                .deadlineExpired())
+                .as("the transport's own connect timeout, before the deadline")
+                .isFalse();
+    }
+
+    // Prevents the JDK's own timer from ending a request at the deadline unrecognized.
+    @Test
+    void aServerThatNeverAnswersEndsAtTheDeadline() throws Exception {
+        try (var silent = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"));
+                var transport =
+                        HttpClient.newBuilder()
+                                .followRedirects(HttpClient.Redirect.NEVER)
+                                .build()) {
+            URI api = URI.create("http://127.0.0.1:" + silent.getLocalPort() + "/api/v1/");
+            var client =
+                    new ForgejoClient(api, new Http(transport, HttpObserver.NONE))
+                            .within(Instant.now().plusMillis(500));
+
+            assertThat(failed(() -> client.ownKeys(TOKEN, 1, 1)).deadlineExpired()).isTrue();
+        }
+    }
+
+    // Prevents a connect timeout that ends shortly before the deadline from being blamed on it.
+    @Test
+    void aConnectTimeoutShortlyBeforeTheDeadlineIsNoExpiredDeadline() {
+        Instant deadline;
+        ForgejoException failure;
+        // Again when the machine paused past the deadline, which says nothing about the client.
+        do {
+            deadline = Instant.now().plusMillis(40);
+            Instant end = deadline;
+            failure =
+                    failed(
+                            () ->
+                                    client(breaking(new HttpConnectTimeoutException("connect")))
+                                            .within(end)
+                                            .ownKeys(TOKEN, 1, 1));
+        } while (!Instant.now().isBefore(deadline));
+
+        assertThat(failure.deadlineExpired()).isFalse();
+    }
+
+    // Prevents a request that ran out of its own timeout from being blamed on a deadline that
+    // passed only while the thread waited to go on.
+    @Test
+    void aRequestsOwnTimeoutIsNoExpiredDeadline() {
+        var client =
+                new ForgejoClient(
+                                BASE,
+                                new Http(timingOutAfter(Duration.ofMillis(300)), HttpObserver.NONE),
+                                Strictness.LENIENT,
+                                Duration.ofMillis(50),
+                                Duration.ofSeconds(60))
+                        .withRetry(Retry.NONE)
+                        .within(Instant.now().plusMillis(250));
+
+        assertThat(failed(() -> client.ownKeys(TOKEN, 1, 1)).deadlineExpired()).isFalse();
+    }
+
+    private static HttpClient timingOutAfter(Duration time) {
+        return new ReplayHttpClient() {
+            @Override
+            public <T> java.net.http.HttpResponse<T> send(
+                    java.net.http.HttpRequest request,
+                    java.net.http.HttpResponse.BodyHandler<T> handler)
+                    throws IOException, InterruptedException {
+                Thread.sleep(time);
+                throw new HttpTimeoutException("request timed out");
+            }
+        };
     }
 
     private static ForgeAnswer answer(

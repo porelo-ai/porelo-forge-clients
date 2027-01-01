@@ -26,6 +26,10 @@ import org.fuin.porelo.forge.http.Retry;
 final class CaseReplay {
     static final URI BASE = URI.create("https://example.org/");
     static final String TOKEN = "synthetic-access-token";
+
+    /** The resource folder of the cases, each {@code <name>.json}. */
+    static final String CASES = ReplayHttpClient.RECORDINGS + "cases/";
+
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private final String name;
@@ -39,7 +43,7 @@ final class CaseReplay {
     CaseReplay(String name, int... skipped) throws Exception {
         this.name = name;
         JsonNode recording = recording(name);
-        var answers = ReplayHttpClient.recorded(name);
+        var answers = ReplayHttpClient.recorded("cases/" + name);
         Set<Integer> skip = Set.copyOf(Arrays.stream(skipped).boxed().toList());
         for (int i = 0; i < answers.size(); i++) {
             if (skip.contains(i)) continue;
@@ -49,9 +53,7 @@ final class CaseReplay {
     }
 
     static JsonNode recording(String name) throws Exception {
-        try (var input =
-                CaseReplay.class.getResourceAsStream(
-                        ReplayHttpClient.RECORDINGS + name + ".json")) {
+        try (var input = CaseReplay.class.getResourceAsStream(CASES + name + ".json")) {
             if (input == null) throw new IllegalStateException("Missing recording " + name);
             return JSON.readTree(input);
         }
@@ -114,9 +116,9 @@ final class CaseReplay {
                     assertThat(sent.path("variables"))
                             .as("%s request %d sends the recorded GraphQL variables", name, i)
                             .isEqualTo(wanted.path("variables"));
-                    assertThat(firstLine(sent.path("query").asText()))
-                            .as("%s request %d sends the recorded GraphQL operation", name, i)
-                            .isEqualTo(firstLine(wanted.path("query").asText()));
+                    assertThat(sent.path("query").asText())
+                            .as("%s request %d sends the recorded GraphQL query", name, i)
+                            .isEqualTo(wanted.path("query").asText());
                 } else {
                     for (var field : wanted.properties()) {
                         assertThat(sent.path(field.getKey()))
@@ -126,10 +128,6 @@ final class CaseReplay {
                 }
             }
         }
-    }
-
-    private static String firstLine(String query) {
-        return query.strip().lines().findFirst().orElse("");
     }
 
     private static List<String> parameters(URI uri) {

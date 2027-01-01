@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** What a caller of the interfaces relies on without seeing GitHub's wire format. */
 class GitHubInterfaceTest {
@@ -245,6 +246,53 @@ class GitHubInterfaceTest {
         assertThat(http.requests().getFirst().uri())
                 .as("an Enterprise Server answers below api/v3")
                 .isEqualTo(URI.create("https://ghe.example.org/api/v3/user"));
+    }
+
+    // Prevents a spelling of github.com from being taken for an Enterprise Server, whose API path
+    // would get the token, and its web pages and API from lying on different servers.
+    @ParameterizedTest
+    @ValueSource(
+            strings = {"https://github.com:443/", "https://github.com./", "HTTPS://GitHub.com"})
+    void everySpellingOfGitHubsWebAddressIsGitHub(String address) throws Exception {
+        var http = new ReplayHttpClient().recording("user");
+        var client = GitHubClient.forWeb(URI.create(address), new Http(http, HttpObserver.NONE));
+
+        client.user(TOKEN);
+
+        assertThat(client.webRoot()).isEqualTo(URI.create("https://github.com/"));
+        assertThat(http.requests().getFirst().uri())
+                .isEqualTo(URI.create("https://api.github.com/user"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"https://api.github.com:443/", "https://API.github.com./"})
+    void everySpellingOfGitHubsApiAddressIsGitHub(String address) throws Exception {
+        var http = new ReplayHttpClient().recording("user");
+        var client = GitHubClient.forApi(URI.create(address), new Http(http, HttpObserver.NONE));
+
+        client.user(TOKEN);
+
+        assertThat(client.webRoot()).isEqualTo(URI.create("https://github.com/"));
+        assertThat(http.requests().getFirst().uri())
+                .isEqualTo(URI.create("https://api.github.com/user"));
+    }
+
+    // Prevents a token from going to another port of github.com, or there in clear text.
+    @ParameterizedTest
+    @ValueSource(strings = {"https://%s:8443/", "http://%s/", "http://%s.:443/"})
+    void gitHubOnAnotherPortOrSchemeIsRefused(String address) {
+        var http = new Http(new ReplayHttpClient(), HttpObserver.NONE);
+        URI web = URI.create(address.formatted("github.com"));
+
+        assertThatExceptionOfType(IllegalArgumentException.class)
+                .isThrownBy(() -> GitHubClient.forWeb(web, http));
+        assertThatExceptionOfType(IllegalArgumentException.class)
+                .isThrownBy(() -> GitHubGraphQl.forWeb(web, http));
+        assertThatExceptionOfType(IllegalArgumentException.class)
+                .isThrownBy(
+                        () ->
+                                GitHubClient.forApi(
+                                        URI.create(address.formatted("api.github.com")), http));
     }
 
     // Prevents credentials or extra parts of an address from reaching a request.
