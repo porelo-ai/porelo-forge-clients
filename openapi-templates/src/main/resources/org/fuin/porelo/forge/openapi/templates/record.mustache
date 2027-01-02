@@ -63,9 +63,6 @@ public record {{classname}}(
     {{#vendorExtensions.x-extra-annotation}}
     {{{vendorExtensions.x-extra-annotation}}}
     {{/vendorExtensions.x-extra-annotation}}
-    {{#vendorExtensions.x-setter-extra-annotation}}
-    {{{vendorExtensions.x-setter-extra-annotation}}}
-    {{/vendorExtensions.x-setter-extra-annotation}}
     {{#useBeanValidation}}
     {{>beanValidation}}{{! prevent indent}}
     {{/useBeanValidation}}
@@ -149,7 +146,7 @@ public record {{classname}}(
       {{name}}_is_a_container_the_templates_do_not_copy();
       {{/items.isContainer}}
       {{^items.isContainer}}
-      {{name}} = java.util.Collections.unmodifiableSet(new java.util.LinkedHashSet<>({{name}}));
+      {{name}} = java.util.Collections.unmodifiableSequencedSet(new java.util.LinkedHashSet<>({{name}}));
       {{^items.isNullable}}
       {{^items.isAnyType}}
       {{name}}.forEach(item$ -> java.util.Objects.requireNonNull(item$, "{{baseName}} may not hold null"));

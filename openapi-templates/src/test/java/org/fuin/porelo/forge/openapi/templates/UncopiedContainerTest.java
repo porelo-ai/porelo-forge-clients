@@ -99,6 +99,9 @@ class UncopiedContainerTest {
                                         .toString())
                         .setModelPackage("generated")
                         .addImportMapping("DateTimeFormat", "java.time.OffsetDateTime")
+                        .addImportMapping("JsonDeserialize", "java.util.LinkedHashSet")
+                        .addImportMapping("SequencedSet", "java.util.SequencedSet")
+                        .addTypeMapping("set", "SequencedSet")
                         .addGlobalProperty("models", "")
                         .addGlobalProperty("modelTests", "false")
                         .addGlobalProperty("modelDocs", "false");

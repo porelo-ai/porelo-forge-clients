@@ -35,9 +35,12 @@ Spring or skips the null checks:
   and NullAway checks nothing.
 - `importMapping DateTimeFormat=java.time.OffsetDateTime` and `openapiNormalizer
   REMOVE_ANYOF_ONEOF_AND_KEEP_PROPERTIES_ONLY=true`.
+- `typeMapping set=SequencedSet`, `importMapping SequencedSet=java.util.SequencedSet` and `importMapping
+  JsonDeserialize=java.util.LinkedHashSet`: without them a set needs `jackson-databind` to compile, or loses its order.
 - configOptions `useRecords=true`, `useJspecify=true`, `useSpringBoot3=true` or `useSpringBoot4=true` (records need
   one of them), `useJakartaEe=true`, `openApiNullable=false`, `useBeanValidation=false`, `annotationLibrary=none`,
-  `documentationProvider=none` and `hideGenerationTimestamp=true`.
+  `documentationProvider=none`, `hideGenerationTimestamp=true` and `containerDefaultToNull=true`: without the last a
+  list left out is filled with `[]`, which clears what the forge holds.
 
 The root's `pom.xml` holds them all.
 
@@ -60,6 +63,9 @@ The changes:
 - `model.mustache`, `record.mustache`, `pojo.mustache` and an empty `generatedAnnotation.mustache` leave out
   Spring's `@DateTimeFormat` and `jakarta.annotation.Generated`. The import of `DateTimeFormat` the generator still
   adds for every date is mapped to `java.time.OffsetDateTime`, a harmless duplicate.
+- `record.mustache` and `pojo.mustache` leave out the annotation `@JsonDeserialize` of `jackson-databind` the generator
+  puts on a set, whose import is mapped to `java.util.LinkedHashSet`. It kept the set's order; the type `SequencedSet`
+  does that now, which Jackson reads into a `LinkedHashSet`.
 - `jackson_annotations.mustache` marks a required field `@JsonProperty(required = true)`, which Jackson enforces on a
   record's creator. `record.mustache` adds a compact constructor that refuses null in a required field the
   description does not let be null, naming the JSON field; a required field gets no default.

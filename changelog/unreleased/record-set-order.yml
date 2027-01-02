@@ -1,0 +1,2 @@
+title: "A generated record or class that holds a set compiles with jackson-annotations and jspecify alone, and the set is a `SequencedSet`, which keeps its order when read. Another project using the templates copies the two new import mappings and the type mapping."
+type: fixed

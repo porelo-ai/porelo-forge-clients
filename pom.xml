@@ -116,7 +116,14 @@
                             <!-- The generator imports Spring's DateTimeFormat for every date; the templates
                                  drop the annotation, and this turns the import into a harmless duplicate. -->
                             <importMapping>DateTimeFormat=java.time.OffsetDateTime</importMapping>
+                            <!-- The same for the annotation it puts on a set, which needs jackson-databind. -->
+                            <importMapping>JsonDeserialize=java.util.LinkedHashSet</importMapping>
+                            <importMapping>SequencedSet=java.util.SequencedSet</importMapping>
                         </importMappings>
+                        <typeMappings>
+                            <!-- Without that annotation Jackson keeps a set's order only for a type that has one. -->
+                            <typeMapping>set=SequencedSet</typeMapping>
+                        </typeMappings>
                         <openapiNormalizer>REMOVE_ANYOF_ONEOF_AND_KEEP_PROPERTIES_ONLY=true</openapiNormalizer>
                         <configOptions>
                             <sourceFolder>src</sourceFolder>

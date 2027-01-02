@@ -1,7 +1,7 @@
 # OpenAPI templates
 
 openapi-generator templates that make Java records, models only, which need nothing but `jackson-annotations` and
-`jspecify` to compile, for a set `jackson-databind` too, refuse null in a required field and keep NullAway green. They are copies of the generator's own
+`jspecify` to compile, refuse null in a required field and keep NullAway green. They are copies of the generator's own
 `JavaSpring` templates with changes, published under Apache-2.0, and the clients' records are generated with them.
 They are not a client and contain no code that runs.
 

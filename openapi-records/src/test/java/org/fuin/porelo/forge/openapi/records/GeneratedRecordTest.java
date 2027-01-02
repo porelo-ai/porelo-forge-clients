@@ -352,6 +352,22 @@ class GeneratedRecordTest {
         }
     }
 
+    // Prevents a set from losing the order a forge gave its items in, which Jackson keeps only for
+    // a
+    // type that has an order: these items come back sorted from a plain hash set.
+    @ParameterizedTest
+    @MethodSource("readings")
+    void aSetKeepsTheOrderItWasReadIn(ObjectMapper reading) throws Exception {
+        String json = "{\"tags\": [\"c\", \"a\", \"d\", \"b\"]}";
+
+        assertThat(reading.readValue(json, Shapes.class).tags())
+                .as("in a record")
+                .containsExactly("c", "a", "d", "b");
+        assertThat(reading.readValue(json, Permissions.class).getTags())
+                .as("in a class")
+                .containsExactly("c", "a", "d", "b");
+    }
+
     // Prevents a null item from failing without a word of which field held it.
     @Test
     void aNullItemIsRefusedByItsFieldsName() {

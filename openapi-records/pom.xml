@@ -20,8 +20,7 @@
     </properties>
     <dependencies>
         <!-- What a client's records have at compile time, and nothing else: the main code is generated and compiled
-             under NullAway exactly as in a client. jackson-databind is there for the annotation the generator
-             puts on a set. -->
+             under NullAway exactly as in a client. -->
         <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>
             <artifactId>jackson-annotations</artifactId>
@@ -33,6 +32,7 @@
         <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>
             <artifactId>jackson-databind</artifactId>
+            <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
