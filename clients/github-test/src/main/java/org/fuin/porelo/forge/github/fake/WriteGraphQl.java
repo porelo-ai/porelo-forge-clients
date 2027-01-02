@@ -143,7 +143,7 @@ final class WriteGraphQl implements Route {
     @Override
     public @Nullable String kind(Request request) {
         String document = request.document();
-        if (document == null || !document.stripLeading().startsWith("mutation")) return null;
+        if (document == null || !request.write()) return null;
         Document parsed = parse(document);
         if (parsed == null) return null;
         String kind =

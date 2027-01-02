@@ -14,7 +14,8 @@ import org.jspecify.annotations.Nullable;
  *
  * @param outcomes one per part sent, in the caller's order
  * @param rateLimit what the answer's headers said of the rate limit, or null when they said
- *     nothing; a mutation cannot ask for its cost in points
+ *     nothing; of several requests the one that leaves fewest, with the longest {@code Retry-After}
+ *     of any unless its own reset is later; a mutation cannot ask for its cost in points
  * @param rateLimitDelay how long to wait after a rate limit whose answer names no wait
  */
 public record Batch<T>(
@@ -39,10 +40,23 @@ public record Batch<T>(
 
     /**
      * Returns how long to wait before trying the refused parts again, or null when no part was
-     * refused for the rate limit.
+     * refused for the rate limit: the wait GitHub named, else the client's default; {@link
+     * #namedDelay()} tells them apart.
      */
     public @Nullable Duration delay() {
         return delay(Instant.now());
+    }
+
+    /**
+     * Returns the wait GitHub named, as {@link GitHubException#namedDelay()} does, or null when it
+     * named none and when no part was refused for the rate limit.
+     */
+    public @Nullable Duration namedDelay() {
+        return namedDelay(Instant.now());
+    }
+
+    @Nullable Duration namedDelay(Instant now) {
+        return rateLimited() ? RateLimit.named(rateLimit, now) : null;
     }
 
     @Nullable Duration delay(Instant now) {

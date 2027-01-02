@@ -107,6 +107,8 @@ Page<PullRequestSimple> open = github.pulls(token, "owner", "repo", "open", 1, 5
   submitted too quickly", past GitHub's limit on new content a minute; any other 403 is a refusal. `rateLimit()` holds
   what the answer said, and `delay()` is its `Retry-After`, else the time until its reset when no request remains,
   else the client's `rateLimitDelay`: with requests left the limit was a secondary one, which the reset does not end.
+  `namedDelay()` is the wait GitHub named alone, null where `delay()` falls back to the client's own, so a caller can
+  lengthen its pause itself.
 - A read, that is a GET and a GraphQL query, is sent again when its connection was lost or never made or GitHub answered
   5xx: at most 4 tries in all, after 1, 2 and 4 s or a longer `Retry-After` up to 60 s, never past `within`'s deadline.
   Within a try the JDK's client may itself send a GET once more whose connection closed without an answer.
@@ -238,7 +240,8 @@ them in its tests.
   `WRITE_OUTCOME_UNKNOWN` (a write, a GraphQL mutation among them, sent without a usable answer, or a mutation
   answered with data beside its errors, which may have been applied in part: never repeated),
   `REFUSED`, `MALFORMED` or `UNAVAILABLE`. A malformed token is refused before anything is sent.
-  `GitHubException.of(kind, message, delay)` makes the failure a fake throws for a chosen kind, and
+  `GitHubException.of(kind, message, delay)` makes the failure a fake throws for a chosen kind, a rate limit with
+  that `delay` as GitHub's `Retry-After` or, for null, without a named wait, and
   `GitHubException.refused(status, message)` the one GitHub's answer with that status and message would give.
   `singleSignOnRequired()` tells a 403 for an organization's SAML single sign-on, which a token not yet authorized for
   it gets, apart from a missing permission; both are `CREDENTIAL_REFUSED`. It also follows GitHub's `X-GitHub-SSO:
@@ -338,8 +341,8 @@ variables; the document holds only fixed text and, in a batch, each part's index
   outcome per part, in order, of its `kind()`, the value GitHub saved or its message, scrubbed of credentials, for a part it refused;
   `complete()` says whether every part was saved. A part refused with `RATE_LIMITED`, or with `UNPROCESSABLE` and "was
   submitted too quickly", is marked `rateLimited`, beside the parts GitHub saved, so a caller keeps their values and
-  tries only the refused parts again; `Batch.rateLimited()` says whether any part was, and `delay()` how long to wait,
-  as for a `GitHubException`. A part with several errors keeps its first, unless a later one is `RATE_LIMITED`, which
+  tries only the refused parts again; `Batch.rateLimited()` says whether any part was, and `delay()` and
+  `namedDelay()` how long to wait, as for a `GitHubException`; of several requests the longest wait named counts. A part with several errors keeps its first, unless a later one is `RATE_LIMITED`, which
   then stands. A `RATE_LIMITED` error naming no part, any other error naming no part sent, or a part with neither
   value nor error fails the whole call; once any part was saved, that failure is `WRITE_OUTCOME_UNKNOWN`, a rate
   limit still saying when to try, and the caller reads what stands before trying again. An empty list, a blank or repeated id, more parts than the bound, or two

@@ -28,14 +28,19 @@ public record RateLimit(
                 : new RateLimit(read.limit(), read.remaining(), read.reset(), read.retryAfter());
     }
 
-    /**
-     * How long to wait: what the answer asks, else until the reset unless requests remain, else the
-     * caller's wait. With requests left the limit was a secondary one, which the reset does not
-     * end.
-     */
+    /** How long to wait: what the answer names, else the caller's wait. */
     static Duration delay(@Nullable RateLimit limit, Instant now, Duration withoutAWord) {
+        Duration named = named(limit, now);
+        return named != null ? named : withoutAWord;
+    }
+
+    /**
+     * The wait the answer names: what it asks, else until the reset unless requests remain, else
+     * null. With requests left the limit was a secondary one, which the reset does not end.
+     */
+    static @Nullable Duration named(@Nullable RateLimit limit, Instant now) {
         if (limit == null) {
-            return withoutAWord;
+            return null;
         }
         Duration asked = limit.told().delay(now);
         if (asked != null) {
@@ -45,7 +50,7 @@ public record RateLimit(
             Duration until = Duration.between(now, limit.reset());
             return until.isNegative() ? Duration.ZERO : until;
         }
-        return withoutAWord;
+        return null;
     }
 
     org.fuin.porelo.forge.http.RateLimit told() {

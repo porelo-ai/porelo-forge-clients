@@ -1196,6 +1196,7 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
                 write;
         private final List<@Nullable List<Batch.Outcome<T>>> outcomes;
         private @Nullable RateLimit rateLimit;
+        private @Nullable Duration retryAfter;
         private final List<String> credentials;
         private @Nullable String stopped;
 
@@ -1290,7 +1291,13 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
                 @Nullable String stop) {
             outcomes.set(index, outcome);
             rateLimit = lower(rateLimit, limit);
+            if (limit != null) retryAfter = longer(retryAfter, limit.retryAfter());
             if (stop != null && stopped == null) stopped = stop;
+        }
+
+        private static @Nullable Duration longer(@Nullable Duration one, @Nullable Duration other) {
+            if (one == null || other == null) return one == null ? other : one;
+            return one.compareTo(other) >= 0 ? one : other;
         }
 
         /**
@@ -1378,7 +1385,26 @@ public final class GitHubGraphQl implements GitHubThreads, GitHubProjects {
                                 ? outcome
                                 : unknown(requests.get(index).size(), "The call was interrupted"));
             }
-            return new Batch<>(all, rateLimit, client.rateLimitDelay());
+            return new Batch<>(all, limit(Instant.now()), client.rateLimitDelay());
+        }
+
+        /**
+         * The lowest limit with the longest {@code Retry-After} of any answer, since the lowest may
+         * belong to a request GitHub took beside the one it refused. Where the lowest limit's reset
+         * is a longer wait than another answer's {@code Retry-After}, it stands alone.
+         */
+        private @Nullable RateLimit limit(Instant now) {
+            RateLimit lowest = rateLimit;
+            if (lowest == null || Objects.equals(lowest.retryAfter(), retryAfter)) return lowest;
+            Duration untilReset =
+                    RateLimit.named(
+                            new RateLimit(lowest.limit(), lowest.remaining(), lowest.reset(), null),
+                            now);
+            return new RateLimit(
+                    lowest.limit(),
+                    lowest.remaining(),
+                    lowest.reset(),
+                    Objects.equals(longer(retryAfter, untilReset), retryAfter) ? retryAfter : null);
         }
     }
 

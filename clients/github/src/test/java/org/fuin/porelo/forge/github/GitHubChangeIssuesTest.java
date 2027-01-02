@@ -147,6 +147,85 @@ class GitHubChangeIssuesTest {
         assertThat(batch.rateLimited()).isTrue();
     }
 
+    // Prevents the wait GitHub named to one request from being lost to the answer of another
+    // beside it, so the caller comes back too early. Sent one after the other, so each order of
+    // the answers is sure; the merge is the one requests side by side use.
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"4000, 10", "10, 4000"})
+    void aNamedWaitOutlastsTheOtherAnswersLimit(String savedLeft, String refusedLeft) {
+        var refusedLast =
+                new ReplayHttpClient()
+                        .answer(200, limit(savedLeft), savedValues(0, 8))
+                        .answer(403, limit(refusedLeft, "90"), SECONDARY);
+        // A request refused for what it holds lets the next one go, so its answer comes first.
+        var refusedFirst =
+                new ReplayHttpClient()
+                        .answer(422, limit(savedLeft, "90"), "{\"message\":\"No\"}")
+                        .answer(403, limit(refusedLeft), SECONDARY);
+
+        for (var http : List.of(refusedLast, refusedFirst)) {
+            var batch = graphQl(http).changeIssues(TOKEN, "P_1", values(16));
+
+            assertThat(http.requests()).hasSize(2);
+            assertThat(batch.rateLimited()).isTrue();
+            assertThat(batch.namedDelay())
+                    .as("the wait GitHub named")
+                    .isEqualTo(java.time.Duration.ofSeconds(90));
+            assertThat(java.util.Objects.requireNonNull(batch.rateLimit()).remaining())
+                    .as("the fewer requests left")
+                    .isEqualTo(10L);
+        }
+    }
+
+    // Prevents a short wait named to one request from cutting the wait until the reset that an
+    // answer with no request left asks for, that wait from standing still while time passes, and
+    // the
+    // order in which answers come from changing it.
+    @ParameterizedTest
+    @ValueSource(strings = {"012", "021", "102", "120", "201", "210"})
+    void aNamedWaitDoesNotShortenTheWaitUntilTheReset(String order) {
+        Instant reset = Instant.ofEpochSecond(Instant.now().getEpochSecond() + 4000);
+        List<Map<String, List<String>>> answers =
+                List.of(
+                        spent(reset.minusSeconds(1000), Map.of()),
+                        spent(reset, Map.of("retry-after", List.of("30"))),
+                        limit("10", "90"));
+        var http = new ReplayHttpClient();
+        // A request refused for what it holds lets the next one go; the last one meets the limit.
+        for (int at = 0; at < 3; at++)
+            http.answer(
+                    at < 2 ? 422 : 403,
+                    answers.get(order.charAt(at) - '0'),
+                    at < 2 ? "{\"message\":\"No\"}" : SECONDARY);
+
+        var batch = graphQl(http).changeIssues(TOKEN, "P_1", values(24));
+
+        assertThat(http.requests()).hasSize(3);
+        assertThat(batch.rateLimited()).isTrue();
+        assertThat(batch.namedDelay(reset.minusSeconds(1000)))
+                .as("until the reset, counted from when it is asked")
+                .isEqualTo(java.time.Duration.ofSeconds(1000));
+    }
+
+    private static Map<String, List<String>> spent(Instant reset, Map<String, List<String>> more) {
+        Map<String, List<String>> headers = new java.util.HashMap<>(more);
+        headers.put("x-ratelimit-remaining", List.of("0"));
+        headers.put("x-ratelimit-reset", List.of(String.valueOf(reset.getEpochSecond())));
+        return headers;
+    }
+
+    private static final String SECONDARY =
+            "{\"message\":\"You have exceeded a secondary rate limit.\"}";
+
+    private static Map<String, List<String>> limit(String remaining) {
+        return Map.of("x-ratelimit-remaining", List.of(remaining));
+    }
+
+    private static Map<String, List<String>> limit(String remaining, String retryAfter) {
+        return Map.of(
+                "x-ratelimit-remaining", List.of(remaining), "retry-after", List.of(retryAfter));
+    }
+
     // Prevents the requests after a part refused for the rate limit from being sent into it.
     @Test
     void aPartRefusedForTheRateLimitStopsTheCall() {

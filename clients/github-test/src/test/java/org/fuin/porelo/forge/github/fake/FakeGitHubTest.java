@@ -30,6 +30,7 @@ import org.fuin.porelo.forge.github.GitHubGraphQl.FieldValue;
 import org.fuin.porelo.forge.github.Page;
 import org.fuin.porelo.forge.github.Strictness;
 import org.fuin.porelo.forge.github.model.Issue;
+import org.fuin.porelo.forge.github.model.IssuesCreateLabelRequest;
 import org.fuin.porelo.forge.http.Http;
 import org.fuin.porelo.forge.http.HttpObserver;
 import org.fuin.porelo.forge.http.Retry;
@@ -38,6 +39,8 @@ import org.junit.jupiter.api.Test;
 /** The fake as a server: reached by the client through its base, recording and faulting. */
 class FakeGitHubTest {
     private static final String TOKEN = "synthetic-access-token";
+    private static final IssuesCreateLabelRequest MADE =
+            new IssuesCreateLabelRequest("made", "0e8a16", "Made");
 
     private static Board board() {
         return new Board(
@@ -187,6 +190,52 @@ class FakeGitHubTest {
                                 assertThat(failure.rateLimited()).isTrue();
                                 assertThat(failure.delay()).isEqualTo(Duration.ofSeconds(60));
                             });
+        }
+    }
+
+    // Prevents a refusal of writes alone from being met by a read, from changing the board or from
+    // naming a wait, so a caller's growing pause would be tested against another GitHub.
+    @Test
+    void aSecondaryWriteLimitRefusesEveryWriteAndNoReadUntilItIsCleared() throws Exception {
+        Board board = HandBuiltBoard.make();
+        Board.Issue issue = HandBuiltBoard.issue(board, 1);
+        try (var github = FakeGitHub.start(board, CostModel.measured())) {
+            var http = new Http(http(), HttpObserver.NONE);
+            var rest =
+                    new GitHubClient(github.base(), http, Strictness.STRICT).withRetry(Retry.NONE);
+            var graphQl =
+                    new GitHubGraphQl(github.base(), http, Strictness.STRICT).withRetry(Retry.NONE);
+            List<GitHubGraphQl.ItemChange> change =
+                    List.of(new GitHubGraphQl.ItemChange.Text(issue.id, "Changed", null));
+            github.faults().next(Integer.MAX_VALUE, "", Fault.SECONDARY_WRITE_LIMIT);
+
+            for (int round = 0; round < 2; round++) {
+                assertThat(rest.labels(TOKEN, "fake-org", "one", 1, 30).items())
+                        .as("a REST read is answered")
+                        .isEmpty();
+                assertThat(graphQl.projectFields(TOKEN, "fake-org", 1, null).fields())
+                        .as("a GraphQL read is answered")
+                        .hasSize(1);
+                assertThatExceptionOfType(GitHubException.class)
+                        .isThrownBy(() -> rest.createLabel(TOKEN, "fake-org", "one", MADE))
+                        .satisfies(
+                                failure -> {
+                                    assertThat(failure.status()).isEqualTo(403);
+                                    assertThat(failure.rateLimited()).isTrue();
+                                    assertThat(failure.namedDelay()).as("no wait named").isNull();
+                                });
+                Batch<String> refused = graphQl.changeIssues(TOKEN, board.projectId(), change);
+                assertThat(refused.rateLimited()).isTrue();
+                assertThat(refused.namedDelay()).as("no wait named").isNull();
+            }
+            assertThat(issue.title).as("nothing applied").isEqualTo("Issue 1");
+            assertThat(rest.labels(TOKEN, "fake-org", "one", 1, 30).items()).isEmpty();
+
+            github.faults().clear();
+            rest.createLabel(TOKEN, "fake-org", "one", MADE);
+            assertThat(graphQl.changeIssues(TOKEN, board.projectId(), change).complete()).isTrue();
+            assertThat(issue.title).isEqualTo("Changed");
+            assertThat(rest.labels(TOKEN, "fake-org", "one", 1, 30).items()).hasSize(1);
         }
     }
 

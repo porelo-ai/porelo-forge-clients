@@ -159,6 +159,29 @@ class RateBudgetTest {
         }
     }
 
+    // Prevents the refusal of writes from spending the budget: once it is spent, the answers name
+    // the reset as a wait, which this refusal must not.
+    @Test
+    void aRefusedWriteSpendsNothing() throws Exception {
+        Board board = HandBuiltBoard.make();
+        String issue = board.issues.keySet().iterator().next();
+        try (var github = FakeGitHub.start(board, CostModel.measured())) {
+            github.rateLimit(100);
+            github.faults().next(2, "", Fault.SECONDARY_WRITE_LIMIT);
+
+            HttpResponse<String> graphQl = Raw.send(github, "POST", "graphql", comment(issue));
+            HttpResponse<String> rest =
+                    Raw.send(github, "POST", "/repos/fake-org/one/labels", "{\"name\":\"x\"}");
+
+            assertThat(graphQl.statusCode()).isEqualTo(200);
+            assertThat(rest.statusCode()).isEqualTo(403);
+            for (HttpResponse<String> refused : java.util.List.of(graphQl, rest)) {
+                assertThat(header(refused, "x-ratelimit-remaining")).isEqualTo("100");
+                assertThat(refused.headers().firstValue("retry-after")).isEmpty();
+            }
+        }
+    }
+
     // Prevents a write answered 502 from spending another budget than the fake means it to: a
     // planned one nothing, one the cost model cuts a point, as any write. What GitHub itself
     // charges for a write it cuts is not measured; this holds the fake to what it does.

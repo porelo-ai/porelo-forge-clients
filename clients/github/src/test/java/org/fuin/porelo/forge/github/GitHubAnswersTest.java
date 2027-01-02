@@ -97,6 +97,58 @@ class GitHubAnswersTest {
                 .satisfies(ex -> assertThat(ex.rateLimited()).as("makes it a limit").isTrue());
     }
 
+    // Prevents a caller from taking the client's own minute for a wait GitHub named, so its pause
+    // never grows.
+    @Test
+    void onlyAWaitGitHubNamedIsTheNamedDelay() {
+        var unnamed =
+                limited(
+                        Map.of(
+                                "x-ratelimit-remaining",
+                                List.of("4000"),
+                                "x-ratelimit-reset",
+                                RESET));
+        assertThat(unnamed.delay(NOW)).as("the client's minute").isEqualTo(Duration.ofMinutes(1));
+        assertThat(unnamed.namedDelay(NOW)).as("GitHub named no wait").isNull();
+        assertThat(unnamed.namedDelay()).as("nor does the public method give one").isNull();
+
+        var equal = limited(Map.of("retry-after", List.of("60")));
+        assertThat(equal.delay(NOW)).as("the wait asked").isEqualTo(Duration.ofSeconds(60));
+        assertThat(equal.namedDelay(NOW))
+                .as("the same wait, told as GitHub's though it equals the default")
+                .isEqualTo(Duration.ofSeconds(60));
+
+        var spent =
+                limited(Map.of("x-ratelimit-remaining", List.of("0"), "x-ratelimit-reset", RESET));
+        assertThat(spent.namedDelay(NOW))
+                .as("with no request left, GitHub names the time until the reset")
+                .isEqualTo(Duration.ofHours(1))
+                .isEqualTo(spent.delay(NOW));
+        assertThat(limited(Map.of("x-ratelimit-reset", RESET)).namedDelay(NOW))
+                .as("a reset that does not say how many requests are left is a wait too")
+                .isEqualTo(Duration.ofHours(1));
+        assertThat(failure(404, Map.of("retry-after", List.of("7"))).namedDelay(NOW))
+                .as("a failure that is no rate limit names none")
+                .isNull();
+    }
+
+    private static final List<String> RESET =
+            List.of(String.valueOf(NOW.plusSeconds(3600).getEpochSecond()));
+
+    private static GitHubException limited(Map<String, List<String>> headers) {
+        var http =
+                new ChunkedTransport(
+                        403,
+                        headers,
+                        "{\"message\":\"You have exceeded a secondary rate limit.\"}");
+        return org.assertj.core.api.Assertions.catchThrowableOfType(
+                GitHubException.class,
+                () ->
+                        new GitHubClient(BASE, new Http(http, HttpObserver.NONE))
+                                .withRetry(Retry.NONE)
+                                .ownKeys(TOKEN, 1, 1));
+    }
+
     // Prevents a refusal for a missing right from leaving the person unable to name the right.
     @Test
     void aRefusalNamesThePermissionsGitHubWouldAccept() {

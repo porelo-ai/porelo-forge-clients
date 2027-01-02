@@ -128,6 +128,30 @@ class GitHubInterfaceTest {
                 .isEqualTo(kind == FailureKind.RATE_LIMITED);
     }
 
+    // Prevents a caller's test from seeing a wait GitHub named where the client fills in its own.
+    @Test
+    void aRateLimitMadeWithoutAWaitNamesNone() {
+        var unnamed = GitHubException.of(FailureKind.RATE_LIMITED, "said", null);
+        var named =
+                GitHubException.of(
+                        FailureKind.RATE_LIMITED, "said", GitHubClient.DEFAULT_RATE_LIMIT_DELAY);
+
+        assertThat(unnamed.delay())
+                .as("the client's default")
+                .isEqualTo(GitHubClient.DEFAULT_RATE_LIMIT_DELAY);
+        assertThat(unnamed.namedDelay()).as("no wait named").isNull();
+        assertThat(java.util.Objects.requireNonNull(unnamed.answer()).retryAfter())
+                .as("nor in the answer")
+                .isNull();
+        assertThat(named.namedDelay())
+                .as("a wait given is GitHub's word, also when it equals the default")
+                .isEqualTo(GitHubClient.DEFAULT_RATE_LIMIT_DELAY)
+                .isEqualTo(named.delay());
+        assertThat(java.util.Objects.requireNonNull(named.answer()).retryAfter())
+                .as("and the answer's")
+                .isEqualTo(GitHubClient.DEFAULT_RATE_LIMIT_DELAY);
+    }
+
     // Prevents a log's tail from starting inside a character or growing past what was asked.
     @Test
     void aLogsLastBytesStartAtAWholeCharacter() {

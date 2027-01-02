@@ -1,0 +1,2 @@
+title: "`GitHubException.namedDelay()` and `Batch.namedDelay()` give the wait GitHub named for a rate limit, and null where `delay()` gives the client's default; requests sent side by side keep the longest wait named, and the fake GitHub can refuse writes alone without naming one (`SECONDARY_WRITE_LIMIT`)."
+type: added

@@ -57,7 +57,10 @@ try (var github = FakeGitHub.start(board, CostModel.measured())) {
 - **Faults:** `faults().next(count, kindPrefix, fault)` answers the next requests of a kind with a primary or
   secondary rate limit, GraphQL's `RATE_LIMITED`, GraphQL's end of a query for its resources (`RESOURCE_LIMITS`), a
   502 that has applied a write's first part, or a cut connection; none of them spends the budget. The JDK's client sends a cut GET once more on its
-  own, so its caller gets the answer to the second.
+  own, so its caller gets the answer to the second. `SECONDARY_WRITE_LIMIT` refuses writes alone, REST's with 403 and
+  mutations with `RATE_LIMITED`, and names no wait while the budget has requests left; a read is answered and does not
+  use it up, so `next(Integer.MAX_VALUE, "", SECONDARY_WRITE_LIMIT)` blocks writes until `faults().clear()`. How GitHub
+  answers a mutation under that limit is not recorded; the fake answers as for GraphQL's `RATE_LIMITED`.
 - **The look:** the one-request look of a quiet poll is answered as `GraphQL Look`, charged its measured 550 ms. Its `answeredAt`, GitHub's `Date` header, is the board's
   clock, as on every answer: the fake answers through an HTTP/1.1 server of its own, since the JDK's writes that
   header from the real clock over any the fake sets.

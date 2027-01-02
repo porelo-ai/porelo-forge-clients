@@ -42,6 +42,13 @@ public record Request(
         return document != null;
     }
 
+    /** Whether this is a GraphQL mutation or a REST request of any method but GET and HEAD. */
+    boolean write() {
+        return document != null
+                ? document.stripLeading().startsWith("mutation")
+                : !method.equals("GET") && !method.equals("HEAD");
+    }
+
     /** Returns the first value of a query parameter, or null. */
     public @Nullable String parameter(String name) {
         List<String> values = query.get(name);

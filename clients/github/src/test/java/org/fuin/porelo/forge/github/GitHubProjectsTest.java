@@ -226,6 +226,8 @@ class GitHubProjectsTest {
         assertThat(batch.delay(now))
                 .as("a minute, not the hour until the reset, while requests remain")
                 .isEqualTo(java.time.Duration.ofMinutes(1));
+        assertThat(batch.namedDelay(now)).as("which GitHub did not name").isNull();
+        assertThat(batch.namedDelay()).as("nor does the public method give one").isNull();
     }
 
     // Prevents a second error on one part from losing the parts saved, and hiding its rate limit.
@@ -246,6 +248,9 @@ class GitHubProjectsTest {
         assertThat(batch.delay(java.time.Instant.EPOCH))
                 .as("the answer's own wait")
                 .isEqualTo(java.time.Duration.ofSeconds(30));
+        assertThat(batch.namedDelay(java.time.Instant.EPOCH))
+                .as("which GitHub named")
+                .isEqualTo(java.time.Duration.ofSeconds(30));
     }
 
     // Prevents a batch refused for other reasons from reading as one to try again later.
@@ -258,6 +263,7 @@ class GitHubProjectsTest {
         var batch = graphQl(http).addProjectItems(TOKEN, "P_1", List.of("I_1"));
         assertThat(batch.rateLimited()).as("no rate limit").isFalse();
         assertThat(batch.delay(java.time.Instant.EPOCH)).as("no wait").isNull();
+        assertThat(batch.namedDelay(java.time.Instant.EPOCH)).as("none named").isNull();
         assertThatExceptionOfType(IllegalArgumentException.class)
                 .as("a saved part is never rate-limited")
                 .isThrownBy(() -> new Batch.Outcome<>("PVTI_1", null, Batch.Kind.RATE_LIMITED));

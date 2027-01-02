@@ -157,18 +157,34 @@ public final class GitHubException extends RuntimeException {
     }
 
     /** A failure a caller's test makes, whose message stays as it is given. */
-    private static GitHubException given(int status, String message, @Nullable Duration wait) {
+    private static GitHubException given(int status, String message) {
         return new GitHubException(
                 message,
                 status,
                 Delivery.ANSWERED,
                 null,
-                wait != null,
+                false,
                 null,
                 false,
-                wait,
+                null,
                 GitHubWords.NONE,
-                new ForgeAnswer(status, null, message, wait),
+                new ForgeAnswer(status, null, message, null),
+                null);
+    }
+
+    /** A rate limit a caller's test makes, with the {@code Retry-After} given, null for none. */
+    private static GitHubException limited(String message, @Nullable Duration retryAfter) {
+        return new GitHubException(
+                message,
+                429,
+                Delivery.ANSWERED,
+                retryAfter == null ? null : new RateLimit(null, null, null, retryAfter),
+                true,
+                null,
+                false,
+                GitHubClient.DEFAULT_RATE_LIMIT_DELAY,
+                GitHubWords.NONE,
+                new ForgeAnswer(429, null, message, retryAfter),
                 null);
     }
 
@@ -240,7 +256,7 @@ public final class GitHubException extends RuntimeException {
         if (status < 400 || status > 599) {
             throw new IllegalArgumentException("A refusal's status lies between 400 and 599");
         }
-        return given(status, message, null);
+        return given(status, message);
     }
 
     /**
@@ -277,26 +293,23 @@ public final class GitHubException extends RuntimeException {
      * Makes the failure a client throws for that kind, with its status, delivery and wait, so a
      * caller's test can answer as the client would.
      *
-     * @param delay the wait of a rate limit; null takes the client's default, ignored otherwise
+     * @param delay the wait of a rate limit, as its {@code Retry-After} names it; null for one that
+     *     names none, whose {@link #delay()} is the client's default; ignored otherwise
      */
     public static GitHubException of(FailureKind kind, String message, @Nullable Duration delay) {
         GitHubException failure =
                 switch (kind) {
-                    case CREDENTIAL_REFUSED -> given(401, message, null);
-                    case NOT_FOUND -> given(404, message, null);
-                    case RATE_LIMITED ->
-                            given(
-                                    429,
-                                    message,
-                                    delay != null ? delay : GitHubClient.DEFAULT_RATE_LIMIT_DELAY);
+                    case CREDENTIAL_REFUSED -> given(401, message);
+                    case NOT_FOUND -> given(404, message);
+                    case RATE_LIMITED -> limited(message, delay);
                     case WRITE_OUTCOME_UNKNOWN ->
                             new GitHubException(0, message, Delivery.SENT_UNANSWERED, null, false)
                                     .onWrite(true);
-                    case REFUSED -> given(422, message, null);
-                    case MALFORMED -> given(200, message, null).malformed();
-                    case UNAVAILABLE -> given(503, message, null);
+                    case REFUSED -> given(422, message);
+                    case MALFORMED -> given(200, message).malformed();
+                    case UNAVAILABLE -> given(503, message);
                     case ATTACHMENT_NOT_SHOWN -> {
-                        GitHubException shown = given(200, message, null);
+                        GitHubException shown = given(200, message);
                         shown.own = FailureKind.ATTACHMENT_NOT_SHOWN;
                         yield shown;
                     }
@@ -507,9 +520,26 @@ public final class GitHubException extends RuntimeException {
         return acceptedPermissions;
     }
 
-    /** Returns how long to wait before trying again, or null when this is no rate limit. */
+    /**
+     * Returns how long to wait before trying again, or null when this is no rate limit: the wait
+     * GitHub named, else the client's default; {@link #namedDelay()} tells them apart.
+     */
     public @Nullable Duration delay() {
         return delay(Instant.now());
+    }
+
+    /**
+     * Returns the wait GitHub named for a rate limit: its {@code Retry-After}, else the time until
+     * the reset when no request is left or the answer does not say how many are; zero for a time
+     * already past. Null when GitHub named none, so the caller chooses its own pause, and when this
+     * is no rate limit.
+     */
+    public @Nullable Duration namedDelay() {
+        return namedDelay(Instant.now());
+    }
+
+    @Nullable Duration namedDelay(Instant now) {
+        return rateLimited ? RateLimit.named(rateLimit, now) : null;
     }
 
     @Nullable Duration delay(Instant now) {

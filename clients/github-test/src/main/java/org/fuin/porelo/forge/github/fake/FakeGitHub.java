@@ -214,7 +214,7 @@ public final class FakeGitHub implements AutoCloseable {
                     break;
                 }
             }
-            fault = faults.take(kind);
+            fault = faults.take(kind, request.write());
             if (fault == Fault.CUT) {
                 answered(begun, record(begun, request, kind, 0, 0, "CUT", List.of()));
                 return;
@@ -391,6 +391,11 @@ public final class FakeGitHub implements AutoCloseable {
                 message.put("message", "You have exceeded a secondary rate limit.");
                 yield Reply.json(403, message, Map.of("Retry-After", "60"));
             }
+            case SECONDARY_WRITE_LIMIT -> {
+                if (request.graphQl()) yield graphQlRateLimited();
+                message.put("message", "You have exceeded a secondary rate limit.");
+                yield Reply.json(403, message);
+            }
             case GRAPHQL_RATE_LIMIT -> graphQlRateLimited();
             case RESOURCE_LIMITS -> {
                 // The client knows this end by its message alone; GitHubProjectsTest holds the
@@ -419,7 +424,7 @@ public final class FakeGitHub implements AutoCloseable {
      */
     private static @Nullable Request firstPartOnly(Request request) {
         String document = request.document();
-        if (document == null || !document.stripLeading().startsWith("mutation")) return null;
+        if (document == null || !request.write()) return null;
         String first = WriteGraphQl.firstPart(document);
         if (first == null) return null;
         return new Request(
