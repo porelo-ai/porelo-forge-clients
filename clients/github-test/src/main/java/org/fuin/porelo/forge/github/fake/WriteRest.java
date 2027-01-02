@@ -137,6 +137,7 @@ final class WriteRest {
                 body.has("issue_field_values")
                         ? fieldValues(board, body.path("issue_field_values"))
                         : null;
+        List<String> assignees = logins(body.path("assignees"));
         List<String> labelIds = makeLabels(board, repo, labels(repo, body.path("labels")));
         Board.Issue issue =
                 BoardWrites.createIssue(
@@ -146,7 +147,7 @@ final class WriteRest {
                         textOrNull(body, "body"),
                         labelIds,
                         parent);
-        if (body.has("assignees")) issue.assignees.addAll(logins(body.path("assignees")));
+        issue.assignees.addAll(assignees);
         issue.issueType = type;
         if (fieldValues != null) BoardWrites.issueFieldValues(board, issue, fieldValues);
         return Reply.json(201, own(request, board, issue), location(request, issue));
@@ -176,6 +177,7 @@ final class WriteRest {
         if (type != null && !BoardWrites.ISSUE_TYPES.contains(type))
             throw new Refused("VALIDATION", "Unknown issue type " + type);
         Labels labels = body.has("labels") ? labels(repo, body.path("labels")) : null;
+        List<String> assignees = body.has("assignees") ? logins(body.path("assignees")) : null;
         List<Board.IssueFieldValue> fieldValues =
                 body.has("issue_field_values")
                         ? fieldValues(board, body.path("issue_field_values"))
@@ -183,9 +185,9 @@ final class WriteRest {
 
         List<String> labelIds = labels == null ? null : makeLabels(board, repo, labels);
         BoardWrites.updateIssue(board, issue, title, textOrNull(body, "body"), labelIds);
-        if (body.has("assignees")) {
+        if (assignees != null) {
             issue.assignees.clear();
-            issue.assignees.addAll(logins(body.path("assignees")));
+            issue.assignees.addAll(assignees);
         }
         if (typed) issue.issueType = type;
         if ("closed".equals(state)) {
@@ -291,9 +293,18 @@ final class WriteRest {
         return ids;
     }
 
+    /**
+     * The logins of assignees sent as plain logins or as objects with a {@code login}. An entry
+     * without one is refused, which is assumed: GitHub's answer to it is not recorded.
+     */
     private static List<String> logins(JsonNode assignees) {
         List<String> logins = new ArrayList<>();
-        for (JsonNode login : assignees) logins.add(login.asText());
+        for (JsonNode entry : assignees) {
+            JsonNode login = entry.isObject() ? entry.path("login") : entry;
+            if (!login.isTextual() || login.asText().isBlank())
+                throw new Refused("VALIDATION", "An assignee has no login");
+            logins.add(login.asText());
+        }
         return logins;
     }
 

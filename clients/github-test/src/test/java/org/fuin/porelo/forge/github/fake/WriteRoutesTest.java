@@ -28,6 +28,7 @@ import org.fuin.porelo.forge.github.model.IssuesCreateRequest;
 import org.fuin.porelo.forge.github.model.IssuesUpdateCommentRequest;
 import org.fuin.porelo.forge.github.model.IssuesUpdateLabelRequest;
 import org.fuin.porelo.forge.github.model.IssuesUpdateRequest;
+import org.fuin.porelo.forge.github.model.IssuesUpdateRequestAssigneesInnerOneOf;
 import org.fuin.porelo.forge.http.Http;
 import org.fuin.porelo.forge.http.HttpObserver;
 import org.junit.jupiter.api.AfterEach;
@@ -748,6 +749,69 @@ class WriteRoutesTest {
                         "PATCH /repos/{owner}/{repo}/issues/{number}",
                         "POST /repos/{owner}/{repo}/issues/{number}/comments",
                         "PATCH /repos/{owner}/{repo}/issues/{number}");
+    }
+
+    // Prevents a test that assigns somebody through the client's update, which sends objects, from
+    // finding an assignee without a name.
+    @Test
+    void anAssigneeIsReadFromAnObjectAndFromAPlainLogin() throws Exception {
+        rest.updateIssue(
+                TOKEN,
+                "fake-org",
+                "alpha",
+                issue(0).number,
+                new IssuesUpdateRequest(
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        List.of(
+                                new IssuesUpdateRequestAssigneesInnerOneOf(
+                                        "octo-cat", null, null, null)),
+                        null,
+                        null));
+        assertThat(issue(0).assignees).as("as the client sends it").containsExactly("octo-cat");
+
+        // The client's types write no plain login here, which GitHub takes too.
+        patch(0, "{\"assignees\":[\"other\",{\"login\":\"octo-cat\"}]}", 200);
+        assertThat(issue(0).assignees).as("both forms").containsExactly("other", "octo-cat");
+
+        patch(0, "{\"assignees\":[]}", 200);
+        assertThat(issue(0).assignees).as("an empty list clears them").isEmpty();
+    }
+
+    // Prevents a refused update or create from changing the board in part.
+    @Test
+    void anAssigneeWithoutALoginIsRefusedAndChangesNothing() throws Exception {
+        issue(0).assignees.add("octo-cat");
+        int count = board.issues.size();
+
+        for (String entry : List.of("{\"rationale\":\"x\"}", "{\"login\":\" \"}", "\"\"", "7"))
+            patch(0, "{\"title\":\"New\",\"assignees\":[\"other\"," + entry + "]}", 422);
+        assertThat(issue(0).title).as("nothing of the update applied").isEqualTo("Issue 0");
+        assertThat(issue(0).assignees).containsExactly("octo-cat");
+
+        var create =
+                Raw.send(
+                        github,
+                        "POST",
+                        "/repos/fake-org/alpha/issues",
+                        "{\"title\":\"New\",\"assignees\":[{}]}");
+        assertThat(create.statusCode()).isEqualTo(422);
+        assertThat(board.issues).as("no issue made").hasSize(count);
+    }
+
+    private void patch(int index, String body, int status) throws Exception {
+        var answer =
+                Raw.send(
+                        github,
+                        "PATCH",
+                        "/repos/fake-org/alpha/issues/" + issue(index).number,
+                        body);
+        assertThat(answer.statusCode()).as("%s", body).isEqualTo(status);
     }
 
     // Prevents a label named with a slash, a space or a dot from missing its path, or a deleted

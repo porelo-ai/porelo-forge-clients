@@ -1,0 +1,2 @@
+title: The fake GitHub assigns the person an issue's create or update names in an object with a login, as the client sends it, instead of an empty login, and refuses an assignee without one before anything is changed.
+type: fixed
